@@ -2,9 +2,43 @@ import json
 import os
 import shutil
 import tempfile
+import threading
 import unittest
+from http.server import BaseHTTPRequestHandler, HTTPServer
 
 from tests.helpers import SRC, copy_tiny, fk  # noqa: F401
+
+GOOD_REPLY = {
+    "verdict": "fork", "consistent": "no", "severity": "high",
+    "confidence": "high", "title": "行高取整不一致",
+    "impact": "同一行在列表和属性面板差 1px",
+    "fact": "行高换算各写一份",
+    "diff_points": [{"when": "heightTwips=301",
+                      "a": {"ref": "src/rules.ts:6", "result": "401"},
+                      "b": {"ref": "src/panel.ts:6", "result": "401"}}],
+    "divergence": "src/rules.ts:6 用 round，src/panel.ts:6 用 floor",
+    "evidence": ["src/rules.ts:4 读 heightTwips", "src/panel.ts:4 读 heightTwips"],
+    "extra_reads": 0,
+}
+
+
+class _StubHandler(BaseHTTPRequestHandler):
+    requests = []
+
+    def do_POST(self):
+        n = int(self.headers.get("Content-Length") or 0)
+        body = json.loads(self.rfile.read(n).decode("utf-8"))
+        _StubHandler.requests.append({"path": self.path, "body": body})
+        content = "```json\n%s\n```" % json.dumps(GOOD_REPLY, ensure_ascii=False)
+        out = json.dumps({"choices": [{"message": {"content": content}}]}).encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(out)))
+        self.end_headers()
+        self.wfile.write(out)
+
+    def log_message(self, *args):
+        pass
 
 
 class CliTest(unittest.TestCase):
@@ -64,6 +98,52 @@ class CliTest(unittest.TestCase):
     def test_usage_error_is_exit_2(self):
         p = fk(self.repo, "scan", "--index", "missing.json")
         self.assertEqual(p.returncode, 3)          # prebuilt 找不到索引 -> 缺前置条件
+
+    def test_judge_end_to_end_with_stub_server(self):
+        fk(self.repo, "scan", "--index", "index.json", "--quiet")
+        _StubHandler.requests.clear()
+        server = HTTPServer(("127.0.0.1", 0), _StubHandler)
+        th = threading.Thread(target=server.serve_forever, daemon=True)
+        th.start()
+        try:
+            endpoint = "http://127.0.0.1:%d/v1" % server.server_address[1]
+            p = fk(self.repo, "judge", "--endpoint", endpoint, "--model", "stub",
+                   "--quiet")
+        finally:
+            server.shutdown()
+            server.server_close()
+        self.assertEqual(p.returncode, 1, p.stderr)   # 判出要处理 -> 退出码 1
+        req = _StubHandler.requests[0]
+        self.assertEqual(req["path"], "/v1/chat/completions")
+        self.assertEqual(req["body"]["model"], "stub")
+        self.assertIn("候选号：c001", req["body"]["messages"][1]["content"])
+        self.assertIn("# c001 分叉候选", req["body"]["messages"][1]["content"])
+
+        vpath = os.path.join(self.repo, ".forkwatch", "work", "50-judge", "c001.json")
+        with open(vpath, encoding="utf-8") as fh:
+            doc = json.load(fh)
+        self.assertEqual(doc["model"], "stub")
+        self.assertEqual(len(doc["bundle_sha"]), 40)
+
+        states = os.path.join(self.repo, ".forkwatch", "work", "50-judge", "states.json")
+        with open(states, encoding="utf-8") as fh:
+            st = json.load(fh)
+        self.assertEqual(st["by_cid"]["c001"], "要处理")
+
+        # 再跑一次：材料包没变 -> 跳过，不重复请求
+        _StubHandler.requests.clear()
+        server = HTTPServer(("127.0.0.1", 0), _StubHandler)
+        th = threading.Thread(target=server.serve_forever, daemon=True)
+        th.start()
+        try:
+            endpoint = "http://127.0.0.1:%d/v1" % server.server_address[1]
+            p = fk(self.repo, "judge", "--endpoint", endpoint, "--model", "stub",
+                   "--quiet")
+        finally:
+            server.shutdown()
+            server.server_close()
+        self.assertEqual(p.returncode, 1, p.stderr)
+        self.assertEqual(len(_StubHandler.requests), 0)
 
 
 if __name__ == "__main__":
