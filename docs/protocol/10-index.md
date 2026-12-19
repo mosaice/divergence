@@ -1,0 +1,82 @@
+# 索引协议与适配器
+
+## 索引 = SCIP JSON
+
+索引阶段产出一个文件：`10-index/scip.json`，格式是 **[SCIP](https://github.com/sourcegraph/scip)**
+（`scip print --json` 的输出）。SCIP 是跨语言标准：`scip-typescript`、`scip-java`、
+`scip-python`、`scip-clang` 等产出同一个 schema。所以候选层只需要写一份。
+
+只用到 SCIP 的两样东西：
+
+- `documents[].relative_path`：仓库内相对路径；
+- `documents[].occurrences[]`：`{symbol, symbol_roles, range, enclosing_range}`
+  - `symbol_roles & 1` 表示**定义**（否则是引用）；
+  - `range` / `enclosing_range` 是 `[起行, 起列, 止行, 止列]`（0 基）；
+  - `symbol` 是 SCIP 符号字符串，描述符在最后一个空格之后，如
+    `scip-typescript npm pkg 1.0.0 src/`a.ts`/rowHeightPx().` 的描述符是 `rowHeightPx().`。
+
+`meta.json`（同目录）：谁产出的、版本、耗时：
+
+```json
+{"adapter": "scip-typescript", "adapter_version": "scip-typescript=0.6.2; scip=v0.10.0", "elapsed_sec": 42.1}
+```
+
+`adapter_version` 会进快照 meta；两期版本不同时 `diff` 会提示（但不阻断对比）。
+
+## 「手写源码」口径是配置，不是代码
+
+候选层不硬编码语言/目录规则。哪些路径算手写源码由配置决定：
+
+```json
+"index": {"include": ["src/", "scripts/"], "exclude": ["\\.test\\.", "/node_modules/", "\\.d\\.ts$"]}
+```
+
+`kept(path)`：先过 exclude 正则；再看 include（路径以此开头，或以 `/<前缀>` 出现在路径中）。
+`include` 为空表示所有未被 exclude 的路径都算。
+
+**换语言改这两项即可**，不是改候选层。
+
+## 适配器接口
+
+```python
+class Adapter:
+    name: str                      # fk adapters 里看到的名字
+    help: str
+    def available(cfg) -> (bool, 原因)
+    def version(cfg) -> str
+    def build(repo, out_dir, cfg, log) -> meta dict
+```
+
+`build()` 必须在 `out_dir` 里写出 `scip.json` 和 `meta.json`，失败抛
+`AdapterError`（CLI 映射成退出码 3）。注册方式：在 `adapters/__init__.py` 里
+`from . import your_adapter`，模块里 `@register`。
+
+### 内置适配器
+
+| 名字 | 用途 |
+|---|---|
+| `scip-typescript` | TS/JS：`scip-typescript index`（有 `pnpm-workspace.yaml` 自动带 `--pnpm-workspaces`）→ `scip print --json`；工具从 `<toolchain>/node/node_modules/.bin/scip-typescript` 与 `<toolchain>/bin/scip` 取。建索引默认带 `--max-old-space-size=8192`（可用已有 `NODE_OPTIONS` 覆盖） |
+| `prebuilt` | 直接用一个现成的 SCIP JSON：`adapter.path`，或仓库根 `index.json`。别的语言自己跑完 indexer 从这里喂进来；测试与复现也用它 |
+
+```bash
+fk scan --index path/to/scip.json          # 等价于 adapter.name=prebuilt + adapter.path=…
+```
+
+## 加一门语言
+
+1. 找一个产出 SCIP JSON 的 indexer（没有就自己写一个把 LSP/编译器符号导出成上述 JSON）。
+2. 写一个适配器（或者先手动跑 indexer，用 `prebuilt`）：`build()` 调 indexer、写 `meta.json`。
+3. 在 `forkwatch.json` 里改 `index.include` / `index.exclude` 和 `adapter.name`。
+4. 跑 `fk layers` 看已有层在该语言上产出什么。**候选层的算法只依赖 SCIP 符号字符串**：
+   - `samename`：符号描述符里只有一层名字（无 `# . : /`）的定义；
+   - `fieldset`：描述符以 `().` 结尾（函数/方法）或 `.` 结尾（term）的定义单元，
+     读到的特征 = 描述符以 `.` 结尾且不含 `:` 的仓库内符号。
+5. 若某语言的符号形状与约定不同（例如描述符不按 `Type#member` 分层），
+   就加一层新的候选层；不要改已有层去特判语言（那就把接口毁了）。
+
+## 已知边界
+
+- `fieldset` 的稀有度阈值默认按「常见特征」算（`df > min(max_df_abs, max(max_df*units, df_floor))`）；
+  小仓库 units 少时阈值落到 `df_floor=8`，此时 `df ≤ 8` 的特征算稀有。
+- 索引只覆盖 indexer 支持的文件类型；其它语言文件不参与候选层。
+- 没有 ijson 时，索引整份加载；超过 256 MB 会报错并提示安装 `ijson`。

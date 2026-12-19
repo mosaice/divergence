@@ -1,0 +1,96 @@
+"""工作目录布局。
+
+所有阶段只认这些路径，互相之间不传内存对象。目录结构本身就是阶段协议
+（见 docs/protocol/00-pipeline.md）。
+
+    <repo>/.forkwatch/
+      work/
+        10-index/       scip.json + meta.json          ← 适配器产出
+        20-layers/<层>/ 该层自己的中间产物（可选）
+        30-candidates/  candidates.jsonl + candidates.tsv
+        40-bundles/     c001.md …                      ← 判断方的唯一输入
+        50-judge/       c001.json … + judged.jsonl + feedback.jsonl + states.json
+      snapshots/
+        <YYYYMMDD>-<sha10>/  meta.json + forks.json.gz
+      index.json        快照清单
+"""
+import os
+
+
+class Layout(object):
+    """一个被测仓库的工作目录。"""
+
+    def __init__(self, root):
+        self.root = os.path.abspath(os.path.expanduser(root))
+        self.base = os.path.join(self.root, ".forkwatch")
+        self.work = os.path.join(self.base, "work")
+        self.index_dir = os.path.join(self.work, "10-index")
+        self.layers_dir = os.path.join(self.work, "20-layers")
+        self.candidates_dir = os.path.join(self.work, "30-candidates")
+        self.bundles_dir = os.path.join(self.work, "40-bundles")
+        self.judge_dir = os.path.join(self.work, "50-judge")
+        self.snapshots_dir = os.path.join(self.base, "snapshots")
+        self.index_json = os.path.join(self.base, "index.json")
+
+    # ---- 具体文件 ----
+    @property
+    def scip_json(self):
+        return os.path.join(self.index_dir, "scip.json")
+
+    @property
+    def index_meta(self):
+        return os.path.join(self.index_dir, "meta.json")
+
+    @property
+    def candidates_jsonl(self):
+        return os.path.join(self.candidates_dir, "candidates.jsonl")
+
+    @property
+    def candidates_tsv(self):
+        return os.path.join(self.candidates_dir, "candidates.tsv")
+
+    @property
+    def judged_jsonl(self):
+        return os.path.join(self.judge_dir, "judged.jsonl")
+
+    @property
+    def feedback_jsonl(self):
+        return os.path.join(self.judge_dir, "feedback.jsonl")
+
+    @property
+    def states_json(self):
+        return os.path.join(self.judge_dir, "states.json")
+
+    def bundle_path(self, cid):
+        return os.path.join(self.bundles_dir, cid + ".md")
+
+    def verdict_path(self, cid):
+        return os.path.join(self.judge_dir, cid + ".json")
+
+    def layer_dir(self, name):
+        d = os.path.join(self.layers_dir, name)
+        os.makedirs(d, exist_ok=True)
+        return d
+
+    def ensure(self):
+        for d in (self.index_dir, self.layers_dir, self.candidates_dir,
+                  self.bundles_dir, self.judge_dir, self.snapshots_dir):
+            os.makedirs(d, exist_ok=True)
+        return self
+
+    def exists(self):
+        return os.path.isdir(self.base)
+
+
+def find_repo(path="."):
+    """从 path 往上找最近的、含 .forkwatch 或 .git 的目录。"""
+    cur = os.path.abspath(os.path.expanduser(path))
+    if os.path.isfile(cur):
+        cur = os.path.dirname(cur)
+    while True:
+        if os.path.isdir(os.path.join(cur, ".git")) or os.path.isdir(os.path.join(cur, ".forkwatch")):
+            return cur
+        parent = os.path.dirname(cur)
+        if parent == cur:
+            return os.path.abspath(os.path.expanduser(path))
+        cur = parent

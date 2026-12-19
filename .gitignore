@@ -1,0 +1,9 @@
+.forkwatch/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+dist/
+build/
+out-*/
+.DS_Store
