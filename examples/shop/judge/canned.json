@@ -1,0 +1,22 @@
+{
+ "verdict": "fork",
+ "consistent": "no",
+ "severity": "high",
+ "confidence": "high",
+ "title": "US 税率在三处实现里不一致",
+ "impact": "subtotal=100、region=US 时 cart/invoice 算出 8，checkout 算出 13，购物车与结账页相差 5 元",
+ "fact": "商品税额计算（subtotal × 税率）在 cart / invoice / checkout 各写了一份",
+ "diff_points": [
+  {"when": "subtotal=100, region=US",
+   "a": {"ref": "src/rules/cart.ts:6", "result": "8"},
+   "b": {"ref": "src/rules/checkout.ts:6", "result": "13"}}
+ ],
+ "divergence": "src/rules/cart.ts:6 与 src/rules/checkout.ts:6：非 CN 地区一个按 8% 一个按 13%",
+ "evidence": [
+  "src/rules/cart.ts:4 读 subtotal、region 算税",
+  "src/rules/checkout.ts:6 非 CN 地区也用了 0.13",
+  "src/rules/invoice.ts:6 与 cart 一致（0.08）"
+ ],
+ "canonical": "src/rules/cart.ts:6",
+ "extra_reads": 0
+}

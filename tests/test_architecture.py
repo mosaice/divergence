@@ -18,7 +18,7 @@ KERNEL = {"protocol", "model", "layout", "config", "log", "indexfile",
           "jsonio", "langs", "params", "scipdesc"}
 PRODUCERS = {"profiles", "adapters", "algorithms", "dataset", "typedecl"}
 STAGES = {"bundle", "judge", "store", "diff", "render", "settings", "bench"}
-ORCH = {"pipeline", "cli", "doctor", "__main__"}
+ORCH = {"pipeline", "cli", "doctor", "demo", "__main__"}
 
 # ---- 显式禁止的依赖（target 的 top 包名）----
 DENY = {
@@ -363,6 +363,8 @@ class SingleSourceTest(unittest.TestCase):
 class DocsTest(unittest.TestCase):
     REQUIRED = [
         "README.md",
+        "README.zh-CN.md",
+        "LICENSE",
         "AGENTS.md",
         "docs/architecture.md",
         "docs/algorithm.md",
@@ -381,8 +383,13 @@ class DocsTest(unittest.TestCase):
         with open(os.path.join(ROOT, "README.md"), encoding="utf-8") as fh:
             readme = fh.read()
         for needle in ("docs/architecture.md", "docs/algorithm.md", "AGENTS.md",
-                       "docs/protocol/30-judge.md"):
+                       "docs/protocol/30-judge.md", "README.zh-CN.md", "LICENSE"):
             self.assertIn(needle, readme)
+        with open(os.path.join(ROOT, "README.zh-CN.md"), encoding="utf-8") as fh:
+            zh = fh.read()
+        for needle in ("README.md", "docs/architecture.md", "docs/algorithm.md",
+                       "AGENTS.md", "LICENSE"):
+            self.assertIn(needle, zh)
 
 
 if __name__ == "__main__":

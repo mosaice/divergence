@@ -16,13 +16,16 @@
 """
 import os
 
+# 工作目录名（唯一常量；其它模块一律用 Layout 或本常量，不写字面量）
+WORKDIR_NAME = ".divergence"
+
 
 class Layout(object):
     """一个被测仓库的工作目录。"""
 
     def __init__(self, root):
         self.root = os.path.abspath(os.path.expanduser(root))
-        self.base = os.path.join(self.root, ".divergence")
+        self.base = os.path.join(self.root, WORKDIR_NAME)
         self.work = os.path.join(self.base, "work")
         self.index_dir = os.path.join(self.work, "10-index")
         self.layers_dir = os.path.join(self.work, "20-layers")
@@ -94,7 +97,7 @@ def find_repo(path="."):
     if os.path.isfile(cur):
         cur = os.path.dirname(cur)
     while True:
-        if os.path.isdir(os.path.join(cur, ".git")) or os.path.isdir(os.path.join(cur, ".divergence")):
+        if os.path.isdir(os.path.join(cur, ".git")) or os.path.isdir(os.path.join(cur, WORKDIR_NAME)):
             return cur
         parent = os.path.dirname(cur)
         if parent == cur:

@@ -66,7 +66,7 @@ MUTATIONS = [
      "tests.test_architecture.DocsTest.test_readme_links_core_docs", "docs/architecture.md"),
 ]
 
-COPY_FILES = ("README.md", "AGENTS.md")
+COPY_FILES = ("README.md", "README.zh-CN.md", "AGENTS.md", "LICENSE")
 COPY_DIRS = ("src", "docs")
 
 
