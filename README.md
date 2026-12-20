@@ -188,4 +188,4 @@ python3 scripts/ai_review.py --dry-run # L2 预览 AI review 的 prompt（不联
 
 ## 许可
 
-待定（源代码尚未附许可文件）。
+[MIT](LICENSE) © 2026 mosaice

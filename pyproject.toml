@@ -8,6 +8,8 @@ version = "0.2.0"
 description = "找出同一条业务规则被多处各写一份的代码，并把判断结论按提交存档"
 readme = "README.md"
 requires-python = ">=3.9"
+license = {text = "MIT"}
+classifiers = ["License :: OSI Approved :: MIT License"]
 dependencies = []
 
 [project.optional-dependencies]
