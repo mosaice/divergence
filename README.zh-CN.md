@@ -76,7 +76,7 @@ AI 生成代码的速度已经超过人能逐行审核的速度。它带来的�
 - **人永远能覆盖**：`dv verdict <cid|key>` 按稳定 `key` 归属，进入下一期快照，优先于 AI。
 - **为演进设计**：算法与 merge 按 `name@version` 注册并带 `impl_sha` 指纹；版本/参数一变，`dv diff` 的可比性检查就会明说——不会悄悄混用两套标准。
 
-更多：[架构与约束](docs/architecture.md) · [算法契约/版本/bench](docs/algorithm.md) · [判断协议](docs/protocol/30-judge.md) · [agent 规则](AGENTS.md) · [质量门禁](docs/workflow.md)
+更多：[架构与约束](docs/architecture.md) · [算法契约/版本/bench](docs/algorithm.md) · [判断协议](docs/protocol/30-judge.md) · [agent 规则](AGENTS.md) · [质量门禁](docs/workflow.md) · [Python 自检](docs/self-check.md)
 
 ## 局限
 

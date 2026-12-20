@@ -77,8 +77,8 @@ cli ─┬─ pipeline ─┬─ adapters ── indexfile
 | `algorithms/samename/v1.py` | 同名顶层定义层 |
 | `algorithms/fieldset/core.py` + `v1.py` | 同字段层：`extract / score_pairs / cluster` 三段纯函数 + 参数与注册 |
 | `algorithms/merge/overlap_v1.py` | merge：跨层重叠合并、成员并集截断、排序、`cid/key`、`sources` |
-| `profiles.py` | 语言档案：类型声明识别 + 签名扫描（核心唯一允许语言语法的地方） |
-| `adapters/*` | 索引产出：`scip-typescript`、`prebuilt` |
+| `profiles.py` | 语言档案：类型声明识别 + 签名扫描（核心唯一允许语言语法的地方；内置 `ts` / `py`） |
+| `adapters/*` | 索引产出：`scip-typescript`、`scip-python`、`prebuilt`（共享 `run_tool` 跑外部命令） |
 | `typedecl.py` | 材料包末尾「类型定义」一节（口径由 profile 决定） |
 | `bundle.py` | `PARAMS`（材料包参数）与渲染/落盘：`<key>.md` + `bundles.json` |
 | `judge/__init__.py` | 字段校验 `validate`、状态推导 `state_of`、回复 JSON 抽取 |

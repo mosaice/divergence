@@ -13,6 +13,7 @@
 """
 import json
 import os
+import subprocess
 
 from .. import indexfile
 
@@ -80,6 +81,40 @@ def check_scip(path):
     return first
 
 
+def run_tool(cmd, cwd, env, log, timeout, stdout_path=None):
+    """跑一条外部工具命令；stdout 可落文件。失败抛 AdapterError（带退出码与末尾输出）。"""
+    log.info("+ %s" % " ".join(cmd))
+    proc = None
+    try:
+        if stdout_path:
+            with open(stdout_path, "wb") as out:
+                proc = subprocess.Popen(cmd, cwd=cwd, env=env, stdout=out,
+                                        stderr=subprocess.PIPE)
+                proc.communicate(timeout=timeout)
+        else:
+            proc = subprocess.Popen(cmd, cwd=cwd, env=env, stdout=subprocess.PIPE,
+                                    stderr=subprocess.STDOUT)
+            out_bytes, _ = proc.communicate(timeout=timeout)
+            for line in out_bytes.decode("utf-8", "replace").splitlines()[-15:]:
+                log.info("  " + line[:300])
+    except OSError as exc:
+        raise AdapterError("调用 %s 失败：%s" % (cmd[0], exc))
+    except subprocess.TimeoutExpired:
+        if proc is not None:
+            proc.kill()
+            proc.wait()
+        raise AdapterError("%s 超时（%ds）" % (os.path.basename(cmd[0]), timeout))
+    if proc.returncode != 0:
+        tail = ""
+        if stdout_path and os.path.exists(stdout_path):
+            with open(stdout_path, "rb") as fh:
+                lines = fh.read().decode("utf-8", "replace").splitlines()
+            tail = lines[-1][:300] if lines else ""
+        raise AdapterError("%s 退出码 %d %s"
+                           % (os.path.basename(cmd[0]), proc.returncode, tail))
+
+
 # 注册内置适配器（导入即登记）
 from . import scip_typescript  # noqa: E402,F401
-from . import prebuilt        # noqa: E402,F401
+from . import scip_python      # noqa: E402,F401
+from . import prebuilt         # noqa: E402,F401

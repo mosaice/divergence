@@ -53,7 +53,7 @@ SCIP 的符号描述符语法（`/` 命名空间、`#` 类型成员、`.` term�
 "index": {"profile": "ts"}
 ```
 
-内置只有 `ts`（TS/JS）。换到没有档案的语言时：`bundle.types: false` 关掉类型定义一节
+内置 `ts`（TS/JS）与 `py`（Python）。换到没有档案的语言时：`bundle.types: false` 关掉类型定义一节
 （其余候选层照常）；或在 `profiles.py` 加一个档案（`type_decl(text)` 与
 `scan_signature(lines, start, end)` 两个方法），**不要改 `typedecl.py` 的核心算法**。
 
@@ -77,6 +77,7 @@ class Adapter:
 | 名字 | 用途 |
 |---|---|
 | `scip-typescript` | TS/JS：`scip-typescript index`（有 `pnpm-workspace.yaml` 自动带 `--pnpm-workspaces`）→ `scip print --json`；工具从 `<toolchain>/node/node_modules/.bin/scip-typescript` 与 `<toolchain>/bin/scip` 取。建索引默认带 `--max-old-space-size=8192`（可用已有 `NODE_OPTIONS` 覆盖） |
+| `scip-python` | Python：`scip-python index --project-name <repo名>` → `scip print --json`；`scip-python` 用 `pnpm add -g @sourcegraph/scip-python` 装，`scip` 用 GitHub release 二进制；查找顺序 `<toolchain>/node/node_modules/.bin/scip-python` 与 `<toolchain>/bin/scip` → 退回 PATH。同事用 `index.profile: "py"` 打开 Python 类型定义一节；自检配方见 `docs/self-check.md` |
 | `prebuilt` | 直接用一个现成的 SCIP JSON：`adapter.path`，或仓库根 `index.json`。别的语言自己跑完 indexer 从这里喂进来；测试与复现也用它 |
 
 ```bash

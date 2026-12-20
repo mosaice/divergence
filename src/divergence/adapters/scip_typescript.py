@@ -9,7 +9,7 @@ import os
 import subprocess
 import time
 
-from . import Adapter, AdapterError, register, write_meta
+from . import Adapter, AdapterError, register, write_meta, run_tool
 
 
 
@@ -44,26 +44,7 @@ class _Tool(object):
             heap = self.cfg.get("adapter.node_heap_mb") or 8192
             env["NODE_OPTIONS"] = (node_opts + " " if node_opts else "") + \
                 "--max-old-space-size=%d" % int(heap)
-        log.info("+ %s" % " ".join(cmd))
-        if stdout_path:
-            with open(stdout_path, "wb") as out:
-                proc = subprocess.Popen(cmd, cwd=cwd, env=env, stdout=out,
-                                        stderr=subprocess.PIPE)
-                _, _err = proc.communicate(timeout=timeout)
-        else:
-            proc = subprocess.Popen(cmd, cwd=cwd, env=env, stdout=subprocess.PIPE,
-                                    stderr=subprocess.STDOUT)
-            out_bytes, _ = proc.communicate(timeout=timeout)
-            for line in out_bytes.decode("utf-8", "replace").splitlines()[-15:]:
-                log.info("  " + line[:300])
-        if proc.returncode != 0:
-            tail = ""
-            if stdout_path and os.path.exists(stdout_path):
-                with open(stdout_path, "rb") as fh:
-                    lines = fh.read().decode("utf-8", "replace").splitlines()
-                tail = (lines[-1][:300] if lines else "")
-            raise AdapterError("%s 退出码 %d %s" % (os.path.basename(cmd[0]),
-                                                     proc.returncode, tail))
+        run_tool(cmd, cwd, env, log, timeout, stdout_path=stdout_path)
 
 
 @register
