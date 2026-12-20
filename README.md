@@ -147,12 +147,34 @@ dv bench --index index.json --clones 24 [--out bench.json]
 |---|---|
 | [`AGENTS.md`](AGENTS.md) | 给接手 agent 的硬规则、入口速查、禁区 |
 | [`docs/architecture.md`](docs/architecture.md) | 分层、依赖边界、常量/版本/参数归属、硬不变量、性能位置 |
+| [`docs/workflow.md`](docs/workflow.md) | 免费质量门禁流程：hook / CI / AI review / 护栏自测 / reviewer 回归集 |
 | [`docs/algorithm.md`](docs/algorithm.md) | 候选算法契约、版本/impl_sha、参数表、`dv bench` 口径与加算法指南 |
 | [`docs/protocol/00-pipeline.md`](docs/protocol/00-pipeline.md) | 阶段契约：目录、文件格式、退出码 |
 | [`docs/protocol/10-index.md`](docs/protocol/10-index.md) | 索引协议（SCIP JSON）、适配器接口、语言档案 |
 | [`docs/protocol/20-bundle.md`](docs/protocol/20-bundle.md) | 材料包格式（按 key 命名、模型看到的全部） |
 | [`docs/protocol/30-judge.md`](docs/protocol/30-judge.md) | 判断字段口径、校验、状态推导、stale、人工覆盖 |
 | [`docs/protocol/40-snapshot.md`](docs/protocol/40-snapshot.md) | 快照、可比性（版本/实现指纹/参数）、两期对比语义 |
+
+## 质量门禁（免费、零依赖）
+
+详见 [`docs/workflow.md`](docs/workflow.md)。启用一次即可：
+
+```bash
+git config core.hooksPath .githooks   # L0 拦截：pre-commit（架构 fitness + 护栏自测）+ pre-push 禁推 main
+sh scripts/ci.sh                      # L1 本地/CI 同一入口（scripts/gate.py 按改动风险分 fast/full/deep）
+python3 scripts/gate.py --force deep  # 手动跑满：全部单测 + bench smoke（+ reviewer 回归集）
+python3 scripts/ai_review.py --dry-run # L2 预览 AI review 的 prompt（不联网）
+```
+
+- AI review 只接本地 Ollama 或任何免费额度的 OpenAI 兼容端点（环境变量
+  `AI_REVIEW_BASE_URL` / `AI_REVIEW_MODEL` / `AI_REVIEW_API_KEY`），不依赖收费 SaaS；
+  默认 shadow（只评论不拦），`--block` 才拦阻断级发现。
+- reviewer 自身回归：`python3 scripts/review_eval.py`（`scripts/review_eval_cases.jsonl`，
+  量 recall / false positives / 延迟）。
+- 规则唯一来源：`AGENTS.md` + `docs/architecture.md` + `tests/test_architecture.py`；
+  `tests/test_guardrails.py` 对每条 fitness 规则注入违规证明护栏会红；
+  `AGENTS.md` 的不变量带 `INV-n` 编号与执行点（`[hook]/[ci]/[review]/[human]`），
+  由 `tests/test_invariants.py` 校验。
 
 ## 范围
 

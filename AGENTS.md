@@ -35,6 +35,7 @@ PYTHONPATH=src python3 -m unittest discover -s tests -t .     # 必须全绿
 | 改判断字段/状态 | `protocol.py` + `judge/__init__.py` + 协议文档 + 测试 + 升 `VERSIONS["judge"]` |
 | 改候选/快照结构 | `protocol.VERSIONS` + `algorithms/contract.py` / `store.py` + 协议文档 + 测试 |
 | 基准口径 | `bench.py`（固定 seed、离线、只读索引） |
+| 门禁/评审规则 | 规则写 `AGENTS.md` + `docs/architecture.md` + `tests/test_architecture.py`（并在 `tests/test_guardrails.py` 补注入用例）；规则编号/执行点改 `AGENTS.md` + `tests/test_invariants.py`；`scripts/` 只调用测试，不自带规则 |
 
 ## 不许做（测试会红）
 
@@ -64,18 +65,30 @@ PYTHONPATH=src python3 -m unittest discover -s tests -t .     # 必须全绿
 
 ## 必须守的不变量
 
-- 状态 = `state_of(ai, human)`；人工优先；人给了 `verdict` 后一致性只听人的。
-- 材料包按 `<key>.md` 命名且内容不含 `cid`；判断按 `50-judge/<key>.json` 存并带 `key/bundle_sha/versions`。
-- 人工结论按稳定 `key`；`bundle_sha` 不符 → `stale`，不参与状态。
-- 快照绑定 HEAD（不一致拒绝，`--force` 才写）；清单按存档顺序；meta 记 `versions/algorithms/fingerprint`。
-- 协议标准（`GROUP_MIN_MEMBERS`、`MIN_EVIDENCE`、`MAX_TITLE`、枚举、五态、退出码）只在 `protocol.py`。
-- 退出码：0 正常 / 1 有要处理 / 2 用法配置 / 3 缺工具 / 4 判断失败。
+每行格式固定：`- **INV-n** [执行点…] 描述`。执行点：`[hook]`（pre-commit 自动跑）、
+`[ci]`（`scripts/ci.sh` 自动跑）、`[review]`（AI/人工评审看）、`[human]`（流程约定）。
+`tests/test_invariants.py` 校验编号与执行点一致（标了 `[hook]`/`[ci]` 必须有真实测试）。
+
+- **INV-1** [ci] 状态 = `state_of(ai, human)`；人工优先；人给了 `verdict` 后一致性只听人的。
+- **INV-2** [ci] 材料包按 `<key>.md` 命名且内容不含 `cid`；判断按 `50-judge/<key>.json` 存并带 `key/bundle_sha/versions`。
+- **INV-3** [ci] 人工结论按稳定 `key`；`bundle_sha` 不符 → `stale`，不参与状态。
+- **INV-4** [ci] 快照绑定 HEAD（不一致拒绝，`--force` 才写）；清单按存档顺序；meta 记 `versions/algorithms/fingerprint`。
+- **INV-5** [hook] [ci] 协议标准（`GROUP_MIN_MEMBERS`、`MIN_EVIDENCE`、`MAX_TITLE`、枚举、五态、退出码）只在 `protocol.py`。
+- **INV-6** [ci] 退出码：0 正常 / 1 有要处理 / 2 用法配置 / 3 缺工具 / 4 判断失败。
+- **INV-7** [ci] 只读命令（`report`/`diff`/`config show`/`layers`/`adapters`/`doctor`）不创建 `.divergence/`、不写任何文件。
+- **INV-8** [ci] 算法运行异常/契约违例 → `ScanError`（退出码 2，消息带算法标签），不许直接冒泡。
+- **INV-9** [review] 密钥不落仓库：只从环境变量读（`judge.api_key_env` 是变量名）。
+- **INV-10** [review] 未实际运行的验证必须标 `unverified` 并写明原因；不许把「应该能过」写成「已验证」。
 
 ## 完成前
 
 ```bash
-PYTHONPATH=src python3 -m unittest discover -s tests -t .
+sh scripts/ci.sh                    # 自动分级（fast/full/deep），本地与 CI 同一入口
+python3 scripts/gate.py --force deep  # 改到高风险路径/发版前手动跑满（含 bench smoke）
 ```
+
+本地启用 hook：`git config core.hooksPath .githooks`（pre-commit 拦截 + pre-push 禁推 main；
+流程、风险分级与 `unverified` 约定见 `docs/workflow.md`）。
 
 改了约束/协议/参数表 → 同步改 `tests/test_architecture.py`、`docs/architecture.md`、
 `docs/algorithm.md`、`docs/protocol/*.md`；提交信息写清原因。别为了让测试变绿去删测试，

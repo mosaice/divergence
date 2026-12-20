@@ -1,0 +1,18 @@
+#!/bin/sh
+# 禁止直接推送 main/master（团队约定，见 docs/workflow.md）。
+# 紧急例外：ALLOW_PUSH_MAIN=1 git push ...
+set -eu
+if [ "${ALLOW_PUSH_MAIN:-0}" = "1" ]; then
+  echo "pre-push: ALLOW_PUSH_MAIN=1，跳过 main 保护（请在 PR 里说明原因）" >&2
+  exit 0
+fi
+while read -r _local_ref _local_sha remote_ref _remote_sha; do
+  case "${remote_ref:-}" in
+    refs/heads/main|refs/heads/master)
+      echo "pre-push: 禁止直接推送 ${remote_ref}；请推功能分支走 PR。" >&2
+      echo "  紧急例外：ALLOW_PUSH_MAIN=1 git push ...（需在 PR 说明原因）" >&2
+      exit 1
+      ;;
+  esac
+done
+exit 0

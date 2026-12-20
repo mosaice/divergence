@@ -1,0 +1,49 @@
+name: ai-review
+
+# L2 AI 语义层评审（免费、可选、默认 shadow 只评论不拦）。
+# 需要仓库 Variables/Secrets 配置任一 OpenAI 兼容端点（例如本地自建 Ollama 的代理，
+# 或各家免费额度端点）；未配置时自动跳过，不影响 CI。
+#   变量: AI_REVIEW_BASE_URL, AI_REVIEW_MODEL
+#   密钥: AI_REVIEW_API_KEY（本地 Ollama 可不填）
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    env:
+      AI_REVIEW_BASE_URL: ${{ vars.AI_REVIEW_BASE_URL }}
+      AI_REVIEW_MODEL: ${{ vars.AI_REVIEW_MODEL }}
+      AI_REVIEW_API_KEY: ${{ secrets.AI_REVIEW_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: AI review (shadow)
+        if: ${{ env.AI_REVIEW_BASE_URL != '' && env.AI_REVIEW_MODEL != '' }}
+        run: |
+          python3 scripts/ai_review.py \
+            --base "origin/${{ github.base_ref }}" \
+            --head HEAD \
+            --format md --out review.md --quiet
+      - name: Post PR comment
+        if: ${{ env.AI_REVIEW_BASE_URL != '' && env.AI_REVIEW_MODEL != '' }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh pr comment "${{ github.event.pull_request.number }}" --body-file review.md
+      - name: Upload report artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai-review-report
+          path: review.md
+          if-no-files-found: ignore

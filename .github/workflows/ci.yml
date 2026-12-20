@@ -1,0 +1,33 @@
+name: ci
+
+# L1 确定性门禁：与本地 scripts/ci.sh 完全同一入口（免费 GitHub Actions）。
+# 风险分级由 scripts/gate.py 决定：PR 按改动范围（fast/full/deep），push 强制 deep。
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.9", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "${{ matrix.python }}"
+      - name: Run gate
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            python3 scripts/gate.py --changed-from "origin/${{ github.base_ref }}"
+          else
+            python3 scripts/gate.py --force deep
+          fi

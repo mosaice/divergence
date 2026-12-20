@@ -1,0 +1,243 @@
+"""护栏自测（mutation test）：证明架构 fitness 真的会红，不是摆设。
+
+做法：把 src/、docs/、README.md、AGENTS.md 与 tests/test_architecture.py 拷到临时目录，
+往受保护位置注入一条已知违规，运行对应 fitness 测试，断言它失败且错误信息指向那条规则。
+`test_every_fitness_rule_has_mutation_case` 保证 test_architecture 里**每条规则**
+至少有一个注入用例——这就是本仓库的 mutation gate（对应 docs/workflow.md L5）。
+"""
+import concurrent.futures
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+from tests.helpers import ROOT
+
+# (name, 相对路径, 旧串, 新串, 目标测试 id, 失败信息应含)
+#   旧串 == ""     → 追加到文件末尾
+#   旧串 非空      → 精确替换一次
+#   新串 is None   → 删除该文件
+MUTATIONS = [
+    # ---- LayeringTest ----
+    ("layer-violation", "src/divergence/config.py", "", "\nfrom . import algorithms\n",
+     "tests.test_architecture.LayeringTest.test_only_allowed_direction", "依赖了上层"),
+    ("algorithms-import-config", "src/divergence/algorithms/samename/v1.py", "",
+     "\nfrom ... import config\n",
+     "tests.test_architecture.LayeringTest.test_deny_boundaries", "不得依赖"),
+    ("network-outside-provider", "src/divergence/diff.py", "",
+     "\nimport urllib.request\n",
+     "tests.test_architecture.LayeringTest.test_network_only_in_judge_provider", "网络"),
+    ("print-outside-cli", "src/divergence/bundle.py", "", "\nprint('debug')\n",
+     "tests.test_architecture.LayeringTest.test_only_cli_prints_and_exits", "print"),
+    ("workdir-literal", "src/divergence/render.py", "", "\nWORKDIR_NAME = '.divergence'\n",
+     "tests.test_architecture.LayeringTest.test_workdir_literal_only_in_layout", "工作目录"),
+    ("algorithms-touch-fs", "src/divergence/algorithms/samename/v1.py", "", "\nimport os\n",
+     "tests.test_architecture.LayeringTest.test_algorithms_are_isolated", "import 了 os"),
+    # ---- SingleSourceTest ----
+    ("duplicate-protocol-constant", "src/divergence/store.py", "",
+     "\nGROUP_MIN_MEMBERS = 2\n",
+     "tests.test_architecture.SingleSourceTest.test_protocol_constants_defined_once",
+     "协议常量"),
+    ("duplicate-defaults", "src/divergence/store.py", "", "\nDEFAULTS = {}\n",
+     "tests.test_architecture.SingleSourceTest.test_defaults_single_dict", "DEFAULTS"),
+    ("params-in-non-owner", "src/divergence/store.py", "", "\nPARAMS = {}\n",
+     "tests.test_architecture.SingleSourceTest.test_params_only_in_owners", "PARAMS"),
+    ("config-defaults-has-version", "src/divergence/config.py",
+     '{"name": "samename"}', '{"name": "samename", "version": 1}',
+     "tests.test_architecture.SingleSourceTest.test_config_defaults_has_no_algorithm_params",
+     "version"),
+    ("params-literal-fallback", "src/divergence/algorithms/fieldset/core.py", "",
+     "\ndef _probe(params):\n    return params.get('min_shared', 2)\n",
+     "tests.test_architecture.SingleSourceTest.test_params_no_literal_fallback_in_owners",
+     "默认值回退"),
+    ("config-unknown-key", "src/divergence/bundle.py", "",
+     '\ndef _probe_cfg(cfg):\n    return cfg.get("nope.key")\n',
+     "tests.test_architecture.SingleSourceTest.test_config_get_keys_exist", "不存在的键"),
+    ("algorithm-renamed", "src/divergence/algorithms/samename/v1.py",
+     'NAME = "samename"', 'NAME = "samename_x"',
+     "tests.test_architecture.SingleSourceTest.test_layer_and_adapter_contracts",
+     "samename_x"),
+    # ---- DocsTest ----
+    ("missing-doc", "docs/algorithm.md", "", None,
+     "tests.test_architecture.DocsTest.test_required_docs_exist", "缺文档"),
+    ("readme-missing-link", "README.md", "docs/architecture.md", "docs/removed.md",
+     "tests.test_architecture.DocsTest.test_readme_links_core_docs", "docs/architecture.md"),
+]
+
+COPY_FILES = ("README.md", "AGENTS.md")
+COPY_DIRS = ("src", "docs")
+
+
+def _prepare(dest):
+    for name in COPY_DIRS:
+        shutil.copytree(os.path.join(ROOT, name), os.path.join(dest, name),
+                        ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+    for name in COPY_FILES:
+        shutil.copyfile(os.path.join(ROOT, name), os.path.join(dest, name))
+    tests_dir = os.path.join(dest, "tests")
+    os.makedirs(tests_dir, exist_ok=True)
+    shutil.copyfile(os.path.join(ROOT, "tests", "__init__.py"),
+                    os.path.join(tests_dir, "__init__.py"))
+    for name in ("helpers.py", "test_architecture.py"):
+        shutil.copyfile(os.path.join(ROOT, "tests", name), os.path.join(tests_dir, name))
+
+
+def _apply(root, rel, old, new):
+    path = os.path.join(root, rel)
+    if new is None:
+        os.remove(path)
+        return
+    if old:
+        with open(path, encoding="utf-8") as fh:
+            text = fh.read()
+        if old not in text:
+            raise AssertionError("注入用例的旧串在 %s 里找不到：%r" % (rel, old))
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(text.replace(old, new))
+        return
+    with open(path, "a", encoding="utf-8") as fh:
+        fh.write(new)
+
+
+def _run_test(root, test_id):
+    env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+    return subprocess.run([sys.executable, "-m", "unittest", test_id], cwd=root, env=env,
+                          stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                          universal_newlines=True)
+
+
+def _check_one(mutation):
+    name, rel, old, new, test_id, needle = mutation
+    tmp = tempfile.mkdtemp(prefix="dv_guard_")
+    try:
+        _prepare(tmp)
+        _apply(tmp, rel, old, new)
+        proc = _run_test(tmp, test_id)
+        return name, test_id, needle, proc.returncode, proc.stdout + proc.stderr
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def _architecture_test_ids():
+    from tests import test_architecture as ta
+    out = set()
+    for cls in (ta.LayeringTest, ta.SingleSourceTest, ta.DocsTest):
+        for name in dir(cls):
+            if name.startswith("test_"):
+                out.add("tests.test_architecture.%s.%s" % (cls.__name__, name))
+    return out
+
+
+class GuardrailMutationTest(unittest.TestCase):
+    def test_each_rule_catches_injected_violation(self):
+        workers = min(8, (os.cpu_count() or 2))
+        with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+            results = list(pool.map(_check_one, MUTATIONS))
+        for name, test_id, needle, code, output in results:
+            self.assertNotEqual(code, 0,
+                                "%s: 注入违规后 %s 竟然还是绿的" % (name, test_id))
+            self.assertIn(needle, output,
+                          "%s: 失败信息没指向规则（%r）" % (name, needle))
+
+    def test_every_fitness_rule_has_mutation_case(self):
+        covered = {m[4] for m in MUTATIONS}
+        missing = sorted(_architecture_test_ids() - covered)
+        self.assertEqual(missing, [],
+                         "这些 fitness 规则没有注入用例证明会红（补进 MUTATIONS）：%s" % missing)
+
+    def test_clean_copy_is_green(self):
+        tmp = tempfile.mkdtemp(prefix="dv_guard_ok_")
+        try:
+            _prepare(tmp)
+            proc = _run_test(tmp, "tests.test_architecture")
+            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
+class WorkflowFilesTest(unittest.TestCase):
+    def test_gate_files_exist_and_are_executable(self):
+        rels = ["scripts/ci.sh", "scripts/gate.py", "scripts/ai_review.py",
+                "scripts/review_eval.py", ".githooks/pre-commit", ".githooks/pre-push"]
+        for rel in rels:
+            path = os.path.join(ROOT, rel)
+            self.assertTrue(os.path.isfile(path), "缺文件：" + rel)
+            self.assertTrue(os.access(path, os.X_OK), "缺可执行位：" + rel)
+
+    def test_workflow_docs_exist(self):
+        for rel in ("docs/workflow.md", ".github/workflows/ci.yml",
+                    ".github/workflows/ai-review.yml",
+                    ".github/pull_request_template.md",
+                    "scripts/review_eval_cases.jsonl"):
+            self.assertTrue(os.path.isfile(os.path.join(ROOT, rel)), "缺文件：" + rel)
+
+    def test_rules_have_single_source(self):
+        """hook/gate 必须调用 fitness 测试，不得在脚本里重写一套约束规则。"""
+        with open(os.path.join(ROOT, ".githooks", "pre-commit"), encoding="utf-8") as fh:
+            hook = fh.read()
+        self.assertIn("tests.test_architecture", hook)
+        self.assertIn("tests.test_guardrails", hook)
+        self.assertIn("tests.test_invariants", hook)
+        self.assertIn("xargs -0", hook)
+        self.assertNotIn("py_compile $FILES", hook)
+        with open(os.path.join(ROOT, "scripts", "gate.py"), encoding="utf-8") as fh:
+            gate = fh.read()
+        self.assertIn('"discover"', gate)
+        self.assertIn("tests.test_architecture", gate)
+
+    def test_pre_push_blocks_main(self):
+        hook = os.path.join(ROOT, ".githooks", "pre-push")
+        env = {k: v for k, v in os.environ.items() if k != "ALLOW_PUSH_MAIN"}
+        blocked = subprocess.run([hook, "origin", "git@example.com:x/y.git"],
+                                 input="refs/heads/feat aaaa refs/heads/main bbbb\n",
+                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                 universal_newlines=True, env=env)
+        self.assertNotEqual(blocked.returncode, 0)
+        self.assertIn("main", blocked.stderr)
+        allowed = subprocess.run([hook, "origin", "git@example.com:x/y.git"],
+                                 input="refs/heads/feat aaaa refs/heads/feat bbbb\n",
+                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                 universal_newlines=True, env=env)
+        self.assertEqual(allowed.returncode, 0)
+        override = subprocess.run([hook, "origin", "git@example.com:x/y.git"],
+                                  input="refs/heads/feat aaaa refs/heads/main bbbb\n",
+                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                  universal_newlines=True,
+                                  env=dict(env, ALLOW_PUSH_MAIN="1"))
+        self.assertEqual(override.returncode, 0)
+
+
+class GateTierTest(unittest.TestCase):
+    """风险分级：改到高风险路径 → deep；只改文档 → fast；其余 → full。"""
+
+    def _gate(self):
+        import importlib.util
+        path = os.path.join(ROOT, "scripts", "gate.py")
+        spec = importlib.util.spec_from_file_location("dv_gate_under_test", path)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod
+
+    def test_classify(self):
+        gate = self._gate()
+        self.assertEqual(gate.classify(None)[0], "full")
+        self.assertEqual(gate.classify(set())[0], "full")
+        self.assertEqual(gate.classify({"docs/workflow.md", "README.md"})[0], "fast")
+        self.assertEqual(gate.classify({"tests/test_cli.py", "README.md"})[0], "full")
+        self.assertEqual(gate.classify({"src/divergence/protocol.py"})[0], "deep")
+        # 规则/护栏/门禁文件与关键输出文件 → deep（改规则必须跑满）
+        for path in ("scripts/gate.py", "scripts/ai_review.py",
+                     "tests/test_architecture.py", "tests/test_guardrails.py",
+                     "tests/test_invariants.py", "src/divergence/bundle.py",
+                     "src/divergence/diff.py", "src/divergence/render.py"):
+            self.assertEqual(gate.classify({path})[0], "deep", path)
+        self.assertEqual(
+            gate.classify({"src/divergence/algorithms/fieldset/v1.py"})[0], "deep")
+        self.assertEqual(
+            gate.classify({"src/divergence/judge/run.py", "docs/workflow.md"})[0], "deep")
+
+
+if __name__ == "__main__":
+    unittest.main()

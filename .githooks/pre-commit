@@ -1,0 +1,27 @@
+#!/bin/sh
+# 编辑/提交期拦截（L0）：只跑秒级的确定性检查，失败就拦提交。
+# 启用一次：git config core.hooksPath .githooks
+# 临时跳过（不推荐）：SKIP_HOOKS=1 git commit ...
+set -eu
+if [ "${SKIP_HOOKS:-0}" = "1" ]; then
+  echo "pre-commit: SKIP_HOOKS=1，跳过（请确认不是常态）" >&2
+  exit 0
+fi
+ROOT="$(git rev-parse --show-toplevel)"
+cd "$ROOT"
+PY="${PYTHON:-python3}"
+
+# 1) 暂存的 .py 先过语法检查
+FILES="$(git diff --cached --name-only --diff-filter=ACM -- '*.py' || true)"
+if [ -n "$FILES" ]; then
+  # -z + xargs -0：文件名含空格也不会被拆词
+  git diff --cached -z --name-only --diff-filter=ACM -- '*.py' \
+    | xargs -0 "$PY" -m py_compile
+fi
+
+# 2) 架构 fitness + 护栏自测 + 规则编号一致性（规则唯一来源：tests/test_architecture.py）
+if ! PYTHONPATH=src "$PY" -m unittest tests.test_architecture tests.test_guardrails tests.test_invariants -q; then
+  echo "pre-commit: 架构约束/护栏自测未通过，提交被拦截。" >&2
+  echo "  修好再提交；紧急跳过：SKIP_HOOKS=1 git commit ...（PR 中需说明原因）" >&2
+  exit 1
+fi
