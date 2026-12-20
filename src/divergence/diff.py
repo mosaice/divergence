@@ -38,6 +38,11 @@ def comparability(meta_a, meta_b):
     """返回 (comparable, notes)；notes 里先硬原因，后提示。"""
     reasons = []
     warnings = []
+    for label, meta in (("A", meta_a), ("B", meta_b)):
+        versions = meta.get("versions")
+        if not isinstance(versions, dict) or "candidates" not in versions \
+                or "snapshot" not in versions:
+            reasons.append("%s 快照缺少 versions（格式不兼容）" % label)
     va = meta_a.get("versions") or {}
     vb = meta_b.get("versions") or {}
     for key in ("candidates", "snapshot"):

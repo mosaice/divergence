@@ -55,6 +55,12 @@ PYTHONPATH=src python3 -m unittest discover -s tests -t .     # 必须全绿
 11. 改了算法行为不升 `VERSION`（`diff` 会报「同版本实现已变」）；把运营旋钮（并发/超时/堆/limit）
     写进口径指纹。
 12. 把文档写反：`docs/architecture.md` 与 `docs/algorithm.md` 是行为说明，必须与代码一致。
+13. 在只读命令（`report` / `diff` / `config show` / `layers` / `adapters` / `doctor`，
+    以及 `bench` 除 `--out`）里创建 `.divergence/` 或写任何文件（`_setup` 不建目录，目录由写盘阶段按需建）。
+14. 把校验散在调用处：`index.include/exclude/profile` 类型在 `config.Config` 校验，
+    `adapter.*` / `judge.*` 运营项类型与范围在 `settings.resolve` 校验，算法参数在 `Spec`。
+15. 让算法异常直接冒泡：`pipeline.run_scan` 必须把算法运行异常 / 输出违反 `contract`
+    转成 `ScanError`（退出码 2，消息带算法标签）。
 
 ## 必须守的不变量
 

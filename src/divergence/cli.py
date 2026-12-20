@@ -34,12 +34,14 @@ def _repo(args):
 
 
 def _setup(args):
+    """解析 repo/配置/layout。**不建目录**：只读命令（report/diff）不应有写盘副作用，
+    目录由真正写盘的阶段（scan/judge/verdict/snapshot）按需创建。"""
     repo = _repo(args)
     try:
         cfg = config_mod.load(repo, getattr(args, "config", None))
     except config_mod.ConfigError as exc:
         die(str(exc))
-    return repo, cfg, Layout(repo).ensure()
+    return repo, cfg, Layout(repo)
 
 
 def _print_json(doc):
@@ -75,6 +77,24 @@ def _parse_algo_one(text, where):
     return items[0]
 
 
+def _attach_config_params(entries, cfg_entries):
+    """CLI 的 --layers/--merge 只覆盖选择（name/version）；同名算法的配置 params 保留。"""
+    if not entries:
+        return entries
+    by_name = {}
+    for e in cfg_entries or []:
+        if isinstance(e, dict) and isinstance(e.get("name"), str) \
+                and isinstance(e.get("params"), dict):
+            by_name.setdefault(e["name"], dict(e["params"]))
+    out = []
+    for e in entries:
+        e2 = dict(e)
+        if "params" not in e2 and e2.get("name") in by_name:
+            e2["params"] = dict(by_name[e2["name"]])
+        out.append(e2)
+    return out
+
+
 def _select_candidates(layout, spec):
     """按 cid 或 key 过滤候选（`--only` / `verdict` 的输入）。"""
     cands = store.read_candidates(layout)
@@ -102,7 +122,11 @@ def cmd_scan(args):
     log = Logger(args.quiet)
     repo, cfg, layout = _setup(args)
     layers = _parse_algo_list(args.layers, "--layers")
+    if layers:
+        layers = _attach_config_params(layers, cfg.get("layers"))
     merge = _parse_algo_one(args.merge, "--merge")
+    if merge:
+        merge = _attach_config_params([merge], [cfg.get("merge")])[0]
     try:
         result = pipeline.run_scan(
             repo, cfg, layout, log,
@@ -126,14 +150,21 @@ def cmd_judge(args):
     log = Logger(args.quiet)
     repo, cfg, layout = _setup(args)
     cands = _select_candidates(layout, args.only)
-    todo, skipped = judge_run.plan(layout, cands, force=args.force)
+    todo, skipped, missing = judge_run.plan(layout, cands, force=args.force)
 
     if args.dry_run:
-        print("待判断 %d 组，跳过（已判且材料包未变）%d 组" % (len(todo), skipped))
+        print("待判断 %d 组，跳过（已判且材料包未变）%d 组，无材料包 %d 组"
+              % (len(todo), skipped, len(missing)))
         for c in todo:
             print("  %s  %s  %s" % (c["cid"], c["key"],
                                     "; ".join(c["members"])[:120]))
         return EXIT_OK
+
+    if missing and args.only:
+        die("这些候选没有材料包：%s（scan 时 bundle.limit 限制了？重跑 dv scan）"
+            % ", ".join(c["cid"] for c in missing))
+    if missing:
+        log.info("跳过 %d 个没有材料包的候选（bundle.limit）" % len(missing))
 
     if not todo:
         log.info("没有需要判断的候选（跳过 %d）" % skipped)
@@ -331,7 +362,13 @@ def cmd_config(args):
 def cmd_bench(args):
     log = Logger(args.quiet)
     repo = _repo(args)
+    try:
+        cfg = config_mod.load(repo, getattr(args, "config", None))
+    except config_mod.ConfigError as exc:
+        die(str(exc))
     layers = _parse_algo_list(args.layers, "--layers")
+    if layers:
+        layers = _attach_config_params(layers, cfg.get("layers"))
     try:
         report = bench_mod.run(repo, os.path.abspath(os.path.expanduser(args.index)),
                                layers=layers, clone_count=args.clones,
@@ -445,7 +482,7 @@ def build_parser():
     ad.set_defaults(func=cmd_adapters)
 
     cf = sub.add_parser("config", help="配置")
-    csub = cf.add_subparsers(dest="config_cmd")
+    csub = cf.add_subparsers(dest="config_cmd", required=True)
     cf_show = csub.add_parser("show", help="打印生效参数、来源与口径指纹")
     add_common(cf_show)
     cf_show.add_argument("--json", action="store_true")
@@ -472,8 +509,6 @@ def main(argv=None):
     p = build_parser()
     args = p.parse_args(argv)
     if not getattr(args, "func", None):
-        if getattr(args, "cmd", None) == "config":
-            p.parse_args(["config", "--help"])
         p.print_help(sys.stderr)
         return EXIT_USAGE
     try:

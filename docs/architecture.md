@@ -87,10 +87,10 @@ cli ─┬─ pipeline ─┬─ adapters ── indexfile
 | `store.py` | 人工结论（按 key）、`build_forks`（`stale` 检测）、`collect`、快照（绑定 HEAD） |
 | `diff.py` | `PARAMS`（对比配对阈值）、两期配对、可比性（版本/实现指纹/参数）、渲染、`has_action` |
 | `render.py` | 快照 → text / md / json |
-| `settings.py` | 配置 → 生效设置（算法解析、参数解析、**fingerprint 唯一计算处**） |
-| `bench.py` | 基准：植入克隆召回、标签口径、成本 |
+| `settings.py` | 配置 → 生效设置（算法解析、参数解析、运营项校验、**fingerprint 唯一计算处**）；`index.profile` 只在 `bundle.types=true` 时要求存在 |
+| `bench.py` | 基准：植入克隆召回、标签口径（只计当前候选且 `bundle_sha` 新鲜的判断，孤儿/过期单列）、成本 |
 | `pipeline.py` | scan 编排：索引 → 各算法（按注册表）→ merge → 材料包；写 `work/meta.json` |
-| `doctor.py` | 环境自检（返回行，不退出） |
+| `doctor.py` | 环境自检（配置可解析性 + 工具链 + 仓库；返回行，不退出） |
 | `cli.py` | 参数 → 调阶段 → 输出 → 退出码。**不放业务规则** |
 
 ## 4. 常量、版本、参数各归其位
@@ -108,6 +108,12 @@ cli ─┬─ pipeline ─┬─ adapters ── indexfile
 - 算法/owner 模块里**禁止** `params.get(key, 字面量)`（默认值只在 `PARAMS` 一处）。
 - 配置里读的每个 `cfg.get("x.y")` 键必须存在于 `config.DEFAULTS`（防手滑回退默认值）。
 - 覆盖校验：未知键、类型错、越界、非法取值 → `ParamError`（带 `where` 与可用键）。
+- 配置类型校验入口：`index.include/exclude`（必须字符串数组）与 `index.profile` 在
+  `Config.__init__` 抛 `ConfigError`；`adapter.*` / `judge.*` 运营项（类型与范围：
+  `node_heap_mb ≥1`、`parallel ≥1`、`timeout_sec >0`、`retries ≥0`）在
+  `settings.resolve` 抛 `ParamError`；算法/merge/bundle 参数走 `Spec` 校验。
+- `index.profile` 只在 `bundle.types=true` 时要求是已登记档案；关掉类型定义节后没有
+  档案的语言也能跑候选层（fingerprint 里 profile 记 `null`）。
 
 ## 5. 硬不变量（必须保持；改它们要改测试和协议文档）
 
@@ -135,6 +141,12 @@ cli ─┬─ pipeline ─┬─ adapters ── indexfile
     语法在 `profiles.py`；路径口径在配置 `index.include/exclude`。
 12. **演进规则**：改字段结构 → 升 `protocol.VERSIONS[...]` + 改 `contract.py`/文档；
     改算法行为 → 升算法 `VERSION`；只调运营旋钮 → 不动版本。
+13. **只读命令不写盘**：`report` / `diff` / `config show` / `layers` / `adapters` /
+    `doctor`（以及 `bench`，除 `--out`）不得创建 `.divergence/` 或任何文件；
+    目录只由写盘阶段（`scan` / `judge` / `verdict` / `snapshot`）按需创建。
+14. **算法异常边界**：算法 `run()` 抛异常、返回非 dict、或输出违反 `contract`
+    （`normalize_groups` / `validate_candidates` 抛 `ContractError`）→ `pipeline` 统一转
+    `ScanError`（退出码 2，消息带算法标签），不得把 traceback 漏给用户。
 
 ## 6. 运行时组织（真实写法）
 
@@ -145,7 +157,9 @@ cli ─┬─ pipeline ─┬─ adapters ── indexfile
 
 `dv judge` / `dv verdict` / `dv snapshot` / `dv diff` / `dv report` 只读落盘文件
 （索引、候选、材料包、`bundles.json`、`<key>.json`、快照），不依赖 scan 进程内存。
-`dv config show` 只读配置并解析，不写盘。`dv bench` 只读索引（+ 可选读判断目录）。
+`dv config show` 只读配置并解析，不写盘。`dv bench` 只读索引（+ 可选读候选/判断目录）。
+`dv scan` 重跑会清理 `20-layers/` 下未选中的旧算法目录，并在重写某算法目录前先清空
+（避免旧 artifacts 残留）。
 
 ## 7. 新能力从哪个入口加（只改这些地方）
 
@@ -193,6 +207,10 @@ cli ─┬─ pipeline ─┬─ adapters ── indexfile
 | 配置读取键必须存在 | `test_config_get_keys_exist` |
 | 算法/适配器注册表契约（版本、Spec、impl_sha） | `test_layer_and_adapter_contracts` + `tests/test_algorithms.py` |
 | 文档齐备 + README 链接 | `DocsTest` |
+| 只读命令不建目录 / 无材料包跳过 / 算法异常→退出码 2 / 旧层目录清理 | `tests/test_cli.py` |
+| 配置/运营项校验、profile 按需、adapter 生效名 | `tests/test_model_config.py` |
+| 清除人工结论为空、缺 versions 不可比 | `tests/test_store_diff.py` |
+| bench 标签过滤（孤儿/过期）与夹具基线 | `tests/test_bench.py` |
 
 行为类不变量（状态、stale、key 身份、key 稳定、diff 判定、校验窗口、bench）在
 `tests/test_judge.py`、`tests/test_store_diff.py`、`tests/test_algorithms.py`、`tests/test_bench.py`、
@@ -205,5 +223,7 @@ cli ─┬─ pipeline ─┬─ adapters ── indexfile
 - [ ] 没新增第二份协议常量 / 枚举 / 路径字面量 / 语言语法（语言语法进 `profiles.py`）
 - [ ] 算法行为变了 → 升 `VERSION`；结构变了 → 升 `protocol.VERSIONS`；运营旋钮不进指纹
 - [ ] 新依赖方向不越层；没让 `judge` 与 `store`、算法与上层互相依赖
+- [ ] 新校验放对位置：`index.*` 类型在 `config`，运营项在 `settings.resolve`，算法参数在 `Spec`
+- [ ] 只读命令不创建目录/不写盘；算法异常经 `pipeline` 转 `ScanError`（不泄 traceback）
 - [ ] 协议/文档/`docs/algorithm.md` 同步更新
 - [ ] `PYTHONPATH=src python3 -m unittest discover -s tests -t .` 全过

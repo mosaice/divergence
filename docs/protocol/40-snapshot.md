@@ -96,6 +96,7 @@ forks.json.gz   这期所有候选条目（含 AI 判断与人工结论）
 
 | 不同项 | 结果 |
 |---|---|
+| 快照缺少 `versions`（格式不兼容） | 不可比（列原因） |
 | `versions.candidates` 或 `versions.snapshot` | 不可比（列原因） |
 | `adapter` | 不可比（列原因） |
 | `fingerprint` | 不可比（列原因：算法版本/参数/实现、源码口径或 bundle 参数变过） |

@@ -161,6 +161,7 @@ class LayerRunTest(unittest.TestCase):
         self.assertNotIn("src/extra.ts:4-6:rowHeightPx", members)
         self.assertEqual(groups[0]["evidence"], "fields:heightTwips,heightRule")
         diag = out["diagnostics"]
+        self.assertEqual(diag["units"], 3)          # 3 个函数；字段不再算单元
         self.assertEqual(diag["groups"], 1)
         self.assertEqual(diag["output_pairs"], 1)
         self.assertEqual(diag["features_total"], 2)

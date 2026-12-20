@@ -6,6 +6,10 @@ import unittest
 
 from tests.helpers import SRC, copy_tiny, dv  # noqa: F401
 
+from divergence import store
+from divergence.jsonio import write_json
+from divergence.layout import Layout
+
 
 class BenchTest(unittest.TestCase):
     def setUp(self):
@@ -61,6 +65,55 @@ class BenchTest(unittest.TestCase):
         with open(out, encoding="utf-8") as fh:
             report = json.load(fh)
         self.assertIn("recall", report)
+
+    def test_fixture_recall_values(self):
+        """字段不算单元后：夹具里 3 个函数单元；预期精确分数。"""
+        report = json.loads(self._bench("--json").stdout)
+        self.assertEqual(report["clone_units"], 3)
+        self.assertEqual(report["clone_docs"], 6)
+        self.assertEqual(report["recall"]["samename@1"]["by_variant"],
+                         {"copy": 1.0, "rename": 0.0})
+        self.assertEqual(report["recall"]["fieldset@1"]["by_variant"],
+                         {"copy": 0.6667, "rename": 0.6667})
+
+    def test_labels_ignore_orphan_and_stale(self):
+        p = dv(self.repo, "scan", "--index", "index.json", "--quiet")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        lay = Layout(self.repo)
+        cand = store.read_candidates(lay)[0]
+        key = cand["key"]
+        sha = store.read_bundles_hashes(lay)[key]
+        write_json(lay.verdict_path(key), {
+            "key": key, "cid": cand["cid"], "bundle_sha": sha,
+            "verdict": "fork", "consistent": "no"})
+        write_json(os.path.join(lay.judge_dir, "deadbeefdeadbeef.json"),
+                   {"key": "deadbeefdeadbeef", "verdict": "unrelated"})
+        report = json.loads(self._bench("--json").stdout)
+        labels = report["labels"]
+        self.assertEqual(labels["ai_judged"], 1)
+        self.assertEqual(labels["ai_verdicts"], {"fork": 1})
+        self.assertEqual(labels["ai_fork_rate"], 1.0)
+        self.assertEqual(labels["orphan_ignored"], 1)
+        self.assertEqual(labels["stale_ignored"], 0)
+        self.assertEqual(labels["verdict_files_total"], 2)
+        # 过期的判断（bundle_sha 不符）不计入，只计 stale
+        write_json(lay.verdict_path(key), {
+            "key": key, "cid": cand["cid"], "bundle_sha": "0" * 40,
+            "verdict": "fork", "consistent": "no"})
+        labels = json.loads(self._bench("--json").stdout)["labels"]
+        self.assertEqual(labels["ai_judged"], 0)
+        self.assertIsNone(labels["ai_fork_rate"])
+        self.assertEqual(labels["stale_ignored"], 1)
+        self.assertEqual(labels["orphan_ignored"], 1)
+
+    def test_cli_layers_keep_config_params(self):
+        with open(os.path.join(self.repo, "divergence.json"), "w", encoding="utf-8") as fh:
+            json.dump({"layers": [{"name": "fieldset",
+                                   "params": {"min_shared": 5}}]}, fh)
+        p = self._bench("--json", "--layers", "fieldset@1")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        report = json.loads(p.stdout)
+        self.assertEqual(report["recall"]["fieldset@1"]["overall"], 0.0)
 
     def test_errors(self):
         p = dv(self.repo, "bench", "--index", "nope.json", "--quiet")

@@ -31,6 +31,11 @@ src/divergence/settings.py        配置 → 生效参数 + fingerprint（唯一
 
 ## 2. 契约
 
+**定义单元**（`scipdesc.is_unit_desc`）：函数/方法（描述符以 `().` 结尾，含方法
+`Class#m().`）或顶层 term（`.` 结尾且**不含 `#`** 的常量/箭头函数）。**类型成员字段
+`Type#field.` 不是单元**，它只是被读的特征——早期把它们算进单元会污染单元计数/df 阈值，
+也会让 bench 克隆出没有意义的“函数”。
+
 ### 层算法（`@register_layer`）
 
 ```python
@@ -147,7 +152,9 @@ Spec(type, default, min=None, max=None, choices=None, doc="")   # params.py（L0
 ```
 
 CLI 覆盖（不走配置文件也方便试）：`dv scan --layers fieldset@1,samename --merge overlap@1`；
-`dv diff A B --match-overlap-min 0.9`。CLI 覆盖的 layers 只改选择（name/version），参数仍在配置。
+`dv diff A B --match-overlap-min 0.9`。CLI 覆盖的 `--layers`/`--merge` 只改选择
+（name/version）：配置里**同名算法**的 `params` 会保留并合并进来（`dv bench --layers`
+同理）。
 
 ## 6. 加一个版本 / 加一个算法
 
@@ -178,7 +185,8 @@ dv bench --repo R --index path/to/scip.json [--layers samename@1,fieldset@1] \
          [--clones 24] [--seed 0] [--out bench.json] [--json]
 ```
 
-只读索引；固定 seed；无网络。报告字段：
+只读输入（SCIP 索引 + 可选读工作目录里的候选/判断用于标签）；固定 seed；无网络；
+唯一写盘是 `--out`。报告字段：
 
 - `recall.<算法@版本>`：植入克隆的召回。
   - 从 kept 路径抽 `--clones` 个定义单元，各造两种克隆文档：
@@ -188,11 +196,15 @@ dv bench --repo R --index path/to/scip.json [--layers samename@1,fieldset@1] \
     `rename` 测“改名/重写后形状仍相同”（同名类算法天然抓不到 rename）。
 - `cost.<算法@版本>`：`seconds`、`groups`、`diagnostics`（算法返回的诊断字典）。
 - `labels`：读 `.divergence/work/50-judge/` 已有结论：`ai_verdicts` 分布、`ai_fork_rate`、
-  人工标注数、AI-人工一致率。**注意**：这是已被人看过的候选，不是随机抽样，只能当参考，
-  不是总体 precision。
+  人工标注数、AI-人工一致率。**只统计当前候选集里、且 `bundle_sha` 与当前材料包一致的
+  判断**；候选已不在的孤儿文件与过期判断不计入，分别记在 `orphan_ignored` /
+  `stale_ignored`（`verdict_files_total` 是读到的判断文件总数）。
+  **注意**：这是已被人看过的候选，不是随机抽样，只能当参考，不是总体 precision。
 
 局限：植入克隆只覆盖程序能写的变异族（copy/rename），不替代真实仓库的人工标注；
-当前基线只在测试夹具上跑（fixture 指标见 `tests/test_bench.py`），
+克隆源是 `scipdesc.is_unit_desc` 认可的定义单元（字段/类型成员不在内）。
+当前基线只在测试夹具上跑（3 个函数单元：`samename@1` copy 1.0 / rename 0.0；
+`fieldset@1` copy=rename 0.6667；见 `tests/test_bench.py`），只验证基准可用；
 真实仓库基线需要在大仓库上跑一次并把 `bench.json` 存进仓库/文档。
 
 ## 8. 与协议版本的关系

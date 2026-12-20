@@ -125,6 +125,10 @@ bundle 的 `context/member_lines/max_members/max_lines/types`。**不含** `adap
 材料包变（源码/配置变）自动重判；`--force` 全部重判。材料包变了但没重判时，汇总/快照里该判断
 记 `stale: true`、`ai` 记空（不参与状态）。
 
+**没有材料包的候选**（`scan` 时 `bundle.limit` 限制了）不参与判断：批量时跳过并在进度里报
+「跳过 N 个没有材料包的候选」，`--dry-run` 报「无材料包 N 组」；`--only` 指向这类候选会报
+用法错（退出码 2，提示重跑 `dv scan`）。
+
 ## 退出码
 
 | 码 | 含义 |
@@ -145,3 +149,5 @@ bundle 的 `context/member_lines/max_members/max_lines/types`。**不含** `adap
 - `dv snapshot` 要求当前 HEAD 等于工作目录 `meta.json` 记录的提交；不一致拒绝
   （`--force` 才写，并在 meta 标 `forced: true`）。
 - 同一提交重复存档覆盖同名快照；快照列表按**存档顺序**追加。
+- `dv scan` 在重跑时会清掉 `20-layers/` 下本次未选中的旧算法目录；每个算法目录重写前先清空
+  （旧 artifacts 不残留）。

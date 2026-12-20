@@ -105,6 +105,8 @@ def build_forks(layout):
         if human:
             human = {k: v for k, v in human.items() if k in
                      ("verdict", "consistent", "severity", "note", "at", "author")}
+            if not human.get("verdict"):          # --clear 写入的空记录 → 视为没有人工结论
+                human = None
         fork = {
             "key": key,
             "cid": cand.get("cid") or "",

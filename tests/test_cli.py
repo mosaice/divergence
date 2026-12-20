@@ -1,3 +1,5 @@
+import contextlib
+import io
 import json
 import os
 import shutil
@@ -403,6 +405,127 @@ class CliTest(unittest.TestCase):
         dv(self.repo, "verdict", "c001", "--verdict", "unrelated")
         dv(self.repo, "snapshot", "--quiet")
         self.assertEqual(dv(self.repo, "report").returncode, 0)
+
+    # ---------- 只读命令 / 配置 / 边界修复 ----------
+
+    def test_readonly_commands_create_no_workdir(self):
+        work = os.path.join(self.repo, ".divergence")
+        p = dv(self.repo, "report")
+        self.assertEqual(p.returncode, 2)
+        self.assertFalse(os.path.exists(work))
+        p = dv(self.repo, "diff", "a", "b")
+        self.assertEqual(p.returncode, 2)
+        self.assertFalse(os.path.exists(work))
+        p = dv(self.repo, "config", "show", "--json")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertFalse(os.path.exists(work))
+
+    def test_config_without_subcommand(self):
+        p = dv(self.repo, "config")
+        self.assertEqual(p.returncode, 2)
+        self.assertIn("config", p.stderr)
+
+    def test_unknown_profile_allowed_when_types_disabled(self):
+        self._write_config({"index": {"profile": "python"}, "bundle": {"types": False}})
+        p = dv(self.repo, "config", "show", "--json")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(json.loads(p.stdout)["index"]["profile"], "python")
+        p = dv(self.repo, "scan", "--index", "index.json", "--quiet", "--json")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIs(json.loads(p.stdout)["bundle"]["types"], False)
+        bdir = os.path.join(self.repo, ".divergence", "work", "40-bundles")
+        md = [n for n in os.listdir(bdir) if n.endswith(".md")][0]
+        with open(os.path.join(bdir, md), encoding="utf-8") as fh:
+            self.assertNotIn("## 类型定义", fh.read())
+        self._write_config({"index": {"profile": "python"}})
+        p = dv(self.repo, "scan", "--index", "index.json")
+        self.assertEqual(p.returncode, 2)
+        self.assertIn("语言档案", p.stderr)
+
+    def test_cli_layer_override_keeps_config_params(self):
+        self._write_config({
+            "layers": [{"name": "fieldset", "params": {"top": 3}}],
+            "merge": {"name": "overlap", "params": {"max_members": 7}},
+        })
+        p = dv(self.repo, "scan", "--index", "index.json", "--quiet", "--json",
+               "--layers", "fieldset@1", "--merge", "overlap@1")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        info = json.loads(p.stdout)
+        self.assertEqual(info["layers"][0]["params"]["top"], 3)
+        self.assertEqual(info["merge"]["params"]["max_members"], 7)
+
+    def test_judge_skips_candidates_without_material(self):
+        self._scan()
+        bundles = os.path.join(self.repo, ".divergence", "work", "40-bundles",
+                               "bundles.json")
+        with open(bundles, "w", encoding="utf-8") as fh:
+            json.dump({}, fh)
+        p = dv(self.repo, "judge", "--dry-run")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("无材料包 1 组", p.stdout)
+        p = dv(self.repo, "judge")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("没有材料包", p.stderr)
+        p = dv(self.repo, "judge", "--only", "c001", "--quiet")
+        self.assertEqual(p.returncode, 2)
+        self.assertIn("没有材料包", p.stderr)
+
+    def test_scan_cleans_stale_layer_dirs_and_resets(self):
+        self._scan()
+        ldir = os.path.join(self.repo, ".divergence", "work", "20-layers")
+        self.assertEqual(sorted(os.listdir(ldir)),
+                         ["fieldset@1", "merge-overlap@1", "samename@1"])
+        with open(os.path.join(ldir, "fieldset@1", "junk.txt"), "w") as fh:
+            fh.write("x")
+        p = dv(self.repo, "scan", "--index", "index.json", "--layers", "samename@1",
+               "--quiet")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(sorted(os.listdir(ldir)),
+                         ["merge-overlap@1", "samename@1"])
+        with open(os.path.join(ldir, "samename@1", "stale.txt"), "w") as fh:
+            fh.write("x")
+        self._scan()
+        self.assertEqual(os.listdir(os.path.join(ldir, "samename@1")),
+                         ["diagnostics.json"])
+
+    def test_algorithm_contract_and_runtime_errors_become_exit2(self):
+        from divergence import algorithms, cli
+
+        algo = algorithms.get("layer", "samename", 1)
+        orig = algo.run
+        buf = io.StringIO()
+        try:
+            algo.run = lambda data, params: {"groups": [
+                {"members": ["bad"], "score": 1.0, "evidence": ""}]}
+            with contextlib.redirect_stderr(buf):
+                with self.assertRaises(SystemExit) as cm:
+                    cli.main(["scan", "--repo", self.repo, "--index",
+                              os.path.join(self.repo, "index.json"), "--quiet"])
+            self.assertEqual(cm.exception.code, 2)
+            self.assertIn("输出违反合同", buf.getvalue())
+
+            def boom(data, params):
+                raise RuntimeError("boom")
+
+            algo.run = boom
+            buf = io.StringIO()
+            with contextlib.redirect_stderr(buf):
+                with self.assertRaises(SystemExit) as cm:
+                    cli.main(["scan", "--repo", self.repo, "--index",
+                              os.path.join(self.repo, "index.json"), "--quiet"])
+            self.assertEqual(cm.exception.code, 2)
+            self.assertIn("运行失败", buf.getvalue())
+            self.assertIn("boom", buf.getvalue())
+        finally:
+            algo.run = orig
+
+    def test_doctor_reports_config_error(self):
+        self._write_config({"judge": {"parallel": 0}})
+        p = dv(self.repo, "doctor", "--json")
+        self.assertEqual(p.returncode, 3)
+        rows = {r["check"]: r for r in json.loads(p.stdout)}
+        self.assertFalse(rows["config"]["ok"])
+        self.assertIn("必须", rows["config"]["detail"])
 
     def test_no_subcommand_prints_help(self):
         p = dv(self.repo)

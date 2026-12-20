@@ -93,10 +93,19 @@ def _make_clone(doc, occ_index, new_path, rename):
 
 
 def _labels(layout):
-    """读已有判断/人工结论，给参考性的精度口径。"""
+    """读已有判断/人工结论，给参考性的精度口径。
+
+    只统计**当前候选集里、且 bundle_sha 新鲜**的判断；孤儿文件（候选已不在）与
+    过期判断单独计数，不算进 fork 占比/一致率。
+    """
     verdict_dir = layout.judge_dir
+    bundles = load_json(layout.bundles_json, {}) or {}
+    cand_keys = {c.get("key") for c in load_jsonl(layout.candidates_jsonl)}
     counts = {}
     ai_by_key = {}
+    orphan = 0
+    stale = 0
+    total_files = 0
     if os.path.isdir(verdict_dir):
         for name in sorted(os.listdir(verdict_dir)):
             if not name.endswith(".json") or name == "states.json":
@@ -104,9 +113,17 @@ def _labels(layout):
             doc = load_json(os.path.join(verdict_dir, name))
             if not isinstance(doc, dict) or "verdict" not in doc:
                 continue
+            total_files += 1
+            key = doc.get("key")
+            if key not in cand_keys:
+                orphan += 1
+                continue
+            if bundles and doc.get("bundle_sha") != bundles.get(key):
+                stale += 1
+                continue
             counts[doc["verdict"]] = counts.get(doc["verdict"], 0) + 1
-            if doc.get("key"):
-                ai_by_key[doc["key"]] = doc["verdict"]
+            if key:
+                ai_by_key[key] = doc["verdict"]
     human = {}
     for row in load_jsonl(layout.feedback_jsonl):
         key = row.get("key")
@@ -122,7 +139,11 @@ def _labels(layout):
         "human_labeled": len(human),
         "human_vs_ai": len(labeled),
         "ai_human_agree_rate": (round(agree / float(len(labeled)), 4) if labeled else None),
-        "note": "标签来自已看过的候选（非随机抽样），只能当参考，不是总体 precision",
+        "verdict_files_total": total_files,
+        "orphan_ignored": orphan,
+        "stale_ignored": stale,
+        "note": "标签来自已看过的候选（非随机抽样），且只计当前候选里 bundle_sha 新鲜的；"
+                "只能当参考，不是总体 precision",
     }
 
 
@@ -219,6 +240,8 @@ def render_text(report):
                         c.get("groups"), c.get("seconds") or 0.0))
     labels = report.get("labels") or {}
     lines.append("  标签：AI 判过 %s 组，fork 占比 %s；人工标过 %s，AI-人工一致率 %s"
+                 "（忽略孤儿 %s / 过期 %s）"
                  % (labels.get("ai_judged"), labels.get("ai_fork_rate"),
-                    labels.get("human_labeled"), labels.get("ai_human_agree_rate")))
+                    labels.get("human_labeled"), labels.get("ai_human_agree_rate"),
+                    labels.get("orphan_ignored"), labels.get("stale_ignored")))
     return "\n".join(lines)

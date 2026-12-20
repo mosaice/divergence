@@ -91,8 +91,9 @@ dv scan --index path/to/scip.json          # 等价于 adapter.name=prebuilt + a
    `index.profile`（没有对应语言档案就先 `bundle: {"types": false}`）。
 4. 跑 `dv layers` 看已有层在该语言上产出什么。**候选层的算法只依赖 SCIP 符号字符串**：
    - `samename`：符号描述符里只有一层名字（无 `# . : /`）的定义（`scipdesc.top_name`）；
-   - `fieldset`：描述符以 `().` 结尾（函数/方法）或 `.` 结尾（term）的定义单元，
-     读到的特征 = 描述符以 `.` 结尾且不含 `:` 的仓库内符号（`scipdesc.is_*`）。
+   - `fieldset`：描述符以 `().` 结尾（函数/方法）或 `.` 结尾且不含 `#` 的顶层 term 是
+     定义单元；类型成员字段（`Type#field.`）不算单元，只作被读的特征；特征 = 描述符以 `.`
+     结尾且不含 `:` 的仓库内符号（`scipdesc.is_*`）。
    算法契约/版本/参数/新增方式见 `docs/algorithm.md`；算法只拿 `Dataset + params`，
    不读配置、不写文件。
 5. 若某语言的符号形状与约定不同（例如描述符不按 `Type#member` 分层），

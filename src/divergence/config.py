@@ -70,6 +70,12 @@ class Config(object):
     def __init__(self, raw=None, path=None):
         self.raw = _merge(DEFAULTS, raw or {})
         self.path = path
+        for dotted in ("index.include", "index.exclude"):
+            value = self.get(dotted)
+            if not isinstance(value, list) or any(not isinstance(x, str) for x in value):
+                raise ConfigError("%s 必须是字符串数组，收到 %r" % (dotted, value))
+        if not isinstance(self.get("index.profile"), str):
+            raise ConfigError("index.profile 必须是字符串")
         try:
             self._exclude = [re.compile(p) for p in self.get("index.exclude") or []]
         except re.error as exc:

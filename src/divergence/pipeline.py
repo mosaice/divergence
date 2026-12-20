@@ -8,6 +8,7 @@
 """
 import json
 import os
+import shutil
 import sys
 import time
 
@@ -56,6 +57,8 @@ def write_candidates(layout, cands):
 
 def _write_artifacts(layout, label, out):
     d = layout.layer_dir(label)
+    shutil.rmtree(d, ignore_errors=True)       # 重扫时先清空，避免上次版本的旧 artifacts 残留
+    os.makedirs(d, exist_ok=True)
     diag = out.get("diagnostics") or {}
     write_json(os.path.join(d, "diagnostics.json"), diag)
     for name, text in (out.get("artifacts") or {}).items():
@@ -125,6 +128,13 @@ def run_scan(repo, cfg, layout, log, *, index=None, adapter=None, layers=None,
     # ---- 2/4 候选算法 ----
     log.info("== 2/4 候选算法：%s" % ", ".join("%s@%d" % (r.name, r.version)
                                              for r in st.layers))
+    merge_label = "%s@%d" % (st.merge.name, st.merge.version)
+    expected_dirs = {r.label for r in st.layers} | {"merge-" + merge_label}
+    os.makedirs(layout.layers_dir, exist_ok=True)
+    for name in os.listdir(layout.layers_dir):
+        path = os.path.join(layout.layers_dir, name)
+        if os.path.isdir(path) and name not in expected_dirs:
+            shutil.rmtree(path, ignore_errors=True)    # 算法选择变了的旧层目录
     data = Dataset(layout.scip_json, cfg.kept)
     groups_in = []
     layer_sec = {}
@@ -133,8 +143,19 @@ def run_scan(repo, cfg, layout, log, *, index=None, adapter=None, layers=None,
         label = res.label
         log.info("  · %s" % label)
         t1 = time.time()
-        out = res.algo.run(data, res.params) or {}
-        normalized = contract.normalize_groups(out.get("groups"), where=label)
+        try:
+            out = res.algo.run(data, res.params)
+        except contract.ContractError as exc:
+            raise ScanError("算法 %s 输出违反合同：%s" % (label, exc), 2)
+        except Exception as exc:
+            raise ScanError("算法 %s 运行失败：%s: %s"
+                            % (label, type(exc).__name__, exc), 2)
+        if not isinstance(out, dict):
+            raise ScanError("算法 %s 必须返回 dict（groups/diagnostics/artifacts）" % label, 2)
+        try:
+            normalized = contract.normalize_groups(out.get("groups"), where=label)
+        except contract.ContractError as exc:
+            raise ScanError("算法 %s 输出违反合同：%s" % (label, exc), 2)
         _write_artifacts(layout, label, out)
         for g in normalized:
             groups_in.append({"source": {"name": res.name, "version": res.version},
@@ -144,14 +165,21 @@ def run_scan(repo, cfg, layout, log, *, index=None, adapter=None, layers=None,
     timings["layers_sec"] = layer_sec
 
     # ---- 3/4 merge ----
-    merge_label = "%s@%d" % (st.merge.name, st.merge.version)
     log.info("== 3/4 merge：%s" % merge_label)
     t1 = time.time()
     try:
-        mout = st.merge.algo.run(groups_in, st.merge.params) or {}
+        mout = st.merge.algo.run(groups_in, st.merge.params)
     except ValueError as exc:
         raise ScanError("merge 输入不合法：%s" % exc, 2)
-    cands = contract.validate_candidates(mout.get("candidates") or [], where="merge")
+    except Exception as exc:
+        raise ScanError("merge 算法 %s 运行失败：%s: %s"
+                        % (merge_label, type(exc).__name__, exc), 2)
+    if not isinstance(mout, dict):
+        raise ScanError("merge 算法 %s 必须返回 dict" % merge_label, 2)
+    try:
+        cands = contract.validate_candidates(mout.get("candidates") or [], where="merge")
+    except contract.ContractError as exc:
+        raise ScanError("merge 算法 %s 输出违反合同：%s" % (merge_label, exc), 2)
     _write_artifacts(layout, "merge-" + merge_label, mout)
     write_candidates(layout, cands)
     timings["merge_sec"] = round(time.time() - t1, 2)

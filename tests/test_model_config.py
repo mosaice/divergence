@@ -148,6 +148,12 @@ class ConfigTest(unittest.TestCase):
         with self.assertRaises(config_mod.ConfigError):
             Config({"index": {"exclude": ["("]}})
 
+    def test_index_types_are_validated(self):
+        for bad in ({"include": "src/"}, {"include": [1]}, {"exclude": "x"},
+                    {"exclude": [1]}, {"profile": 1}):
+            with self.assertRaises(config_mod.ConfigError, msg=str(bad)):
+                Config({"index": bad})
+
     def test_with_overrides_does_not_mutate(self):
         cfg = Config()
         cfg2 = cfg.with_overrides({"index": {"exclude": ["forbidden"]},
@@ -210,6 +216,36 @@ class SettingsTest(unittest.TestCase):
         self.assertEqual(base, same1)
         same2 = settings.resolve(Config({"judge": {"parallel": 9}})).fingerprint
         self.assertEqual(base, same2)
+
+    def test_unknown_profile_optional_when_types_off(self):
+        cfg = Config({"index": {"profile": "python"}, "bundle": {"types": False}})
+        st = settings.resolve(cfg)
+        self.assertIsNone(st.profile)                 # 关掉类型节就不需要档案
+        self.assertEqual(st.public(cfg)["index"]["profile"], "python")
+        with self.assertRaises(ProfileError):
+            settings.resolve(Config({"index": {"profile": "python"}}))
+
+    def test_operational_knobs_are_validated(self):
+        bad = [
+            {"judge": {"parallel": 0}},
+            {"judge": {"parallel": "4"}},
+            {"judge": {"timeout_sec": 0}},
+            {"judge": {"timeout_sec": "x"}},
+            {"judge": {"retries": -1}},
+            {"judge": {"endpoint": 5}},
+            {"adapter": {"node_heap_mb": 0}},
+            {"adapter": {"node_heap_mb": True}},
+            {"adapter": {"name": 1}},
+        ]
+        for over in bad:
+            with self.assertRaises(ParamError, msg=str(over)):
+                settings.resolve(Config(over))
+
+    def test_public_adapter_shows_effective_prebuilt(self):
+        cfg = Config({"adapter": {"path": "index.json"}})
+        pub = settings.resolve(cfg).public(cfg)
+        self.assertEqual(pub["adapter"]["name"], "prebuilt")
+        self.assertEqual(pub["adapter"]["configured_name"], "scip-typescript")
 
     def test_settings_errors(self):
         with self.assertRaises(settings.SettingsError):

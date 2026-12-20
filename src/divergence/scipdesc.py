@@ -36,10 +36,16 @@ def split_sym(sym):
 
 
 def is_unit_desc(desc):
-    """定义单元：函数/方法（`().`）或 term（`.`，含箭头函数常量）。"""
+    """定义单元：函数/方法（`().`）或顶层 term（`.`，含箭头函数常量）。
+
+    类型成员字段（`Type#field.`）不算单元——它们只是被读的特征；
+    早期把它们算进单元会污染单元计数/df 阈值，也会让 bench 克隆出没有意义的“函数”。
+    """
     if desc.endswith("()."):
         return True
-    return desc.endswith(".") and not desc.endswith(").")
+    if not desc.endswith(".") or desc.endswith(")."):
+        return False
+    return "#" not in desc
 
 
 def is_feature_desc(desc):

@@ -10,6 +10,7 @@
 import hashlib
 
 from . import algorithms, bundle, params, profiles
+from .params import ParamError
 from .protocol import VERSIONS
 
 # 进 fingerprint 的 bundle 参数：会影响材料包内容/判断输入的那些；limit 只是批量控制
@@ -76,7 +77,9 @@ class Settings(object):
             "index": {"include": cfg.get("index.include"),
                       "exclude": cfg.get("index.exclude"),
                       "profile": self.profile_name},
-            "adapter": {"name": self.adapter.get("name"),
+            "adapter": {"name": ("prebuilt" if self.adapter.get("path")
+                                 else self.adapter.get("name")),
+                        "configured_name": self.adapter.get("name"),
                         "path": self.adapter.get("path") or "",
                         "toolchain": self.adapter.get("toolchain") or "",
                         "node_heap_mb": self.adapter.get("node_heap_mb")},
@@ -85,8 +88,31 @@ class Settings(object):
         }
 
 
+def _typed(value, dotted, types, minimum=None, strict_min=False):
+    if isinstance(value, bool) or not isinstance(value, types):
+        raise ParamError("%s 类型不对：%r" % (dotted, value))
+    if minimum is not None:
+        if strict_min and not value > minimum:
+            raise ParamError("%s=%r 必须大于 %s" % (dotted, value, minimum))
+        if not strict_min and value < minimum:
+            raise ParamError("%s=%r 必须 ≥ %s" % (dotted, value, minimum))
+    return value
+
+
+def _validate_ops(cfg):
+    """运营旋钮 / 选择项的校验（它们不走 Spec，但同样不允许错类型静默）。"""
+    for dotted in ("adapter.name", "adapter.path", "adapter.toolchain",
+                   "judge.endpoint", "judge.model", "judge.api_key_env"):
+        _typed(cfg.get(dotted), dotted, str)
+    _typed(cfg.get("adapter.node_heap_mb"), "adapter.node_heap_mb", int, minimum=1)
+    _typed(cfg.get("judge.parallel"), "judge.parallel", int, minimum=1)
+    _typed(cfg.get("judge.timeout_sec"), "judge.timeout_sec", (int, float), minimum=0, strict_min=True)
+    _typed(cfg.get("judge.retries"), "judge.retries", int, minimum=0)
+
+
 def resolve(cfg):
     """解析配置 -> Settings；任何不合法都抛 ParamError / AlgorithmError / ProfileError / SettingsError。"""
+    _validate_ops(cfg)
     raw_layers = cfg.get("layers")
     if not isinstance(raw_layers, list) or not raw_layers:
         raise SettingsError("layers 必须是非空数组，每项 {\"name\": ..., \"version\"?: ..., \"params\"?: ...}")
@@ -100,7 +126,8 @@ def resolve(cfg):
     bundle_params = params.resolve(bundle.PARAMS, cfg.get("bundle"), where="bundle")
 
     profile_name = cfg.get("index.profile") or "ts"
-    profile = profiles.get(profile_name)
+    # 关掉类型定义一节时不要求存在对应语言档案（没有档案的语言也能只跑候选层）
+    profile = profiles.get(profile_name) if bundle_params["types"] else None
 
     adapter = {
         "name": cfg.get("adapter.name") or "scip-typescript",
@@ -118,7 +145,7 @@ def resolve(cfg):
                     "impl_sha": r.impl_sha} for r in layers],
         "merge": {"name": merge.name, "version": merge.version,
                   "params": merge.params, "impl_sha": merge.impl_sha},
-        "index": dict(index, profile=profile_name),
+        "index": dict(index, profile=(profile_name if bundle_params["types"] else None)),
         "bundle": {k: bundle_params[k] for k in BUNDLE_IDENTITY_KEYS},
     }
     fp = hashlib.sha1(params.canonical(payload).encode("utf-8")).hexdigest()[:12]

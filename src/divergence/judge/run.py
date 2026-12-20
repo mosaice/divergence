@@ -21,17 +21,25 @@ def bundle_hashes(layout):
 
 
 def plan(layout, cands, force=False):
-    """(待判候选列表, 跳过数)：已有判断且 bundle_sha 等于当前材料包 hash 的跳过。"""
+    """(待判列表, 跳过数, 无材料包列表)。
+
+    没写材料包的候选（scan 时 `bundle.limit` 限制了）不进待判；
+    已有判断且 bundle_sha 等于当前材料包 hash 的跳过。
+    """
     hashes = bundle_hashes(layout)
-    todo, skipped = [], 0
+    todo, skipped, missing = [], 0, []
     for c in cands:
-        old = load_json(layout.verdict_path(c["key"]))
-        if old and not force and old.get("key") == c["key"] \
-                and old.get("bundle_sha") == hashes.get(c["key"]):
+        key = c["key"]
+        if key not in hashes:
+            missing.append(c)
+            continue
+        old = load_json(layout.verdict_path(key))
+        if old and not force and old.get("key") == key \
+                and old.get("bundle_sha") == hashes.get(key):
             skipped += 1
             continue
         todo.append(c)
-    return todo, skipped
+    return todo, skipped, missing
 
 
 def bundle_text(layout, key):

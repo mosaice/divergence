@@ -12,6 +12,8 @@
 - 不合规或调用失败 → 把问题附在 user 后重问，最多重试 `judge.retries` 次（默认 1）；
   仍失败记失败（`judge` 退出码 4）。
 - 已有 `50-judge/<key>.json` 且 `key` 与 `bundle_sha` 都等于当前值 → 跳过；`--force` 重判。
+- **没有材料包的候选**（`scan` 的 `bundle.limit` 限制，`bundles.json` 里没有这个 key）不进
+  待判：批量时跳过并报数；`--only` 指向它会报用法错（退出码 2）。
 - 落盘：`50-judge/<key>.json`，在模型回复基础上加：
   `key`、`cid`（展示用）、`bundle_sha`（当前 `bundles.json[key]`）、`model`、
   `versions: {"judge": VERSIONS["judge"]}`、`judged_at`。**按稳定 `key` 命名，不按 `cid`。**

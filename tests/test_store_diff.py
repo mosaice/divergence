@@ -195,6 +195,17 @@ class StoreDiffTest(unittest.TestCase):
         self.assertEqual(forks[0]["state"], "要处理")
         self.assertFalse(forks[0]["stale"])
 
+    def test_cleared_human_feedback_is_empty(self):
+        self._scan()
+        dv(self.repo, "verdict", "c001", "--verdict", "fork", "--consistent", "no",
+           "--quiet")
+        dv(self.repo, "verdict", "c001", "--clear", "--quiet")
+        self._snapshot()
+        doc = json.loads(dv(self.repo, "report", "--format", "json").stdout)
+        fork = doc["forks"][0]
+        self.assertEqual(fork["state"], "未判断")
+        self.assertEqual(fork["human"], {})       # 不是 {"verdict": "", ...}
+
     def test_collect_writes_states_and_lists(self):
         self._scan()
         cand = self._cand()
@@ -282,6 +293,10 @@ class StoreDiffTest(unittest.TestCase):
         ok, notes = diff_mod.comparability(base, dict(base))
         self.assertTrue(ok)
         self.assertEqual(notes, [])
+        # 缺 versions 的快照（不兼容格式）一律不可比
+        ok, notes = diff_mod.comparability({}, {})
+        self.assertFalse(ok)
+        self.assertTrue(any("缺少 versions" in n for n in notes))
 
         import copy
         m = copy.deepcopy(base)
