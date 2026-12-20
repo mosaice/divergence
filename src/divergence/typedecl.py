@@ -15,24 +15,15 @@
 occurrence（避免把几百万个 occurrence 全放内存）。
 """
 import os
-import re
 
-from . import indexfile
+from . import indexfile, profiles
+from .langs import fence_lang
 
 MAX_DEF_LINES = 60
 MAX_SECTION_LINES = 400
 
-_KIND_RE = re.compile(
-    r"^\s*(?:export\s+)?(?:declare\s+)?(?:default\s+)?(?:const\s+)?(?:abstract\s+)?"
-    r"(interface|type|enum|class)\s+([A-Za-z_$][\w$]*)")
 _MEMBER_CHARS = "#.:/()"
-_LANG = {"ts": "ts", "tsx": "tsx", "js": "js", "jsx": "jsx", "mjs": "js",
-         "cjs": "js", "py": "python", "java": "java", "scala": "scala"}
 _FILE_CACHE_MAX = 256
-
-
-def _lang(path):
-    return _LANG.get(os.path.splitext(path)[1].lstrip(".").lower(), "")
 
 
 def _symbol_desc(sym):
@@ -55,14 +46,6 @@ def _type_name(sym):
     if any(ch in inner for ch in _MEMBER_CHARS) or any(ch.isspace() for ch in inner):
         return None
     return inner.strip("`") or None
-
-
-def _decl_kind(text):
-    """源码行 -> (种类, 名字)；不是类型声明返回 (None, None)。"""
-    m = _KIND_RE.match(text or "")
-    if not m:
-        return None, None
-    return m.group(1), m.group(2)
 
 
 def _range_lines(rng):
@@ -88,7 +71,7 @@ def _read_lines(repo, path, cache):
     return lines
 
 
-def _index_defs(repo, iter_docs, keep, log=None):
+def _index_defs(repo, iter_docs, keep, profile, log=None):
     """第一趟：本仓库内类型定义 -> {symbol: {path, start, end, name, kind}}。"""
     defs = {}
     tried = set()
@@ -112,7 +95,7 @@ def _index_defs(repo, iter_docs, keep, log=None):
             lines = _read_lines(repo, path, cache)
             if not span or not lines or span[0] > len(lines):
                 continue
-            kind, decl_name = _decl_kind(lines[span[0] - 1])
+            kind, decl_name = profile.type_decl(lines[span[0] - 1])
             if not kind or decl_name != name:
                 continue
             defs[sym] = {"path": path, "start": span[0],
@@ -164,68 +147,17 @@ def _index_occurrences(iter_docs, watch, defs):
     return occ, owners
 
 
-def _scan_signature(lines, start, end):
-    """扫签名区：返回 (行, 列) 结束位置（0 基，不含）。"""
-    last = min(end - 1, len(lines) - 1)
-    i = max(0, start)
-    while i <= last:
-        line = lines[i]
-        j = 0
-        depth_p = depth_b = depth_c = 0
-        while j < len(line):
-            ch = line[j]
-            if ch in "'\"`":
-                quote = ch
-                j += 1
-                while j < len(line):
-                    if line[j] == "\\":
-                        j += 2
-                        continue
-                    if line[j] == quote:
-                        j += 1
-                        break
-                    j += 1
-                continue
-            if ch == "/" and j + 1 < len(line) and line[j + 1] == "/":
-                break
-            if ch == "/" and j + 1 < len(line) and line[j + 1] == "*":
-                k = line.find("*/", j + 2)
-                j = len(line) if k < 0 else k + 2
-                continue
-            if ch == "(":
-                depth_p += 1
-            elif ch == ")":
-                depth_p = max(0, depth_p - 1)
-            elif ch == "[":
-                depth_b += 1
-            elif ch == "]":
-                depth_b = max(0, depth_b - 1)
-            elif ch == "{":
-                if depth_p == 0 and depth_b == 0 and depth_c == 0:
-                    return i, j
-                depth_c += 1
-            elif ch == "}":
-                depth_c = max(0, depth_c - 1)
-            elif ch == "=" and j + 1 < len(line) and line[j + 1] == ">" \
-                    and depth_p == 0 and depth_b == 0 and depth_c == 0:
-                return i, j
-            elif ch == ";" and depth_p == 0 and depth_b == 0 and depth_c == 0:
-                return i, j
-            j += 1
-        i += 1
-    return last, len(lines[last])
-
-
 class TypeIndex(object):
     """类型定义 + 相关 occurrence 的只读索引。"""
 
-    __slots__ = ("repo", "defs", "occ", "owners", "_cache")
+    __slots__ = ("repo", "defs", "occ", "owners", "profile", "_cache")
 
-    def __init__(self, repo, defs, occ, owners=None):
+    def __init__(self, repo, defs, occ, owners=None, profile=None):
         self.repo = repo
         self.defs = defs
         self.occ = occ
         self.owners = owners or {}
+        self.profile = profile or profiles.get("ts")
         self._cache = {}
 
     def lines(self, path):
@@ -252,24 +184,25 @@ class TypeIndex(object):
         if not lines or start > len(lines):
             return set()
         start_line = start - 1
-        kind, _ = _decl_kind(lines[start_line])
+        kind, _ = self.profile.type_decl(lines[start_line])
         if kind == "type":
             last = min(end, len(lines)) - 1
             hi = (last, len(lines[last]))
         else:
-            hi = _scan_signature(lines, start_line, min(end, len(lines)))
+            hi = self.profile.scan_signature(lines, start_line, min(end, len(lines)))
         return self.refs_in(path, (start_line, 0), hi)
 
 
-def build(repo, scip_json, member_paths, keep, iter_docs=None, log=None):
+def build(repo, scip_json, member_paths, keep, iter_docs=None, log=None, profile=None):
     """建索引：成员文件 + type alias 定义文件的 occurrence 才留。"""
     if iter_docs is None:
         iter_docs = lambda: indexfile.iter_documents(scip_json)  # noqa: E731
-    defs = _index_defs(repo, iter_docs, keep, log=log)
+    prof = profile or profiles.get("ts")
+    defs = _index_defs(repo, iter_docs, keep, prof, log=log)
     watch = set(member_paths)
     watch.update(d["path"] for d in defs.values() if d["kind"] == "type")
     occ, owners = _index_occurrences(iter_docs, watch, defs)
-    return TypeIndex(repo, defs, occ, owners)
+    return TypeIndex(repo, defs, occ, owners, profile=prof)
 
 
 def _block(index, d, count):
@@ -283,7 +216,7 @@ def _block(index, d, count):
         body = body[:MAX_DEF_LINES]
     return ["### `%s:%d-%d` %s（%s，%d 个成员引用）"
             % (d["path"], d["start"], d["end"], d["name"], d["kind"], count),
-            ""] + note + ["```%s" % _lang(d["path"])] + body + ["```", ""]
+            ""] + note + ["```%s" % fence_lang(d["path"])] + body + ["```", ""]
 
 
 def render_section(members, index, max_lines=None):

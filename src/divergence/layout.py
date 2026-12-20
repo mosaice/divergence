@@ -50,6 +50,10 @@ class Layout(object):
         return os.path.join(self.candidates_dir, "candidates.tsv")
 
     @property
+    def bundles_json(self):
+        return os.path.join(self.bundles_dir, "bundles.json")
+
+    @property
     def judged_jsonl(self):
         return os.path.join(self.judge_dir, "judged.jsonl")
 

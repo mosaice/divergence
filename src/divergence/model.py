@@ -27,10 +27,6 @@ def parse_member(member):
     return path, start_n, max(start_n, end_n), name
 
 
-def format_member(path, start, end, name):
-    return "%s:%d-%d:%s" % (path, start, end, name)
-
-
 def member_key(member):
     """成员身份：行号不参与（同一文件同一名字算同一成员）。"""
     path, _start, _end, name = parse_member(member)

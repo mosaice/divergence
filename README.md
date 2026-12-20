@@ -94,7 +94,8 @@ dv scan --index path/to/scip.json
   "adapter": {"name": "scip-typescript", "toolchain": "~/dv-tc"},
   "index": {
     "include": ["src/", "scripts/"],
-    "exclude": ["\\.test\\.", "\\.spec\\.", "/__tests__/", "/node_modules/", "/dist/", "\\.d\\.ts$"]
+    "exclude": ["\\.test\\.", "\\.spec\\.", "/__tests__/", "/node_modules/", "/dist/", "\\.d\\.ts$"],
+    "profile": "ts"
   },
   "layers": ["samename", "fieldset"],
   "fieldset": {"min_shared": 2, "max_df": 0.0002, "max_df_abs": 500, "df_floor": 8, "top": 2000, "max_group": 30},
@@ -104,6 +105,8 @@ dv scan --index path/to/scip.json
 ```
 
 - `index.include` / `index.exclude` 就是「手写源码」口径；换语言只改这两项，不改代码。
+- `index.profile` 是语言档案（类型声明识别 + 签名扫描，`profiles.py`）；没有档案时
+  `bundle.types: false` 关掉类型定义一节即可。
 - **密钥不写配置**：`judge.api_key_env` 是**环境变量名**，密钥本身只从环境变量读。
 - `adapter.toolchain` 也可以用环境变量 `DIVERGENCE_TOOLCHAIN` / `DV_TOOLCHAIN`。
 
@@ -117,7 +120,7 @@ dv scan --index path/to/scip.json
     30-candidates/  candidates.jsonl + candidates.tsv
     40-bundles/     c001.md … + bundles.json       ← 判断方的唯一输入
     50-judge/       c001.json … + judged.jsonl + review.jsonl + states.json + feedback.jsonl
-    meta.json       本次扫描的提交、适配器、层、口径指纹
+    meta.json       本次扫描的提交、适配器、层、口径指纹、timings、peak_rss_mb
   snapshots/
     <YYYYMMDD>-<commit10>/  meta.json + forks.json.gz
   index.json        快照清单（按存档顺序）
@@ -127,6 +130,8 @@ dv scan --index path/to/scip.json
 
 | 文档 | 讲什么 |
 |---|---|
+| [`AGENTS.md`](AGENTS.md) | 给接手 agent 的硬规则、入口速查、禁区 |
+| [`docs/architecture.md`](docs/architecture.md) | 分层、依赖方向、硬不变量、新能力入口、性能位置 |
 | [`docs/protocol/00-pipeline.md`](docs/protocol/00-pipeline.md) | 阶段契约：每步的输入输出、目录、退出码 |
 | [`docs/protocol/10-index.md`](docs/protocol/10-index.md) | 索引协议（SCIP JSON）与适配器接口；怎么换语言 |
 | [`docs/protocol/20-bundle.md`](docs/protocol/20-bundle.md) | 材料包格式（模型看到的全部内容） |
@@ -140,6 +145,9 @@ dv scan --index path/to/scip.json
 不做（刻意）：lint / 重复块检测 / 类型覆盖率等质量指标——那是另一类工具的事。
 它们的结果不参与本工具的判断与对比；**候选层注册表是开放的**（比如以后想加"重复代码块"
 作为一层候选）——加层只需写一个模块。
+
+**架构约束不是口号**：分层方向、边界、单一来源、输出/网络/路径限制由
+`tests/test_architecture.py` 检查，改坏就红。
 
 ## 许可
 

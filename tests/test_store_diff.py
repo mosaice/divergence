@@ -61,7 +61,7 @@ class StoreDiffTest(unittest.TestCase):
         }
         hashes = store.read_bundles_hashes(self.lay)
         verdict["bundle_sha"] = hashes["c001"]
-        from divergence.judge import write_json
+        from divergence.jsonio import write_json
         write_json(self.lay.verdict_path("c001"), verdict)
 
         self._snapshot()
@@ -145,6 +145,63 @@ class StoreDiffTest(unittest.TestCase):
             {"schema_version": 1, "adapter": "a", "adapter_version": "1", "fingerprint": "f2"})
         self.assertFalse(ok)
         self.assertTrue(any("口径" in n for n in notes))
+
+    def test_stale_ai_verdict_is_not_applied(self):
+        """材料包变了（bundle_sha 不符）：AI 判断记 stale，不参与状态。"""
+        self._scan()
+        from divergence.jsonio import write_json
+        stale = {"verdict": "fork", "consistent": "no", "severity": "high",
+                 "confidence": "high", "title": "旧结论", "impact": "x", "fact": "x",
+                 "diff_points": [{"when": "a", "a": {"ref": "src/rules.ts:3", "result": "1"},
+                                  "b": {"ref": "src/panel.ts:3", "result": "2"}}],
+                 "divergence": "src/rules.ts:3 vs src/panel.ts:3",
+                 "evidence": ["src/rules.ts:3 x", "src/panel.ts:3 y"], "extra_reads": 0,
+                 "bundle_sha": "0" * 40}
+        write_json(self.lay.verdict_path("c001"), stale)
+        forks = store.collect(self.lay)
+        self.assertEqual(len(forks), 1)
+        self.assertTrue(forks[0]["stale"])
+        self.assertEqual(forks[0]["ai"], {})
+        self.assertEqual(forks[0]["state"], "未判断")
+        self._snapshot()
+        p = dv(self.repo, "report", "--format", "json")
+        self.assertEqual(p.returncode, 0)
+        meta = json.loads(p.stdout)["snapshot"]
+        self.assertEqual(meta["stale"], 1)
+
+    def test_human_feedback_only_matches_by_key(self):
+        """cid 换了组不该把旧人工结论带过去：只认稳定 key。"""
+        self._scan()
+        cands = store.read_candidates(self.lay)
+        key = cands[0]["key"]
+        # 人工结论按 key 命中：fork+no -> 要处理
+        store.append_feedback(self.lay, {"cid": "c001", "key": key, "verdict": "fork",
+                                         "consistent": "no", "severity": "high",
+                                         "note": "人工确认", "at": "2026-01-01T00:00:00Z"})
+        forks = store.collect(self.lay)
+        self.assertEqual(forks[0]["state"], "要处理")
+        # 同一 cid 但 key 不同（重扫换了排序）：不能命中
+        store.append_feedback(self.lay, {"cid": "c001", "key": "anotherkey00000",
+                                         "verdict": "fork", "consistent": "no"})
+        # 上面的新记录是另一个 key；原 key 的结论仍在
+        forks = store.collect(self.lay)
+        self.assertEqual(forks[0]["state"], "要处理")
+        # 把候选换成新 key，而 feedback 只有旧 key + 旧 cid：必须不命中
+        row = cands[0]
+        row["key"] = "brandnewkey0000"
+        from divergence.jsonio import write_jsonl
+        write_jsonl(self.lay.candidates_jsonl, [row])
+        forks = store.collect(self.lay)
+        self.assertEqual(forks[0]["state"], "未判断")
+        self.assertEqual(forks[0]["human"], {})
+
+    def test_has_action_counts_transition_into_action(self):
+        result = {"new": [], "changed": [], "transitioned": [{"state": "要处理"}],
+                  "vanished": [{"state": "要处理"}]}
+        self.assertTrue(diff_mod.has_action(result))
+        self.assertFalse(diff_mod.has_action({"new": [], "changed": [],
+                                              "transitioned": [{"state": "待复核"}],
+                                              "vanished": []}))
 
     def test_member_change_is_detected(self):
         fa = [{"key": "k1", "cid": "c001", "state": "未判断", "members":

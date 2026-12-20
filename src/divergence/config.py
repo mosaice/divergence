@@ -17,6 +17,8 @@ DEFAULTS = {
         # 「手写源码」口径：路径以此开头（或以 /<前缀> 出现在路径中）才参与候选。
         # 语言无关：换语言改这两项，不改代码。
         "include": ["src/", "scripts/"],
+        # 语言档案（类型声明识别 + 签名扫描，见 profiles.py）；没有对应档案时用 bundle.types=false
+        "profile": "ts",
         "exclude": [
             r"\.test\.", r"\.spec\.", r"/__tests__/", r"/e2e/",
             r"\.generated\.", r"\.d\.ts$", r"/node_modules/", r"/dist/",
@@ -97,6 +99,11 @@ class Config(object):
             if path.startswith(prefix) or ("/" + prefix) in path:
                 return True
         return False
+
+    # ---- 覆盖（CLI 参数等）----
+    def with_overrides(self, mapping):
+        """返回叠加了覆盖项的新 Config；不改原对象。"""
+        return Config(_merge(self.raw, mapping), self.path)
 
     # ---- 工具链 ----
     @property

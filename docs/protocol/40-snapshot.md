@@ -26,7 +26,7 @@ forks.json.gz   这期所有候选条目（含 AI 判断与人工结论）
  "layers": ["samename", "fieldset"],
  "fingerprint": "a3f2ad99c376",
  "counts": {"要处理": 1, "一致": 2, "未判断": 5},
- "total": 8,
+ "total": 8, "stale": 0,
  "created_at": "…"
 }
 ```
@@ -45,6 +45,7 @@ forks.json.gz   这期所有候选条目（含 AI 判断与人工结论）
  "evidence": "…",
  "members": ["src/rules.ts:3-7:rowHeightPx", "src/panel.ts:3-7:rowHeightPx"],
  "state": "要处理",
+ "stale": false,
  "ai": {"verdict": "fork", "consistent": "no", "severity": "high", "title": "…",
         "impact": "…", "fact": "…", "diff_points": [...], "divergence": "…",
         "evidence": ["…", "…"], "confidence": "high", "canonical": "…"},
@@ -55,6 +56,9 @@ forks.json.gz   这期所有候选条目（含 AI 判断与人工结论）
 - `state`：由 `state_of(ai, human)` 算出的五态（见 `30-judge.md`）；快照是事实，
   报告是渲染。
 - `ai` / `human` 为空对象表示没有。
+- `stale`：存在 `judge/<cid>.json` 但 `bundle_sha` 与当前材料包不符（材料包变过、未重判）时为
+  `true`，此时 `ai` 记空（旧判断不参与状态）。`meta.json` 的 `stale` 是这类条目的计数。
+- `human` 只按稳定 `key` 归属（`cid` 不参与）；`ai` 绑定 `bundle_sha`。
 - 没有「质量指标」字段：本工具只记录分叉。旧版（guard-platform）里挂在同一快照上的
   lint/重复/依赖/类型覆盖率条目已刻意移除。
 

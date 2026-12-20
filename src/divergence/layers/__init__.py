@@ -1,14 +1,16 @@
 """候选层注册表。
 
-「层」= 一种出候选组的口径。每层一个模块，输出统一格式；合并去重排序在
-divergence/merge.py，加层不用动合并、不用动材料包、不用动判断。
+「层」= 一种出候选组的口径。每层一个模块 + 一个 `@register` 的类，输出统一格式；
+合并去重排序在 divergence/merge.py，加层不用动合并、不用动材料包、不用动判断。
 
-层模块接口：
+层接口（与 adapters 同一套注册方式）：
 
-    NAME    str      层名，--layers 用它，写进候选的 layers
-    ORDER   int      同分时的层次序（小在前）
-    TITLE   str      一句话说明（dv layers 列出来）
-    run(ctx)         返回组列表
+    class MyLayer(object):
+        NAME = "mylayer"      # 层名，--layers 用它，写进候选的 layers
+        ORDER = 3             # 同分时的层次序（小在前）
+        TITLE = "…"           # 一句话说明（dv layers 列出来）
+        @staticmethod
+        def run(ctx):         # 返回组列表
 
 ctx 是 LayerContext：repo（被测仓库根）、scip_json（索引）、cfg（配置）、
 out_dir（本次阶段目录）、log；另有 documents()（流式读索引）、kept(path)（手写源码口径）、
@@ -104,10 +106,6 @@ def run_layer(name, ctx):
     return out
 
 
-# 注册内置层（导入即登记）
+# 注册内置层（模块里的 @register 在导入时登记；与 adapters 同一套机制）
 from . import samename  # noqa: E402,F401
 from . import fieldset  # noqa: E402,F401
-
-for _mod in (samename, fieldset):
-    REGISTRY[_mod.NAME] = _mod
-del _mod

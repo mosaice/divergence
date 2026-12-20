@@ -1,7 +1,8 @@
 """报告渲染：同一份快照 -> text / md / json。"""
 import json
 
-STATUSES = ("要处理", "待复核", "一致", "非分叉", "未判断")
+from .protocol import STATUS_UNJUDGED, STATUSES
+
 STATUS_ORDER = {s: i for i, s in enumerate(STATUSES)}
 
 
@@ -12,7 +13,7 @@ def _order(fork):
 def _counts(forks):
     out = {}
     for f in forks:
-        s = f.get("state") or "未判断"
+        s = f.get("state") or STATUS_UNJUDGED
         out[s] = out.get(s, 0) + 1
     return {k: out.get(k, 0) for k in STATUSES if out.get(k, 0)}
 

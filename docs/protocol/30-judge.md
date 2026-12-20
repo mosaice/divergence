@@ -79,10 +79,19 @@
  "at":"2026-12-19T13:00:00Z"}
 ```
 
-- 追加式写入；按 `key`（没有就按 `cid`）取**最后一条**生效。
+- 追加式写入；**只按稳定 `key`** 取最后一条生效。`cid` 只作展示/追溯，不参与归属
+  （`cid` 是每次扫描的位置号，重扫会换组，按它归属会贴错）。
 - `dv verdict <cid> --verdict … --consistent … [--severity …] [--note …]` 写一条；
   `--clear` 写一条空 verdict 的记录把人工结论撤销。
 - `dv judge` / `dv verdict` 结束后刷新 `judged.jsonl`、`review.jsonl`、`states.json`。
+
+## 与材料包的绑定（stale）
+
+`judge/<cid>.json` 带 `bundle_sha`（= 生成它时材料包的 hash）。生成 `states.json`、
+`judged.jsonl` 与快照时，若它不等于当前 `40-bundles/bundles.json[<cid>]`（源码、配置或
+材料包参数变过），这份 AI 判断视为**过期**：条目记 `stale: true`、`ai` 记空，
+`state` 退回人工结论或「未判断」。重跑 `dv judge` 即重新判断。
+人工结论按稳定 `key` 归属，不受材料包变化影响。
 
 ## 退出码
 

@@ -36,6 +36,26 @@
 
 **换语言改这两项即可**，不是改候选层。
 
+## 语言档案（`index.profile`）
+
+SCIP 的符号描述符语法（`/` 命名空间、`#` 类型成员、`.` term、`().` 方法）是 SCIP 规范，
+跨语言统一；`samename` 与 `fieldset_core` 直接按它工作。
+
+随语言变的是两件小事：
+
+1. **类型声明识别**（`typedecl` 用：某行是不是 interface/class/enum/type alias 声明）；
+2. **成员签名的结束位置**（`{` / `=>` / `;` 之前的扫描，C 系语言近似；Python 需要另写）。
+
+它们放在 `profiles.py`（核心唯一允许出现语言语法的地方），配置选：
+
+```json
+"index": {"profile": "ts"}
+```
+
+内置只有 `ts`（TS/JS）。换到没有档案的语言时：`bundle.types: false` 关掉类型定义一节
+（其余候选层照常）；或在 `profiles.py` 加一个档案（`type_decl(text)` 与
+`scan_signature(lines, start, end)` 两个方法），**不要改 `typedecl.py` 的核心算法**。
+
 ## 适配器接口
 
 ```python
@@ -66,7 +86,8 @@ dv scan --index path/to/scip.json          # 等价于 adapter.name=prebuilt + a
 
 1. 找一个产出 SCIP JSON 的 indexer（没有就自己写一个把 LSP/编译器符号导出成上述 JSON）。
 2. 写一个适配器（或者先手动跑 indexer，用 `prebuilt`）：`build()` 调 indexer、写 `meta.json`。
-3. 在 `divergence.json` 里改 `index.include` / `index.exclude` 和 `adapter.name`。
+3. 在 `divergence.json` 里改 `index.include` / `index.exclude`、`adapter.name` 和
+   `index.profile`（没有对应语言档案就先 `bundle.types: false`）。
 4. 跑 `dv layers` 看已有层在该语言上产出什么。**候选层的算法只依赖 SCIP 符号字符串**：
    - `samename`：符号描述符里只有一层名字（无 `# . : /`）的定义；
    - `fieldset`：描述符以 `().` 结尾（函数/方法）或 `.` 结尾（term）的定义单元，

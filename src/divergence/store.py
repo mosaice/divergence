@@ -2,10 +2,14 @@
 
     snapshots/<YYYYMMDD>-<sha10>/
         meta.json       schema / adapter / layers / commit / 口径指纹 / 计数
-        forks.json.gz   [{key, cid, layers, score, evidence, members, state, ai, human}]
+        forks.json.gz   [{key, cid, layers, score, evidence, members, state, stale, ai, human}]
 
 同一提交再存一次会覆盖同名快照。当前 HEAD 与工作目录记录的提交不一致时拒绝存档
 （`--force` 才写并标注 forced），防止把结果归到别的提交上。
+
+判断绑定材料包：`judge/<cid>.json` 的 `bundle_sha` 必须等于当前
+`bundles.json[<cid>]`，否则这份 AI 判断记 stale（不参与状态推导，`ai` 记空）。
+人工结论只按稳定 `key` 归属（`cid` 是位置号，重扫会变，不参与归属）。
 """
 import gzip
 import hashlib
@@ -14,10 +18,10 @@ import os
 import subprocess
 import time
 
-from . import SCHEMA_VERSION
-from .judge import load_json, load_jsonl, state_of, write_json, write_jsonl
-from .layout import Layout
+from .jsonio import load_json, load_jsonl, write_json, write_jsonl
+from .judge import state_of
 from .model import group_key
+from .protocol import (SCHEMA_VERSION, STATUS_ACTION, STATUS_PENDING, STATUSES)
 
 
 # ---------- git ----------
@@ -53,44 +57,62 @@ def commit_info(repo, ref="HEAD"):
     }
 
 
-# ---------- 候选读取 ----------
+# ---------- 候选 / 人工结论 ----------
 
 def read_candidates(layout):
     return load_jsonl(layout.candidates_jsonl)
 
 
 def read_bundles_hashes(layout):
-    return load_json(os.path.join(layout.bundles_dir, "bundles.json"), {}) or {}
+    return load_json(layout.bundles_json, {}) or {}
 
 
 def human_feedback(layout):
-    """feedback.jsonl -> 按 key 的最新一条人工结论。"""
+    """feedback.jsonl -> {key: 最新一条人工结论}。
+
+    只按稳定 key 归属：candidate 的 cid 是每次扫描按排序位置重排的，不参与匹配。
+    """
     out = {}
-    by_cid = {}
     for row in load_jsonl(layout.feedback_jsonl):
         key = row.get("key") or ""
         if key:
             out[key] = row
-        if row.get("cid"):
-            by_cid[row["cid"]] = row
-    return out, by_cid
+    return out
 
 
-def _human_for(cand, by_key, by_cid):
-    return by_key.get(cand["key"]) or by_cid.get(cand.get("cid")) or None
+def append_feedback(layout, row):
+    """追加一条人工结论（同 key 取最后一条生效）。"""
+    rows = load_jsonl(layout.feedback_jsonl)
+    rows.append(row)
+    write_jsonl(layout.feedback_jsonl, rows)
 
 
-def build_forks(layout, repo=None):
+def _human_for(cand, by_key):
+    return by_key.get(cand["key"]) or None
+
+
+def _fresh_ai(layout, cand, bundles):
+    """取这个候选的 AI 判断；材料包变了（bundle_sha 不符）返回 (None, stale=True)。"""
+    raw = load_json(layout.verdict_path(cand["cid"]))
+    if not raw:
+        return None, False
+    expected = bundles.get(cand["cid"])
+    if not expected or raw.get("bundle_sha") != expected:
+        return None, True
+    ai = {k: v for k, v in raw.items() if k not in ("bundle_sha", "model", "judged_at")}
+    return ai, False
+
+
+def build_forks(layout):
     """候选 + AI 判断 + 人工结论 -> 快照里的分叉条目列表。"""
-    by_key, by_cid = human_feedback(layout)
+    by_key = human_feedback(layout)
+    bundles = read_bundles_hashes(layout)
     forks = []
     for cand in read_candidates(layout):
         cid = cand["cid"]
         key = cand.get("key") or group_key(cand["members"])
-        ai = load_json(layout.verdict_path(cid))
-        if ai:
-            ai = {k: v for k, v in ai.items() if k not in ("bundle_sha", "model", "judged_at")}
-        human = _human_for(cand, by_key, by_cid)
+        ai, stale = _fresh_ai(layout, cand, bundles)
+        human = _human_for(cand, by_key)
         if human:
             human = {k: v for k, v in human.items() if k in
                      ("verdict", "consistent", "severity", "note", "at", "author")}
@@ -102,11 +124,14 @@ def build_forks(layout, repo=None):
             "evidence": cand.get("evidence") or "",
             "members": cand.get("members") or [],
             "state": state_of(ai, human),
+            "stale": stale,
             "ai": ai or {},
             "human": human or {},
         })
     return forks
 
+
+# ---------- 工作目录 meta ----------
 
 def work_meta_path(layout):
     return os.path.join(layout.work, "meta.json")
@@ -189,11 +214,11 @@ def save_snapshot(layout, repo, cfg, force=False, log=None, extra_meta=None):
                 "要么重跑 dv scan，要么 --force 强制存档" % (now_info["short"], recorded[:10]))
         forced = True
     name = snapshot_name(now_info["sha"])
-    forks = build_forks(layout, repo)
+    forks = build_forks(layout)
     snap_dir = os.path.join(layout.snapshots_dir, name)
     os.makedirs(snap_dir, exist_ok=True)
     with gzip.open(os.path.join(snap_dir, "forks.json.gz"), "wt", encoding="utf-8") as fh:
-        json.dump(forks, fh, ensure_ascii=False, indent=1)
+        json.dump(forks, fh, ensure_ascii=False)
     counts = {}
     for f in forks:
         counts[f["state"]] = counts.get(f["state"], 0) + 1
@@ -214,6 +239,7 @@ def save_snapshot(layout, repo, cfg, force=False, log=None, extra_meta=None):
         "schema_version_at_scan": wmeta.get("schema_version") or SCHEMA_VERSION,
         "counts": counts,
         "total": len(forks),
+        "stale": sum(1 for f in forks if f.get("stale")),
         "created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
     }
     if extra_meta:
@@ -250,8 +276,7 @@ def save_snapshot(layout, repo, cfg, force=False, log=None, extra_meta=None):
 
 
 def _counts_text(counts):
-    order = ("要处理", "待复核", "一致", "非分叉", "未判断")
-    return " / ".join("%s %d" % (k, counts.get(k, 0)) for k in order if counts.get(k))
+    return " / ".join("%s %d" % (k, counts.get(k, 0)) for k in STATUSES if counts.get(k))
 
 
 def collect(layout):
@@ -267,7 +292,7 @@ def collect(layout):
                 "severity": ai.get("severity"), "confidence": ai.get("confidence"),
                 "title": ai.get("title") or "",
             })
-        if f["state"] in ("要处理", "待复核"):
+        if f["state"] in (STATUS_ACTION, STATUS_PENDING):
             review.append({
                 "cid": f["cid"], "key": f["key"], "state": f["state"],
                 "title": (ai.get("title") or ""),
@@ -285,7 +310,3 @@ def collect(layout):
         "by_key": {f["key"]: f["state"] for f in forks},
     })
     return forks
-
-
-def new_layout(repo):
-    return Layout(repo)

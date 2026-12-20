@@ -1,0 +1,308 @@
+"""架构约束（fitness tests）。
+
+把 docs/architecture.md 里的分层、边界、单一来源写成会失败的断言——
+后续改动（人或 agent）一旦越界，测试立刻红，而不是等 review 时才发现。
+
+规则变更必须**同时**改 docs/architecture.md 和这里，并在提交信息里写明原因。
+"""
+import ast
+import os
+import re
+import unittest
+
+from tests.helpers import ROOT, SRC
+
+PKG_NAME = "divergence"
+PKG = os.path.join(SRC, PKG_NAME)
+
+# ---- 分层（短模块名 -> 层号；数字越小越底层） ----
+KERNEL = {"protocol", "model", "layout", "config", "log", "indexfile", "jsonio", "langs"}
+PRODUCERS = {"profiles", "adapters", "layers", "typedecl", "merge"}
+STAGES = {"bundle", "store", "diff", "render", "judge"}
+ORCH = {"pipeline", "cli", "doctor", "__main__"}
+
+# ---- 显式禁止的依赖（top 包名） ----
+DENY = {
+    "layers": {"store", "judge", "bundle", "diff", "render", "pipeline", "cli", "adapters"},
+    "adapters": {"layers", "store", "judge", "bundle", "diff", "render", "pipeline", "cli"},
+    "typedecl": {"store", "judge", "bundle", "diff", "render", "pipeline", "cli",
+                 "layers", "adapters"},
+    "merge": {"store", "judge", "bundle", "diff", "render", "pipeline", "cli",
+              "layers", "adapters"},
+    "judge": {"layers", "adapters", "store", "bundle", "typedecl", "pipeline", "cli"},
+    "bundle": {"store", "judge", "diff", "render", "pipeline", "cli"},
+    "store": {"cli", "pipeline", "render", "diff", "bundle"},
+    "diff": {"store", "judge", "cli", "pipeline", "render"},
+    "render": {"store", "judge", "cli", "pipeline", "diff"},
+}
+
+
+def _py_files():
+    out = []
+    for dp, _ds, ns in os.walk(PKG):
+        for n in sorted(ns):
+            if n.endswith(".py"):
+                out.append(os.path.join(dp, n))
+    return out
+
+
+def _rel(path):
+    return os.path.relpath(path, PKG).replace(os.sep, "/")
+
+
+def _src(path):
+    with open(path, encoding="utf-8") as fh:
+        return fh.read()
+
+
+def _short_id(path):
+    rel = _rel(path)[:-3].replace("/", ".")
+    if rel == "__init__":
+        return ""
+    if rel.endswith(".__init__"):
+        rel = rel[:-len(".__init__")]
+    return rel
+
+
+def _full_id(path):
+    short = _short_id(path)
+    return PKG_NAME + ("." + short if short else "")
+
+
+def _all_ids():
+    ids = set()
+    for p in _py_files():
+        ids.add(_full_id(p))
+    return ids
+
+
+def _imports(path, all_ids):
+    """内部依赖（短模块名集合）。"""
+    full = _full_id(path)
+    is_pkg = os.path.basename(path) == "__init__.py"
+    package = full if is_pkg else full.rsplit(".", 1)[0]
+    tree = ast.parse(_src(path))
+    out = set()
+
+    def add(name):
+        if name == PKG_NAME:
+            out.add("")
+        elif name.startswith(PKG_NAME + "."):
+            out.add(name[len(PKG_NAME) + 1:])
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for a in node.names:
+                add(a.name)
+        elif isinstance(node, ast.ImportFrom):
+            if node.level == 0:
+                if node.module:
+                    add(node.module)
+                continue
+            base = package.split(".")
+            up = node.level - 1
+            if up:
+                base = base[: max(0, len(base) - up)]
+            prefix = ".".join(base)
+            if node.module:
+                add(prefix + "." + node.module)
+            else:
+                for a in node.names:
+                    target = prefix + "." + a.name
+                    if target in all_ids:
+                        add(target)
+    return out
+
+
+def _layer_of(mod):
+    if mod == "":
+        return 3                                  # 包根 __init__ 只是再导出
+    top = mod.split(".")[0]
+    if top in KERNEL:
+        return 0
+    if top in PRODUCERS:
+        return 1
+    if top in STAGES:
+        return 2
+    if top in ORCH:
+        return 3
+    raise AssertionError("模块 %r 没有登记分层：请更新 docs/architecture.md 和本测试" % mod)
+
+
+class LayeringTest(unittest.TestCase):
+    def test_only_allowed_direction(self):
+        """只允许依赖同层或更底层（数字更小）。"""
+        all_ids = _all_ids()
+        for p in _py_files():
+            me = _short_id(p)
+            my_layer = _layer_of(me)
+            for dep in _imports(p, all_ids):
+                dep_layer = _layer_of(dep)
+                self.assertLessEqual(
+                    dep_layer, my_layer,
+                    "%s(L%d) 依赖了上层模块 %s(L%d)：%s"
+                    % (me or "<pkg>", my_layer, dep, dep_layer, _rel(p)))
+
+    def test_deny_boundaries(self):
+        all_ids = _all_ids()
+        for p in _py_files():
+            me = _short_id(p)
+            top = me.split(".")[0]
+            banned = DENY.get(top, set())
+            for dep in _imports(p, all_ids):
+                self.assertNotIn(
+                    dep.split(".")[0], banned,
+                    "%s 不得依赖 %s（%s）" % (me, dep, _rel(p)))
+
+    def test_network_only_in_judge_provider(self):
+        for p in _py_files():
+            if _rel(p) == "judge/provider.py":
+                continue
+            tree = ast.parse(_src(p))
+            for node in ast.walk(tree):
+                names = []
+                if isinstance(node, ast.Import):
+                    names = [a.name.split(".")[0] for a in node.names]
+                elif isinstance(node, ast.ImportFrom) and node.module:
+                    names = [node.module.split(".")[0]]
+                for n in names:
+                    self.assertNotIn(n, ("urllib", "socket", "http", "requests"),
+                                     "%s 里出现了网络依赖 %s（只允许 judge/provider.py）"
+                                     % (_rel(p), n))
+
+    def test_only_cli_prints_and_exits(self):
+        for p in _py_files():
+            rel = _rel(p)
+            if rel == "cli.py":
+                continue
+            tree = ast.parse(_src(p))
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) \
+                        and node.func.id == "print":
+                    self.fail("%s 里用了 print（进度用 logger，结果只在 cli 输出）" % rel)
+                if isinstance(node, ast.Attribute) and node.attr == "exit" \
+                        and isinstance(node.value, ast.Name) and node.value.id == "sys" \
+                        and rel != "__main__.py":
+                    self.fail("%s 里调用了 sys.exit（退出码只在 cli 决定）" % rel)
+                if isinstance(node, ast.Attribute) and node.attr in ("stdout", "stderr") \
+                        and isinstance(node.value, ast.Name) and node.value.id == "sys" \
+                        and rel not in ("log.py",):
+                    self.fail("%s 里直接写了 sys.%s（只允许 cli / log）" % (rel, node.attr))
+
+    def test_workdir_literal_only_in_layout(self):
+        for p in _py_files():
+            rel = _rel(p)
+            tree = ast.parse(_src(p))
+            parents = {}
+            for n in ast.walk(tree):
+                for c in ast.iter_child_nodes(n):
+                    parents[c] = n
+            for n in ast.walk(tree):
+                if isinstance(n, ast.Constant) and isinstance(n.value, str) \
+                        and ".divergence" in n.value:
+                    par = parents.get(n)
+                    if isinstance(par, ast.Expr) and isinstance(parents.get(par),
+                                                                (ast.Module, ast.FunctionDef, ast.ClassDef)):
+                        continue                      # 文档字符串不算
+                    self.assertEqual(rel, "layout.py",
+                                     "%s 里硬编码了工作目录名（只用 layout.Layout）" % rel)
+
+
+PROTOCOL_CONSTANTS = {"VERDICTS", "CONSISTENTS", "SEVERITIES", "STATUSES",
+                      "SCHEMA_VERSION", "EXIT_OK", "EXIT_FINDINGS", "EXIT_USAGE",
+                      "EXIT_MISSING", "EXIT_JUDGE_FAIL"}
+
+
+class SingleSourceTest(unittest.TestCase):
+    def _assignments(self, collector):
+        for p in _py_files():
+            tree = ast.parse(_src(p))
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Assign):
+                    for t in node.targets:
+                        if isinstance(t, ast.Name):
+                            collector(_rel(p), t.id, node.value)
+
+    def test_protocol_constants_defined_once(self):
+        bad = []
+
+        def visit(rel, name, value):
+            if name in PROTOCOL_CONSTANTS and rel != "protocol.py":
+                bad.append("%s 定义了协议常量 %s（应只从 protocol.py import）" % (rel, name))
+
+        self._assignments(visit)
+        self.assertEqual(bad, [])
+
+    def test_defaults_single_dict(self):
+        bad = []
+
+        def visit(rel, name, value):
+            if name == "DEFAULTS" and isinstance(value, ast.Dict) and rel != "config.py":
+                bad.append("%s 又写了一份 DEFAULTS 字面量" % rel)
+
+        self._assignments(visit)
+        self.assertEqual(bad, [])
+
+    def test_config_get_keys_exist(self):
+        from divergence import config as config_mod
+        keys = set()
+        for p in _py_files():
+            src = _src(p)
+            for m in re.finditer(r"""\b(?:cfg|self)\.get\(\s*["']([a-z][a-z0-9_.]*)["']""", src):
+                keys.add(m.group(1))
+        self.assertTrue(keys)
+        missing = []
+        for k in sorted(keys):
+            cur = config_mod.DEFAULTS
+            ok = True
+            for part in k.split("."):
+                if not isinstance(cur, dict) or part not in cur:
+                    ok = False
+                    break
+                cur = cur[part]
+            if not ok:
+                missing.append(k)
+        self.assertEqual(missing, [], "代码里读了配置里不存在的键（会回退默认值）")
+
+    def test_layer_and_adapter_contracts(self):
+        from divergence import adapters, layers
+        self.assertTrue(layers.names())
+        for n in layers.names():
+            obj = layers.REGISTRY[n]
+            self.assertEqual(obj.NAME, n)
+            self.assertIsInstance(obj.ORDER, int)
+            self.assertTrue(obj.TITLE)
+            self.assertTrue(callable(obj.run))
+        self.assertTrue(adapters.names())
+        for n in adapters.names():
+            a = adapters.get(n)
+            self.assertEqual(a.name, n)
+            for m in ("available", "version", "build"):
+                self.assertTrue(callable(getattr(a, m)))
+
+
+class DocsTest(unittest.TestCase):
+    REQUIRED = [
+        "README.md",
+        "AGENTS.md",
+        "docs/architecture.md",
+        "docs/protocol/00-pipeline.md",
+        "docs/protocol/10-index.md",
+        "docs/protocol/20-bundle.md",
+        "docs/protocol/30-judge.md",
+        "docs/protocol/40-snapshot.md",
+    ]
+
+    def test_required_docs_exist(self):
+        for rel in self.REQUIRED:
+            self.assertTrue(os.path.isfile(os.path.join(ROOT, rel)), "缺文档：" + rel)
+
+    def test_readme_links_core_docs(self):
+        with open(os.path.join(ROOT, "README.md"), encoding="utf-8") as fh:
+            readme = fh.read()
+        for needle in ("docs/architecture.md", "AGENTS.md", "docs/protocol/30-judge.md"):
+            self.assertIn(needle, readme)
+
+
+if __name__ == "__main__":
+    unittest.main()

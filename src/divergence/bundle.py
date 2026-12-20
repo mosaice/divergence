@@ -14,20 +14,12 @@ import hashlib
 import os
 
 from . import typedecl
+from .config import DEFAULTS as _CONFIG_DEFAULTS
+from .langs import fence_lang
 from .model import parse_member
 
-DEFAULTS = {"context": 15, "member_lines": 120, "max_members": 8,
-            "max_lines": 900, "types": True, "limit": 0}
-
-_LANG = {"ts": "ts", "tsx": "tsx", "js": "js", "jsx": "jsx", "mjs": "js",
-         "cjs": "js", "py": "python", "java": "java", "scala": "scala",
-         "rb": "ruby", "go": "go", "rs": "rust", "c": "c", "h": "c",
-         "cc": "cpp", "cpp": "cpp", "hpp": "cpp", "cs": "csharp", "php": "php"}
-
-
-def _lang(path):
-    ext = os.path.splitext(path)[1].lstrip(".").lower()
-    return _LANG.get(ext, "")
+# 默认值的单一来源在 config.DEFAULTS["bundle"]（只读，不要就地改这个 dict）
+DEFAULTS = _CONFIG_DEFAULTS["bundle"]
 
 
 def _read_lines(repo, path):
@@ -97,7 +89,7 @@ def render(repo, cand, options=None, type_index=None):
             blocks.append(block)
             continue
         rows = _slice(lines, start, end, ctx, member_lines)
-        block.append("```%s" % _lang(path))
+        block.append("```%s" % fence_lang(path))
         for line_no, is_body, text in rows:
             block.append("%5d%s%s" % (line_no, ">" if is_body else "|", text))
         block.append("```")

@@ -4,7 +4,7 @@ import shutil
 import subprocess
 import sys
 
-from . import adapters, config as config_mod
+from . import adapters
 from .layout import Layout
 from .store import commit_info
 

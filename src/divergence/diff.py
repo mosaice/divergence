@@ -11,9 +11,9 @@
 adapter 版本不同只提示，不阻断（分叉身份与版本无关）。
 """
 from .model import member_key, overlap_ratio
+from .protocol import STATUS_ACTION, STATUS_UNJUDGED, STATUSES
 
 OVERLAP_MIN = 0.5
-STATUSES = ("要处理", "待复核", "一致", "非分叉", "未判断")
 
 
 def comparability(meta_a, meta_b):
@@ -40,7 +40,7 @@ def _keys(fork):
 def _brief(fork):
     ai = fork.get("ai") or {}
     human = fork.get("human") or {}
-    state = fork.get("state") or "未判断"
+    state = fork.get("state") or STATUS_UNJUDGED
     return {
         "key": fork.get("key") or "",
         "cid": fork.get("cid") or "",
@@ -114,16 +114,19 @@ def diff_forks(forks_a, forks_b):
 def _state_counts(forks):
     out = {}
     for f in forks:
-        out[f.get("state") or "未判断"] = out.get(f.get("state") or "未判断", 0) + 1
+        state = f.get("state") or STATUS_UNJUDGED
+        out[state] = out.get(state, 0) + 1
     return {k: out.get(k, 0) for k in STATUSES if out.get(k, 0)}
 
 
 def has_action(result):
-    """对比结果里有没有需要处理的变化（CI 用它定退出码）。"""
-    if any(x["state"] == "要处理" for x in result["new"]):
-        return True
-    if any(x["state"] == "要处理" for x in result["changed"]):
-        return True
+    """对比结果里有没有需要处理的变化（CI 用它定退出码）。
+
+    新增 / 成员变化 / 状态迁入「要处理」都算；光消失不算（可能是修了，也可能是删了）。
+    """
+    for key in ("new", "changed", "transitioned"):
+        if any(x.get("state") == STATUS_ACTION for x in result.get(key) or []):
+            return True
     return False
 
 

@@ -1,35 +1,28 @@
 """命令行入口：dv
 
-退出码：
-  0  正常
-  1  有要处理的分叉（judge / report / diff 用；CI 可把它当门禁）
-  2  用法或配置错误
-  3  缺工具 / 环境不满足（doctor 不过、适配器不可用）
-  4  判断调用失败
+只做四件事：参数解析 → 调对应阶段 → 输出（stdout）/进度（stderr）→ 映射退出码。
+业务规则、重试、编排一律在 `pipeline.py` / `judge/run.py` / `store.py` 里。
+
+退出码（定义在 protocol.py）：
+  0 正常 / 1 有要处理 / 2 用法或配置错误 / 3 缺工具或环境 / 4 判断失败
 """
 import argparse
 import json
 import os
 import sys
 import time
-from concurrent.futures import ThreadPoolExecutor
 
-from . import SCHEMA_VERSION, __version__, adapters, bundle, config as config_mod
-from . import diff as diff_mod, indexfile
+from . import __version__, adapters, config as config_mod, doctor as doctor_mod
 from . import layers as layers_mod
-from . import doctor as doctor_mod
-from . import merge as merge_mod
-from . import render, store, typedecl
-from .judge import Invalid, load_json, parse_json_reply, state_of, validate, write_json
-from .judge import provider as provider_mod
+from . import pipeline, render, store
+from .judge import run as judge_run
 from .layout import Layout, find_repo
 from .log import Logger
-from .model import group_key
+from .protocol import (CONSISTENTS, EXIT_FINDINGS, EXIT_JUDGE_FAIL, EXIT_MISSING,
+                       EXIT_OK, EXIT_USAGE, SEVERITIES, STATUS_ACTION, VERDICTS)
 
-OK, FINDINGS, USAGE, MISSING, JUDGE_FAIL = 0, 1, 2, 3, 4
 
-
-def die(msg, code=USAGE):
+def die(msg, code=EXIT_USAGE):
     sys.stderr.write("dv: %s\n" % msg)
     sys.exit(code)
 
@@ -51,128 +44,6 @@ def _print_json(doc):
     sys.stdout.write(json.dumps(doc, ensure_ascii=False, indent=1, sort_keys=True) + "\n")
 
 
-# ---------------- scan ----------------
-
-def _write_candidates(layout, cands):
-    with open(layout.candidates_jsonl, "w", encoding="utf-8") as fh:
-        for c in cands:
-            row = dict(c)
-            row["key"] = group_key(c["members"])
-            fh.write(json.dumps(row, ensure_ascii=False, sort_keys=True) + "\n")
-    with open(layout.candidates_tsv, "w", encoding="utf-8") as fh:
-        fh.write("cid\tlayers\tscore\tsize\tevidence\tmembers\n")
-        for c in cands:
-            fh.write("%s\t%s\t%.4f\t%d\t%s\t%s\n" % (
-                c["cid"], ",".join(c["layers"]), c["score"], c["size"],
-                (c["evidence"] or "").replace("\t", " ").replace("\n", " "),
-                ";".join(c["members"])))
-
-
-def cmd_scan(args):
-    log = Logger(args.quiet)
-    repo, cfg, layout = _setup(args)
-
-    if args.index:
-        cfg.raw.setdefault("adapter", {})
-        cfg.raw["adapter"]["path"] = os.path.abspath(os.path.expanduser(args.index))
-        cfg.raw["adapter"]["name"] = "prebuilt"
-    elif args.adapter:
-        cfg.raw.setdefault("adapter", {})["name"] = args.adapter
-    adapter_name = "prebuilt" if cfg.get("adapter.path") else cfg.get("adapter.name")
-    try:
-        adapter = adapters.get(adapter_name)
-    except adapters.AdapterError as exc:
-        die(str(exc), MISSING)
-    ok, reason = adapter.available(cfg)
-    if not ok:
-        die("适配器 %s 不可用：%s" % (adapter_name, reason), MISSING)
-
-    layer_names = None
-    if args.layers:
-        cfg.raw["layers"] = [x.strip() for x in args.layers.split(",") if x.strip()]
-    try:
-        layer_names = layers_mod.resolve(cfg.get("layers"))
-    except ValueError as exc:
-        die(str(exc))
-
-    log.info("== 1/4 建索引（%s）" % adapter_name)
-    if args.skip_index and os.path.exists(layout.scip_json):
-        log.info("  复用已有索引：%s" % layout.scip_json)
-    else:
-        try:
-            adapter.build(repo, layout.index_dir, cfg, log)
-        except adapters.AdapterError as exc:
-            die("建索引失败：%s" % exc, MISSING)
-    idx_meta = adapters.read_meta(layout.index_dir)
-
-    log.info("== 2/4 候选层：%s" % ", ".join(layer_names))
-    ctx = layers_mod.LayerContext(repo, layout.scip_json, cfg, layout.layers_dir, log)
-    groups = []
-    for name in layer_names:
-        for g in layers_mod.run_layer(name, ctx):
-            groups.append((name, g))
-
-    log.info("== 3/4 合并去重排序")
-    cands = merge_mod.merge(groups, layer_names)
-    _write_candidates(layout, cands)
-    log.info("  候选 %d 组" % len(cands))
-
-    log.info("== 4/4 材料包")
-    bopt = dict(bundle.DEFAULTS)
-    bopt.update(cfg.get("bundle") or {})
-    if args.bundles is not None:
-        bopt["limit"] = int(args.bundles)
-    if args.no_types:
-        bopt["types"] = False
-    type_index = None
-    if bopt.get("types") and cands:
-        paths = {}
-        for c in cands:
-            for m in c["members"]:
-                p = m.rsplit(":", 2)[0]
-                paths.setdefault(p, None)
-        try:
-            type_index = typedecl.build(
-                repo, layout.scip_json, list(paths), cfg.kept,
-                iter_docs=lambda: indexfile.iter_documents(layout.scip_json), log=log)
-        except Exception as exc:                      # 类型定义拿不到不该拖垮扫描
-            log.info("  （类型定义跳过：%s）" % exc)
-            type_index = None
-    hashes = bundle.write_bundles(repo, layout.bundles_dir, cands, bopt, type_index, log)
-    write_json(os.path.join(layout.bundles_dir, "bundles.json"), hashes)
-
-    cinfo = store.commit_info(repo)
-    wmeta = {
-        "schema_version": SCHEMA_VERSION,
-        "repo": repo,
-        "commit": (cinfo or {}).get("sha") or "",
-        "branch": (cinfo or {}).get("branch") or "",
-        "adapter": adapter_name,
-        "adapter_version": idx_meta.get("adapter_version") or adapter.version(cfg) or "",
-        "layers": layer_names,
-        "fingerprint": store.config_fingerprint(cfg),
-        "counts": {"candidates": len(cands), "bundles": len(hashes)},
-        "finished_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-    }
-    store.write_work_meta(layout, wmeta)
-
-    if args.json:
-        _print_json({
-            "repo": repo,
-            "commit": wmeta["commit"],
-            "adapter": adapter_name,
-            "layers": layer_names,
-            "candidates": len(cands),
-            "bundles": len(hashes),
-            "fingerprint": wmeta["fingerprint"],
-        })
-    else:
-        print("候选 %d 组，材料包 %d 份 -> %s" % (len(cands), len(hashes), layout.bundles_dir))
-    return OK
-
-
-# ---------------- judge ----------------
-
 def _select_candidates(layout, only):
     cands = store.read_candidates(layout)
     if not cands:
@@ -187,107 +58,72 @@ def _select_candidates(layout, only):
     return picked
 
 
-def _bundle_text(layout, cid):
-    path = layout.bundle_path(cid)
-    if not os.path.exists(path):
-        die("候选 %s 没有材料包：%s（重跑 dv scan）" % (cid, path))
-    with open(path, encoding="utf-8") as fh:
-        return fh.read()
+# ---------------- scan ----------------
+
+def cmd_scan(args):
+    log = Logger(args.quiet)
+    repo, cfg, layout = _setup(args)
+    try:
+        result = pipeline.run_scan(
+            repo, cfg, layout, log,
+            index=args.index, adapter=args.adapter, layers=args.layers,
+            bundles=args.bundles, no_types=args.no_types, skip_index=args.skip_index)
+    except pipeline.ScanError as exc:
+        die(str(exc), exc.exit_code)
+    except config_mod.ConfigError as exc:
+        die(str(exc))
+    if args.json:
+        _print_json(result)
+    else:
+        print("候选 %d 组，材料包 %d 份 -> %s"
+              % (result["candidates"], result["bundles"], layout.bundles_dir))
+    return EXIT_OK
 
 
-def _judge_one(cand, layout, cfg, system, endpoint, model, log):
-    """跑一次模型判断；格式不合规时带问题重问一次。返回 (doc, error)。"""
-    cid = cand["cid"]
-    user = "候选号：%s\n\n%s" % (cid, _bundle_text(layout, cid))
-    last = None
-    for attempt in range(2):
-        prompt_user = user if attempt == 0 else (
-            user + "\n\n上一次输出不合规：%s\n请只回修正后的 JSON 对象。" % last)
-        try:
-            reply = provider_mod.complete(endpoint, cfg.judge_key(), model, system,
-                                         prompt_user,
-                                         timeout=int(cfg.get("judge.timeout_sec") or 120))
-        except provider_mod.ProviderError as exc:
-            return None, "调用失败：%s" % exc
-        try:
-            doc = parse_json_reply(reply)
-            validate(doc, cand["members"], context=int(cfg.get("bundle.context") or 15))
-            return doc, None
-        except Invalid as exc:
-            last = str(exc)
-    return None, "格式不合规：%s" % last
-
+# ---------------- judge ----------------
 
 def cmd_judge(args):
     log = Logger(args.quiet)
     repo, cfg, layout = _setup(args)
     cands = _select_candidates(layout, args.only)
-    hashes = store.read_bundles_hashes(layout)
-    endpoint = args.endpoint or cfg.get("judge.endpoint")
-    model = args.model or cfg.get("judge.model")
-    todo, skipped = [], 0
-    for c in cands:
-        cid = c["cid"]
-        old = load_json(layout.verdict_path(cid))
-        if old and not args.force and old.get("bundle_sha") == hashes.get(cid):
-            skipped += 1
-            continue
-        todo.append(c)
+    todo, skipped = judge_run.plan(layout, cands, force=args.force)
+
     if args.dry_run:
         print("待判断 %d 组，跳过（已判且材料包未变）%d 组" % (len(todo), skipped))
         for c in todo:
-            print("  %s  %s  %s" % (c["cid"], ",".join(c["layers"]), "; ".join(c["members"])[:120]))
-        return OK
+            print("  %s  %s  %s" % (c["cid"], ",".join(c["layers"]),
+                                    "; ".join(c["members"])[:120]))
+        return EXIT_OK
+
     if not todo:
         log.info("没有需要判断的候选（跳过 %d）" % skipped)
         forks = store.collect(layout)
-        return FINDINGS if any(f["state"] == "要处理" for f in forks) else OK
+        return EXIT_FINDINGS if any(f["state"] == STATUS_ACTION for f in forks) else EXIT_OK
+
+    endpoint = args.endpoint or cfg.get("judge.endpoint")
+    model = args.model or cfg.get("judge.model")
     if not endpoint or not model:
-        die("缺 judge.endpoint / judge.model（配置或 --endpoint/--model）", USAGE)
+        die("缺 judge.endpoint / judge.model（配置或 --endpoint/--model）", EXIT_USAGE)
     if not cfg.judge_key():
         log.info("提示：环境变量 %s 为空（有些本地服务不需要密钥）"
                  % (cfg.get("judge.api_key_env") or "OPENAI_API_KEY"))
-
-    system = provider_mod.system_prompt()
-    parallel = max(1, int(args.parallel or cfg.get("judge.parallel") or 1))
-    log.info("== 判断 %d 组（并行 %d，模型 %s）" % (len(todo), parallel, model))
-    results = {}
-
-    def work(c):
-        doc, err = _judge_one(c, layout, cfg, system, endpoint, model, log)
-        return c, doc, err
-
-    if parallel == 1:
-        it = (work(c) for c in todo)
-    else:
-        pool = ThreadPoolExecutor(max_workers=parallel)
-        it = pool.map(work, todo)
-    failed = 0
-    for c, doc, err in it:
-        cid = c["cid"]
-        if err:
-            failed += 1
-            log.info("  %s 失败：%s" % (cid, err))
-            results[cid] = {"cid": cid, "error": err}
-            continue
-        doc["bundle_sha"] = hashes.get(cid) or ""
-        doc["model"] = model
-        doc["judged_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-        write_json(layout.verdict_path(cid), doc)
-        results[cid] = {"cid": cid, "verdict": doc.get("verdict"),
-                        "consistent": doc.get("consistent"),
-                        "state": state_of(doc, None)}
-        log.info("  %s → %s / consistent=%s" % (cid, doc.get("verdict"), doc.get("consistent")))
+    parallel = args.parallel or cfg.get("judge.parallel") or 1
+    log.info("== 判断 %d 组（并行 %s，模型 %s）" % (len(todo), parallel, model))
+    try:
+        out = judge_run.run(cfg, layout, todo, endpoint=endpoint, model=model,
+                            parallel=parallel, log=log)
+    except FileNotFoundError as exc:
+        die(str(exc), EXIT_USAGE)
 
     forks = store.collect(layout)
-    failed += sum(1 for r in results.values() if r.get("error"))
     if args.json:
-        _print_json({"judged": len(todo) - failed, "failed": failed, "results": results})
+        _print_json({"judged": out["judged"], "failed": out["failed"],
+                     "results": out["results"]})
     else:
-        print("判断完成 %d 组，失败 %d 组" % (len(todo) - failed, failed))
-    if failed:
-        return JUDGE_FAIL
-    return FINDINGS if any(f["state"] == "要处理" for f in forks) else OK
+        print("判断完成 %d 组，失败 %d 组" % (out["judged"], out["failed"]))
+    if out["failed"]:
+        return EXIT_JUDGE_FAIL
+    return EXIT_FINDINGS if any(f["state"] == STATUS_ACTION for f in forks) else EXIT_OK
 
 
 def cmd_verdict(args):
@@ -296,40 +132,29 @@ def cmd_verdict(args):
     if len(cands) != 1:
         die("--cid 只给一个候选号")
     cand = cands[0]
+    now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     if args.clear:
         row = {"cid": cand["cid"], "key": cand["key"], "verdict": "", "consistent": "",
-               "note": args.note or "", "source": "human",
-               "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+               "note": args.note or "", "source": "human", "at": now}
     else:
-        if args.verdict not in ("fork", "shared-shape", "unrelated", "unsure"):
-            die("--verdict 必须是 fork/shared-shape/unrelated/unsure")
-        if args.consistent not in ("yes", "no", "unknown"):
-            die("--consistent 必须是 yes/no/unknown")
+        if args.verdict not in VERDICTS:
+            die("--verdict 必须是 %s 之一" % "/".join(VERDICTS))
+        if args.consistent not in CONSISTENTS:
+            die("--consistent 必须是 %s 之一" % "/".join(CONSISTENTS))
+        if args.severity and args.severity not in SEVERITIES:
+            die("--severity 必须是 %s 之一" % "/".join(SEVERITIES))
         row = {"cid": cand["cid"], "key": cand["key"],
                "verdict": args.verdict, "consistent": args.consistent,
                "severity": args.severity or "", "note": args.note or "",
-               "author": args.author or "", "source": "human",
-               "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
-    rows = []
-    if os.path.exists(layout.feedback_jsonl):
-        with open(layout.feedback_jsonl, encoding="utf-8") as fh:
-            for line in fh:
-                line = line.strip()
-                if line:
-                    try:
-                        rows.append(json.loads(line))
-                    except ValueError:
-                        pass
-    rows.append(row)
-    from .judge import write_jsonl
-    write_jsonl(layout.feedback_jsonl, rows)
+               "author": args.author or "", "source": "human", "at": now}
+    store.append_feedback(layout, row)
     forks = store.collect(layout)
     state = next((f["state"] for f in forks if f["cid"] == cand["cid"]), "未判断")
     if args.json:
         _print_json({"cid": cand["cid"], "state": state})
     else:
         print("%s 人工结论已记录 → %s" % (cand["cid"], state))
-    return OK
+    return EXIT_OK
 
 
 # ---------------- snapshot / diff / report ----------------
@@ -338,14 +163,14 @@ def cmd_snapshot(args):
     log = Logger(args.quiet)
     repo, cfg, layout = _setup(args)
     try:
-        entry, meta, forks = store.save_snapshot(layout, repo, cfg, force=args.force, log=log)
+        entry, meta, _forks = store.save_snapshot(layout, repo, cfg, force=args.force, log=log)
     except RuntimeError as exc:
-        die(str(exc), USAGE)
+        die(str(exc), EXIT_USAGE)
     if args.json:
         _print_json({"snapshot": entry, "meta": meta})
     else:
         print("快照 %s" % entry["name"])
-    return OK
+    return EXIT_OK
 
 
 def cmd_diff(args):
@@ -355,6 +180,7 @@ def cmd_diff(args):
         eb = store.resolve_snapshot(layout, args.b)
     except KeyError as exc:
         die(str(exc.args[0]) if exc.args else str(exc))
+    from . import diff as diff_mod
     meta_a, forks_a = store.load_snapshot(layout, ea["name"])
     meta_b, forks_b = store.load_snapshot(layout, eb["name"])
     comparable, warnings = diff_mod.comparability(meta_a, meta_b)
@@ -369,8 +195,8 @@ def cmd_diff(args):
     else:
         print(diff_mod.render_text(ea["name"], eb["name"], result, warnings))
     if not comparable:
-        return USAGE
-    return FINDINGS if diff_mod.has_action(result) else OK
+        return EXIT_USAGE
+    return EXIT_FINDINGS if diff_mod.has_action(result) else EXIT_OK
 
 
 def cmd_report(args):
@@ -386,7 +212,7 @@ def cmd_report(args):
         print(render.snapshot_md(meta, forks))
     else:
         print(render.snapshot_text(meta, forks))
-    return FINDINGS if any(f.get("state") == "要处理" for f in forks) else OK
+    return EXIT_FINDINGS if any(f.get("state") == STATUS_ACTION for f in forks) else EXIT_OK
 
 
 # ---------------- 小命令 ----------------
@@ -398,20 +224,17 @@ def cmd_layers(args):
     else:
         for n, t in rows:
             print("%-10s %s" % (n, t))
-    return OK
+    return EXIT_OK
 
 
 def cmd_adapters(args):
-    rows = []
-    for name in adapters.names():
-        adapter = adapters.get(name)
-        rows.append({"name": name, "help": adapter.help})
+    rows = [{"name": n, "help": adapters.get(n).help} for n in adapters.names()]
     if args.json:
         _print_json(rows)
     else:
         for r in rows:
             print("%-16s %s" % (r["name"], r["help"]))
-    return OK
+    return EXIT_OK
 
 
 def cmd_doctor(args):
@@ -427,7 +250,7 @@ def cmd_doctor(args):
         for name, ok, detail in rows:
             mark = "ok  " if ok else ("warn" if ok is None else "FAIL")
             print("[%s] %-14s %s" % (mark, name, detail))
-    return MISSING if doctor_mod.failed(rows) else OK
+    return EXIT_MISSING if doctor_mod.failed(rows) else EXIT_OK
 
 
 # ---------------- 参数 ----------------
@@ -518,9 +341,9 @@ def main(argv=None):
     args = p.parse_args(argv)
     if not getattr(args, "func", None):
         p.print_help(sys.stderr)
-        return USAGE
+        return EXIT_USAGE
     try:
-        return args.func(args) or OK
+        return args.func(args) or EXIT_OK
     except KeyboardInterrupt:
         sys.stderr.write("dv: 中断\n")
         return 130

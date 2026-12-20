@@ -6,15 +6,11 @@
   人工结论优先，其次 AI；状态永远不由模型直接给。
 """
 import json
-import os
 import re
 
 from ..model import parse_member
-
-VERDICTS = ("fork", "shared-shape", "unrelated", "unsure")
-CONSISTENTS = ("yes", "no", "unknown")
-SEVERITIES = ("high", "medium", "low")
-STATUSES = ("要处理", "待复核", "一致", "非分叉", "未判断")
+from ..protocol import (CONSISTENTS, SEVERITIES, STATUS_ACTION, STATUS_CONSISTENT,
+                        STATUS_NOT_FORK, STATUS_PENDING, STATUS_UNJUDGED, VERDICTS)
 
 MIN_EVIDENCE = 2
 MAX_TITLE = 25
@@ -162,48 +158,10 @@ def state_of(ai=None, human=None):
         consistent = human.get("consistent") or ai.get("consistent") or "unknown"
     if verdict == "fork":
         if consistent == "no":
-            return "要处理"
+            return STATUS_ACTION
         if consistent == "yes":
-            return "一致"
-        return "待复核"
+            return STATUS_CONSISTENT
+        return STATUS_PENDING
     if verdict in ("shared-shape", "unrelated"):
-        return "非分叉"
-    return "未判断"
-
-
-def load_json(path, default=None):
-    try:
-        with open(path, encoding="utf-8") as fh:
-            return json.load(fh)
-    except (OSError, ValueError):
-        return default
-
-
-def write_json(path, doc, indent=1):
-    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
-    with open(path, "w", encoding="utf-8") as fh:
-        json.dump(doc, fh, ensure_ascii=False, indent=indent)
-        fh.write("\n")
-
-
-def load_jsonl(path):
-    out = []
-    if not os.path.exists(path):
-        return out
-    with open(path, encoding="utf-8") as fh:
-        for line in fh:
-            line = line.strip()
-            if not line:
-                continue
-            try:
-                out.append(json.loads(line))
-            except ValueError:
-                continue
-    return out
-
-
-def write_jsonl(path, rows):
-    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
-    with open(path, "w", encoding="utf-8") as fh:
-        for row in rows:
-            fh.write(json.dumps(row, ensure_ascii=False, sort_keys=True) + "\n")
+        return STATUS_NOT_FORK
+    return STATUS_UNJUDGED

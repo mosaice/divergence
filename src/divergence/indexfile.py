@@ -42,19 +42,3 @@ def iter_documents(path):
             raise IndexError_("索引不是合法 JSON：%s（%s）" % (path, exc))
     for d in doc.get("documents") or []:
         yield d
-
-
-def meta(path):
-    """索引的 meta 信息（SCIP 里的 metadata 字段），没有就返回 {}。"""
-    try:
-        import ijson
-    except ImportError:
-        ijson = None
-    if ijson is None:
-        with open(path, encoding="utf-8") as fh:
-            doc = json.load(fh)
-        return doc.get("metadata") or {}
-    with open(path, "rb") as fh:
-        for m in ijson.items(fh, "metadata"):
-            return m or {}
-    return {}
