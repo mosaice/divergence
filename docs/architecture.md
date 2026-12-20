@@ -29,7 +29,7 @@
 | **L0 内核** | `protocol` `params` `scipdesc` `model` `layout` `config` `log` `indexfile` `jsonio` `langs` | 协议版本/标准常量、参数 Spec、SCIP 描述符语法、成员地址与稳定 key、目录布局、配置、日志、索引读取、JSON 读写、围栏语言名。**不依赖任何内部模块** |
 | **L1 产出** | `algorithms/*` `dataset` `profiles` `adapters/*` `typedecl` | 候选算法（可多版本）、算法输入 `Dataset`、语言档案、索引适配器、类型定义一节 |
 | **L2 阶段** | `bundle` `judge` `store` `diff` `render` `settings` `bench` | 材料包、判断协议与编排、快照/汇总、两期对比、渲染、配置→生效设置、基准 |
-| **L3 编排** | `pipeline` `cli` `doctor` `__main__` | 串阶段、参数解析与输出、退出码、环境自检 |
+| **L3 编排** | `pipeline` `cli` `doctor` `demo` `__main__` | 串阶段、参数解析与输出、退出码、环境自检、离线 demo |
 
 依赖方向（实际）：只能向下。
 
@@ -92,6 +92,7 @@ cli ─┬─ pipeline ─┬─ adapters ── indexfile
 | `pipeline.py` | scan 编排：索引 → 各算法（按注册表）→ merge → 材料包；写 `work/meta.json` |
 | `doctor.py` | 环境自检（配置可解析性 + 工具链 + 仓库；返回行，不退出） |
 | `cli.py` | 参数 → 调阶段 → 输出 → 退出码。**不放业务规则** |
+| `demo.py` | 离线自包含 demo：把 `examples/shop` 拷进临时 git 仓库，跑 scan → canned judge → 快照 → 报告（不需要 Node/SCIP/网络） |
 
 ## 4. 常量、版本、参数各归其位
 
@@ -176,6 +177,7 @@ cli ─┬─ pipeline ─┬─ adapters ── indexfile
 | 改判断字段 / 状态 | `protocol.py` + `judge/__init__.py` + 协议文档 + 测试 + 升 `VERSIONS["judge"]` | 另写一份枚举 |
 | 改候选 / 快照结构 | `protocol.VERSIONS` + `algorithms/contract.py` / `store.py` + 协议文档 + 测试 | 旧快照兼容代码（不写） |
 | 加评估口径 | `bench.py`（固定 seed、离线） | 不要在网络里做 bench |
+| 改/加 demo 示例 | `examples/shop/`（`src/` + `scip.json` + `judge/canned.json`）+ `src/divergence/demo.py`；`tests/test_demo.py` 守离线可跑与示例不失真 |
 
 ## 8. 性能与运行时（Python）
 
@@ -211,6 +213,7 @@ cli ─┬─ pipeline ─┬─ adapters ── indexfile
 | 配置/运营项校验、profile 按需、adapter 生效名 | `tests/test_model_config.py` |
 | 清除人工结论为空、缺 versions 不可比 | `tests/test_store_diff.py` |
 | bench 标签过滤（孤儿/过期）与夹具基线 | `tests/test_bench.py` |
+| 离线 demo 全链路（scan → canned judge → 快照 → 报告）与示例 bench 基线 | `tests/test_demo.py` |
 
 行为类不变量（状态、stale、key 身份、key 稳定、diff 判定、校验窗口、bench）在
 `tests/test_judge.py`、`tests/test_store_diff.py`、`tests/test_algorithms.py`、`tests/test_bench.py`、

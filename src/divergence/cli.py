@@ -11,7 +11,7 @@ import time
 
 from . import __version__, adapters, algorithms, params as params_mod
 from . import bench as bench_mod
-from . import bundle, config as config_mod, diff as diff_mod
+from . import bundle, config as config_mod, demo as demo_mod, diff as diff_mod
 from . import doctor as doctor_mod
 from . import render, settings as settings_mod, store
 from . import pipeline
@@ -298,6 +298,37 @@ def cmd_report(args):
     return EXIT_FINDINGS if any(f.get("state") == STATUS_ACTION for f in forks) else EXIT_OK
 
 
+def cmd_demo(args):
+    log = Logger(args.quiet)
+    try:
+        out = demo_mod.run(workdir=args.keep, log=log)
+    except demo_mod.DemoError as exc:
+        die(str(exc), EXIT_USAGE)
+    if args.json:
+        _print_json(out)
+        return EXIT_OK
+    print("examples/shop：同一条「税额计算」写在 3 个文件里")
+    print("  src/rules/cart.ts:6      非 CN 地区 -> 8%")
+    print("  src/rules/invoice.ts:6   与 cart 一致")
+    print("  src/rules/checkout.ts:6  非 CN 地区 -> 13%   <- 已经分道")
+    print()
+    print("1) scan（prebuilt 索引，不走 Node/SCIP）  -> 候选 %d 组、材料包 %d 份"
+          % (out["scan"]["candidates"], out["scan"]["bundles"]))
+    state = out["forks"][0]["state"] if out["forks"] else "?"
+    print("2) judge（canned 回复，仍过同一套 validate）-> 状态：%s" % state)
+    print("3) snapshot -> %s" % out["snapshot"]["name"])
+    print("4) report ->")
+    print()
+    print(out["report"])
+    print()
+    if out["kept"]:
+        print("已保留演示仓库：%s" % out["dir"])
+        print("  cd %s && dv config show   # 继续探索；dv report / dv diff 也可用" % out["dir"])
+    else:
+        print("临时目录已清理；加 --keep DIR 可保留（可 cd 进去继续 dv report / dv config show）")
+    return EXIT_OK
+
+
 # ---------------- 小命令 ----------------
 
 def cmd_layers(args):
@@ -487,6 +518,12 @@ def build_parser():
     add_common(cf_show)
     cf_show.add_argument("--json", action="store_true")
     cf_show.set_defaults(func=cmd_config)
+
+    dm = sub.add_parser("demo", help="离线自包含演示：examples/shop（prebuilt 索引 + canned 判断）")
+    dm.add_argument("--keep", metavar="DIR", help="把演示仓库保留到 DIR（默认临时目录跑完即删）")
+    dm.add_argument("--quiet", action="store_true")
+    dm.add_argument("--json", action="store_true")
+    dm.set_defaults(func=cmd_demo)
 
     bn = sub.add_parser("bench", help="候选算法基准：植入克隆召回 + 标签口径 + 成本")
     add_common(bn)

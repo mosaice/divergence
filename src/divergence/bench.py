@@ -4,8 +4,9 @@
 1. **召回（植入克隆）**：从索引里抽若干定义单元，各自克隆出新的「文件」：
    - `copy`：复制一份、名字不变 → 测「同名」类信号；
    - `rename`：复制一份、把函数名改成 `<原名>_clone` → 测「形状/字段」类信号（改名也抓得到吗）。
-   把克隆文档追加到索引后跑每个候选算法；同一个组里同时出现「原成员」和「克隆成员」
-   记为一次命中。召回率 = 命中 / 植入数（按变体、按算法分开统计）。
+   每个克隆**单独**加入原始语料后跑候选算法（一次只加一个克隆，避免多个克隆一起把 df 阈值
+   抬高而虚低召回）；同一个组里同时出现「原成员」和「克隆成员」记为一次命中。
+   召回率 = 命中 / 植入数（按变体、按算法分开统计）。
 2. **标签精度口径**：读 `.divergence/work/50-judge/` 里已有的 AI 判断与人工结论
    （`.divergence/work/50-judge/feedback.jsonl`，按稳定 key）：
    AI 判定分布、fork 占比；有人工标注时的 AI-人工一致率。
@@ -175,17 +176,19 @@ def run(repo, index_path, layers=None, clone_count=24, seed=0, log=None):
     rng = random.Random(seed)
     chosen = rng.sample(units, min(int(clone_count), len(units))) if units else []
 
-    docs_aug = list(docs)
+    # 逐克隆评估：一次只把一个克隆文档加入**原始语料**再跑算法。
+    # 不把全部克隆一次性塞进语料，避免克隆单元改变 df/阈值（会把真重复的特征“刷成常见”而虚低召回）。
     planted = []
     for i, (di, oi, path, name) in enumerate(chosen):
         for v in VARIANTS:
             clone_path = "src/bench_clones/clone_%03d_%s.ts" % (i, v)
             new_name = name if v == "copy" else name + "_clone"
-            docs_aug.append(_make_clone(docs[di], oi, clone_path, v == "rename"))
-            planted.append({"variant": v, "original": (path, name),
-                            "clone": (clone_path, new_name)})
+            planted.append({
+                "variant": v, "original": (path, name),
+                "clone": (clone_path, new_name),
+                "doc": _make_clone(docs[di], oi, clone_path, v == "rename"),
+            })
 
-    ds = ListDataset(docs_aug, kept)
     report = {
         "seed": seed, "layers_source": layer_label,
         "clone_units": len(chosen), "clone_docs": len(planted),
@@ -193,17 +196,25 @@ def run(repo, index_path, layers=None, clone_count=24, seed=0, log=None):
         "recall": {}, "cost": {},
     }
     for res in resolved:
+        # 基线：原始语料（不给克隆）上的组数与诊断
         t0 = time.time()
-        out = res.algo.run(ds, res.params) or {}
-        elapsed = round(time.time() - t0, 3)
-        groups = contract.normalize_groups(out.get("groups"), where=res.label)
-        grp_keys = [{member_key(m) for m in g["members"]} for g in groups]
+        base_out = res.algo.run(ListDataset(docs, kept), res.params) or {}
+        base_seconds = time.time() - t0
+        base_groups = contract.normalize_groups(base_out.get("groups"), where=res.label)
+
+        total_seconds = base_seconds
         by_variant = {v: {"total": 0, "hit": 0} for v in VARIANTS}
         for p in planted:
             v = p["variant"]
             by_variant[v]["total"] += 1
-            for gs in grp_keys:
-                if p["original"] in gs and p["clone"] in gs:
+            ds = ListDataset(list(docs) + [p["doc"]], kept)
+            t0 = time.time()
+            out = res.algo.run(ds, res.params) or {}
+            total_seconds += time.time() - t0
+            groups = contract.normalize_groups(out.get("groups"), where=res.label)
+            for g in groups:
+                keys = {member_key(m) for m in g["members"]}
+                if p["original"] in keys and p["clone"] in keys:
                     by_variant[v]["hit"] += 1
                     break
         total_hit = sum(by_variant[v]["hit"] for v in VARIANTS)
@@ -217,13 +228,16 @@ def run(repo, index_path, layers=None, clone_count=24, seed=0, log=None):
         }
         report["recall"][res.label] = recall
         report["cost"][res.label] = {
-            "seconds": elapsed, "groups": len(groups),
-            "diagnostics": out.get("diagnostics") or {},
+            "seconds": round(total_seconds, 2),
+            "baseline_seconds": round(base_seconds, 2),
+            "runs": 1 + len(planted),
+            "groups": len(base_groups),
+            "diagnostics": base_out.get("diagnostics") or {},
         }
         if log:
             log.info("[bench] %s：召回 %s（%s）  %.2fs  %d 组"
                      % (res.label, recall["overall"], recall["by_variant"],
-                        elapsed, len(groups)))
+                        total_seconds, len(base_groups)))
     report["labels"] = _labels(Layout(repo))
     return report
 

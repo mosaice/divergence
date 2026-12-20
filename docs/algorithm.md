@@ -191,10 +191,13 @@ dv bench --repo R --index path/to/scip.json [--layers samename@1,fieldset@1] \
 - `recall.<算法@版本>`：植入克隆的召回。
   - 从 kept 路径抽 `--clones` 个定义单元，各造两种克隆文档：
     `copy`（名字不变）与 `rename`（函数名加 `_clone`）；
-  - 克隆文档追加到索引后跑指定算法；**同一个组里同时出现原成员与克隆成员**记命中；
+  - **逐克隆评估**：每次只把单个克隆文档加入原始语料跑指定算法（不把全部克隆一起塞进去，
+    避免克隆单元把 df 阈值抬高、把真重复特征“刷成常见”而虚低召回）；
+  - **同一个组里同时出现原成员与克隆成员**记命中；
   - `overall` / `by_variant` / `hits` / `total`。含义：`copy` 测“同源重复”，
     `rename` 测“改名/重写后形状仍相同”（同名类算法天然抓不到 rename）。
-- `cost.<算法@版本>`：`seconds`、`groups`、`diagnostics`（算法返回的诊断字典）。
+- `cost.<算法@版本>`：`seconds`（全部评估累计耗时）、`baseline_seconds`（基线一次）、
+  `runs`（基线 + 每个克隆各一次）、`groups`/`diagnostics`（基线原始语料上的组数与诊断）。
 - `labels`：读 `.divergence/work/50-judge/` 已有结论：`ai_verdicts` 分布、`ai_fork_rate`、
   人工标注数、AI-人工一致率。**只统计当前候选集里、且 `bundle_sha` 与当前材料包一致的
   判断**；候选已不在的孤儿文件与过期判断不计入，分别记在 `orphan_ignored` /
@@ -202,9 +205,15 @@ dv bench --repo R --index path/to/scip.json [--layers samename@1,fieldset@1] \
   **注意**：这是已被人看过的候选，不是随机抽样，只能当参考，不是总体 precision。
 
 局限：植入克隆只覆盖程序能写的变异族（copy/rename），不替代真实仓库的人工标注；
-克隆源是 `scipdesc.is_unit_desc` 认可的定义单元（字段/类型成员不在内）。
-当前基线只在测试夹具上跑（3 个函数单元：`samename@1` copy 1.0 / rename 0.0；
-`fieldset@1` copy=rename 0.6667；见 `tests/test_bench.py`），只验证基准可用；
+克隆源是 `scipdesc.is_unit_desc` 认可的定义单元（字段/类型成员不在内）；逐克隆评估的
+运行次数 = `(1 + 2×clones) × 算法数`，大语料上请调小 `--clones`。
+当前基线（仅验证基准可用，见 `tests/test_bench.py` / `tests/test_demo.py`）：
+
+| 语料 | `samename@1` copy / rename | `fieldset@1` copy / rename |
+|---|---|---|
+| `tests/fixtures/tiny`（3 个函数单元） | 1.0 / 0.0 | 0.6667 / 0.6667 |
+| `examples/shop`（4 个函数单元） | 1.0 / 0.0 | 1.0 / 1.0 |
+
 真实仓库基线需要在大仓库上跑一次并把 `bench.json` 存进仓库/文档。
 
 ## 8. 与协议版本的关系
