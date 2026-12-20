@@ -1,10 +1,25 @@
-"""协议的**唯一常量来源**：版本、判断枚举、状态、退出码。
+"""协议的唯一常量来源：命名版本号、协议标准、判断枚举、状态、退出码。
 
 其它模块一律从这里 import，不许再各自写字面量（`tests/test_architecture.py` 会检查）。
-改动这里的值 = 改协议：同步 docs/protocol/*.md，并考虑 bump SCHEMA_VERSION。
+改动规则：
+- 某类数据（候选/材料包/判断/快照）**结构**变了 → 升 `VERSIONS[...]` 对应那一项；
+- 判断字段取值/状态/退出码语义变了 → 直接改这里 + 同步 docs/protocol/*.md；
+- 算法**行为**变了 → 升算法自己的 `VERSION`（见 algorithms/），不要动这里。
 """
 
-SCHEMA_VERSION = 1
+# 命名协议版本：每类数据的结构版本，互不牵动
+VERSIONS = {
+    "candidates": 2,   # candidates.jsonl（含 sources）
+    "bundle": 1,       # 材料包 Markdown
+    "judge": 1,        # 判断 JSON 字段集
+    "snapshot": 2,     # 快照 meta / forks 条目（含 versions/algorithms/sources）
+}
+
+# 协议标准（冻结，不可配置；代码只 import，不许再写字面量）
+GROUP_MIN_MEMBERS = 2
+MIN_EVIDENCE = 2
+MAX_TITLE = 25
+MAX_EXTRA_READS = 0
 
 # 判断（judge）字段取值
 VERDICTS = ("fork", "shared-shape", "unrelated", "unsure")

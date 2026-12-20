@@ -1,22 +1,29 @@
-"""scan 阶段编排：索引 → 候选层 → 合并排序 → 材料包（一次进程内跑完）。
+"""scan 阶段编排：索引 → 候选算法（可多版本）→ merge 算法 → 材料包。
 
-落盘检查点是阶段之间的接口：`10-index` / `20-layers` / `30-candidates` / `40-bundles` /
-`meta.json`。`judge`、`store`、`diff` 只读这些文件 --- 不依赖本模块的内存对象。
+编排层是唯一知道「怎么把算法串起来」的地方：
+- 算法只从注册表按 `name@version` 取（`settings.resolve` 解析配置）；
+- 每个算法的 `PARAMS` 由 `params.resolve` 填默认/校验覆盖；
+- 算法返回 `groups/candidates + diagnostics + artifacts`，由这里落盘到
+  `20-layers/<name>@<version>/`，并写入 `work/meta.json`（versions/algorithms/fingerprint/timings）。
 """
 import json
 import os
 import sys
 import time
 
-from . import adapters, bundle, indexfile, merge as merge_mod, profiles, store, typedecl
-from . import layers as layers_mod
+from . import adapters, algorithms, bundle, indexfile, settings as settings_mod, store, typedecl
+from .algorithms import contract
+from .config import ConfigError
+from .dataset import Dataset
 from .jsonio import write_json
-from .model import group_key, parse_member
-from .protocol import SCHEMA_VERSION
+from .model import parse_member
+from .params import ParamError
+from .profiles import ProfileError
+from .protocol import VERSIONS
 
 
 class ScanError(Exception):
-    """扫描前置条件或阶段失败；带退出码（2 用法/配置，3 缺工具）。"""
+    """扫描前置条件或阶段失败（exit_code：2 用法/配置，3 缺工具）。"""
 
     def __init__(self, message, exit_code=2):
         Exception.__init__(self, message)
@@ -24,46 +31,76 @@ class ScanError(Exception):
 
 
 def peak_rss_mb():
-    """当前进程峰值 RSS（MB）；拿不到返回 None。"""
     try:
         import resource
     except ImportError:
         return None
     rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-    # macOS 单位是字节，Linux 是 KB
     return round(rss / (1024.0 * 1024.0) if sys.platform == "darwin" else rss / 1024.0, 1)
 
 
 def write_candidates(layout, cands):
-    """写 candidates.jsonl（机器读）与 candidates.tsv（人看）。"""
+    """写 candidates.jsonl（机器读，契约校验过的行）与 candidates.tsv（人看）。"""
     with open(layout.candidates_jsonl, "w", encoding="utf-8") as fh:
         for c in cands:
-            row = dict(c)
-            row["key"] = group_key(c["members"])
-            fh.write(json.dumps(row, ensure_ascii=False, sort_keys=True) + "\n")
+            fh.write(json.dumps(c, ensure_ascii=False, sort_keys=True) + "\n")
     with open(layout.candidates_tsv, "w", encoding="utf-8") as fh:
-        fh.write("cid\tlayers\tscore\tsize\tevidence\tmembers\n")
+        fh.write("cid\tkey\tlayers\tscore\tsize\tevidence\tmembers\n")
         for c in cands:
-            fh.write("%s\t%s\t%.4f\t%d\t%s\t%s\n" % (
-                c["cid"], ",".join(c["layers"]), c["score"], c["size"],
+            layers = ",".join("%s@%d" % (s["name"], s["version"]) for s in c.get("sources") or [])
+            fh.write("%s\t%s\t%s\t%.4f\t%d\t%s\t%s\n" % (
+                c["cid"], c["key"], layers, c["score"], c["size"],
                 (c["evidence"] or "").replace("\t", " ").replace("\n", " "),
                 ";".join(c["members"])))
 
 
+def _write_artifacts(layout, label, out):
+    d = layout.layer_dir(label)
+    diag = out.get("diagnostics") or {}
+    write_json(os.path.join(d, "diagnostics.json"), diag)
+    for name, text in (out.get("artifacts") or {}).items():
+        safe = os.path.basename(name)
+        with open(os.path.join(d, safe), "w", encoding="utf-8") as fh:
+            fh.write(text)
+
+
 def run_scan(repo, cfg, layout, log, *, index=None, adapter=None, layers=None,
-             bundles=None, no_types=False, skip_index=False):
-    """跑 1~4 步；返回摘要 dict（含 timings / peak_rss_mb）。失败抛 ScanError。"""
+             merge=None, bundles=None, no_types=False, skip_index=False):
+    """跑 1~4 步；返回摘要 dict。失败抛 ScanError。"""
     layout.ensure()
     timings = {}
     t_all = time.time()
 
-    # ---- 口径：CLI 覆盖不改原 cfg ----
+    overrides = {}
     if index:
-        cfg = cfg.with_overrides({"adapter": {
-            "name": "prebuilt", "path": os.path.abspath(os.path.expanduser(index))}})
+        overrides["adapter"] = {"name": "prebuilt",
+                                "path": os.path.abspath(os.path.expanduser(index))}
     elif adapter:
-        cfg = cfg.with_overrides({"adapter": {"name": adapter}})
-    adapter_name = "prebuilt" if cfg.get("adapter.path") else cfg.get("adapter.name")
+        overrides["adapter"] = {"name": adapter}
+    if layers is not None:
+        overrides["layers"] = layers
+    if merge is not None:
+        overrides["merge"] = merge
+    if bundles is not None or no_types:
+        ov = dict(overrides.get("bundle") or {})
+        if bundles is not None:
+            ov["limit"] = int(bundles)
+        if no_types:
+            ov["types"] = False
+        overrides["bundle"] = ov
+    if overrides:
+        cfg = cfg.with_overrides(overrides)
+
+    try:
+        st = settings_mod.resolve(cfg)
+    except (ParamError, algorithms.AlgorithmError, ProfileError,
+            settings_mod.SettingsError, ConfigError) as exc:
+        raise ScanError(str(exc), 2)
+
+    adapter_name = st.adapter["name"]
+    adapter_path = st.adapter["path"]
+    if adapter_path:
+        adapter_name = "prebuilt"
     try:
         adapter_obj = adapters.get(adapter_name)
     except adapters.AdapterError as exc:
@@ -71,26 +108,6 @@ def run_scan(repo, cfg, layout, log, *, index=None, adapter=None, layers=None,
     ok, reason = adapter_obj.available(cfg)
     if not ok:
         raise ScanError("适配器 %s 不可用：%s" % (adapter_name, reason), 3)
-
-    if layers:
-        cfg = cfg.with_overrides({"layers": [x.strip() for x in layers.split(",") if x.strip()]})
-    try:
-        layer_names = layers_mod.resolve(cfg.get("layers"))
-    except ValueError as exc:
-        raise ScanError(str(exc), 2)
-
-    bopt = dict(bundle.DEFAULTS)
-    bopt.update(cfg.get("bundle") or {})
-    if bundles is not None:
-        bopt["limit"] = int(bundles)
-    if no_types:
-        bopt["types"] = False
-    profile = None
-    if bopt.get("types"):
-        try:
-            profile = profiles.get(cfg.get("index.profile"))
-        except profiles.ProfileError as exc:
-            raise ScanError(str(exc), 2)
 
     # ---- 1/4 索引 ----
     log.info("== 1/4 建索引（%s）" % adapter_name)
@@ -105,22 +122,37 @@ def run_scan(repo, cfg, layout, log, *, index=None, adapter=None, layers=None,
     timings["index_sec"] = round(time.time() - t0, 2)
     idx_meta = adapters.read_meta(layout.index_dir)
 
-    # ---- 2/4 候选层 ----
-    log.info("== 2/4 候选层：%s" % ", ".join(layer_names))
-    ctx = layers_mod.LayerContext(repo, layout.scip_json, cfg, layout.layers_dir, log)
-    groups = []
+    # ---- 2/4 候选算法 ----
+    log.info("== 2/4 候选算法：%s" % ", ".join("%s@%d" % (r.name, r.version)
+                                             for r in st.layers))
+    data = Dataset(layout.scip_json, cfg.kept)
+    groups_in = []
     layer_sec = {}
-    for name in layer_names:
+    layer_meta = []
+    for res in st.layers:
+        label = res.label
+        log.info("  · %s" % label)
         t1 = time.time()
-        for g in layers_mod.run_layer(name, ctx):
-            groups.append((name, g))
-        layer_sec[name] = round(time.time() - t1, 2)
+        out = res.algo.run(data, res.params) or {}
+        normalized = contract.normalize_groups(out.get("groups"), where=label)
+        _write_artifacts(layout, label, out)
+        for g in normalized:
+            groups_in.append({"source": {"name": res.name, "version": res.version},
+                              "group": g})
+        layer_sec[label] = round(time.time() - t1, 2)
+        layer_meta.append(res.public())
     timings["layers_sec"] = layer_sec
 
-    # ---- 3/4 合并 ----
-    log.info("== 3/4 合并去重排序")
+    # ---- 3/4 merge ----
+    merge_label = "%s@%d" % (st.merge.name, st.merge.version)
+    log.info("== 3/4 merge：%s" % merge_label)
     t1 = time.time()
-    cands = merge_mod.merge(groups, layer_names)
+    try:
+        mout = st.merge.algo.run(groups_in, st.merge.params) or {}
+    except ValueError as exc:
+        raise ScanError("merge 输入不合法：%s" % exc, 2)
+    cands = contract.validate_candidates(mout.get("candidates") or [], where="merge")
+    _write_artifacts(layout, "merge-" + merge_label, mout)
     write_candidates(layout, cands)
     timings["merge_sec"] = round(time.time() - t1, 2)
     log.info("  候选 %d 组" % len(cands))
@@ -129,7 +161,7 @@ def run_scan(repo, cfg, layout, log, *, index=None, adapter=None, layers=None,
     log.info("== 4/4 材料包")
     t1 = time.time()
     type_index = None
-    if profile is not None and cands:
+    if st.bundle_params.get("types") and cands:
         paths, seen = [], set()
         for c in cands:
             for m in c["members"]:
@@ -141,11 +173,12 @@ def run_scan(repo, cfg, layout, log, *, index=None, adapter=None, layers=None,
             type_index = typedecl.build(
                 repo, layout.scip_json, paths, cfg.kept,
                 iter_docs=lambda: indexfile.iter_documents(layout.scip_json),
-                log=log, profile=profile)
-        except Exception as exc:                      # 类型定义拿不到不该拖垮扫描
+                log=log, profile=st.profile)
+        except Exception as exc:          # 类型定义拿不到不该拖垮扫描
             log.info("  （类型定义跳过：%s）" % exc)
             type_index = None
-    hashes = bundle.write_bundles(repo, layout.bundles_dir, cands, bopt, type_index, log)
+    hashes = bundle.write_bundles(repo, layout.bundles_dir, cands, st.bundle_params,
+                                  type_index, log)
     write_json(layout.bundles_json, hashes)
     timings["bundles_sec"] = round(time.time() - t1, 2)
     timings["total_sec"] = round(time.time() - t_all, 2)
@@ -153,14 +186,16 @@ def run_scan(repo, cfg, layout, log, *, index=None, adapter=None, layers=None,
 
     cinfo = store.commit_info(repo)
     wmeta = {
-        "schema_version": SCHEMA_VERSION,
+        "versions": dict(VERSIONS),
         "repo": repo,
         "commit": (cinfo or {}).get("sha") or "",
         "branch": (cinfo or {}).get("branch") or "",
         "adapter": adapter_name,
         "adapter_version": idx_meta.get("adapter_version") or adapter_obj.version(cfg) or "",
-        "layers": layer_names,
-        "fingerprint": store.config_fingerprint(cfg),
+        "algorithms": st.algorithms_meta(),
+        "fingerprint": st.fingerprint,
+        "bundle": dict(st.bundle_params),
+        "index": dict(st.index, profile=st.profile_name),
         "counts": {"candidates": len(cands), "bundles": len(hashes)},
         "timings": timings,
         "peak_rss_mb": rss,
@@ -172,10 +207,13 @@ def run_scan(repo, cfg, layout, log, *, index=None, adapter=None, layers=None,
         "repo": repo,
         "commit": wmeta["commit"],
         "adapter": adapter_name,
-        "layers": layer_names,
+        "versions": dict(VERSIONS),
+        "layers": layer_meta,
+        "merge": st.merge.public(),
+        "bundle": dict(st.bundle_params),
         "candidates": len(cands),
         "bundles": len(hashes),
-        "fingerprint": wmeta["fingerprint"],
+        "fingerprint": st.fingerprint,
         "timings": timings,
         "peak_rss_mb": rss,
     }

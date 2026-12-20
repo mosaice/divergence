@@ -1,36 +1,83 @@
 """两期快照对比（只比「分叉」这一件事）。
 
 配对规则：
+1. 稳定身份 `key` 相同 → 同一组；
+2. 剩下没配上的，成员重叠 ≥ `match_overlap_min`（默认 0.5，`PARAMS` 声明）再配一次，
+   记「成员变化」；
+3. 还没配上的：只在 B → 新增；只在 A → 消失。
 
-1. 稳定身份 `key` 相同 → 同一组（成员顺序、行号变化不影响 key；key 只由成员
-   「文件:名字」决定）。
-2. 剩下没配上的，成员重叠 ≥50% 再配一次，记「成员变化」。
-3. 还没配上的：只在 B 里 → 新增；只在 A 里 → 消失。
-
-可比性：schema_version、adapter、口径指纹（层 + 源码口径 + 层参数）一致才可比；
-adapter 版本不同只提示，不阻断（分叉身份与版本无关）。
+可比性：`versions.candidates` / `versions.snapshot`、`adapter`、`fingerprint`
+（算法版本+参数+impl_sha、源码口径、bundle 参数）必须一致；算法同版本但 `impl_sha`
+不同 = 实现改了没升版本 → 明确判不可比。`adapter_version` 不同只提示。
+`match_overlap_min` 是**对比时的参数**，记进输出，不影响候选身份。
 """
 from .model import member_key, overlap_ratio
+from .params import Spec
 from .protocol import STATUS_ACTION, STATUS_UNJUDGED, STATUSES
 
-OVERLAP_MIN = 0.5
+PARAMS = {
+    "match_overlap_min": Spec(float, 0.5, min=0.0, max=1.0,
+                              doc="对比时，剩余未按 key 配上的两组按成员重叠率再配对的阈值"),
+}
+
+
+def _algo_list(meta):
+    algos = meta.get("algorithms") or {}
+    out = []
+    for layer in algos.get("layers") or []:
+        out.append(("layer", layer.get("name"), layer.get("version"),
+                    layer.get("params") or {}, layer.get("impl_sha") or ""))
+    merge = algos.get("merge")
+    if isinstance(merge, dict) and merge.get("name"):
+        out.append(("merge", merge.get("name"), merge.get("version"),
+                    merge.get("params") or {}, merge.get("impl_sha") or ""))
+    return out
 
 
 def comparability(meta_a, meta_b):
-    """返回 (comparable, warnings)。"""
+    """返回 (comparable, notes)；notes 里先硬原因，后提示。"""
+    reasons = []
     warnings = []
-    hard = []
-    if meta_a.get("schema_version") != meta_b.get("schema_version"):
-        hard.append("schema_version 不同（%s vs %s）" % (meta_a.get("schema_version"),
-                                                        meta_b.get("schema_version")))
+    va = meta_a.get("versions") or {}
+    vb = meta_b.get("versions") or {}
+    for key in ("candidates", "snapshot"):
+        if va.get(key) != vb.get(key):
+            reasons.append("versions.%s 不同（%s vs %s）" % (key, va.get(key), vb.get(key)))
     if (meta_a.get("adapter") or "") != (meta_b.get("adapter") or ""):
-        hard.append("adapter 不同（%s vs %s）" % (meta_a.get("adapter"), meta_b.get("adapter")))
+        reasons.append("adapter 不同（%s vs %s）" % (meta_a.get("adapter"), meta_b.get("adapter")))
     if (meta_a.get("fingerprint") or "") != (meta_b.get("fingerprint") or ""):
-        hard.append("扫描口径不同（层/源码口径/层参数变过）")
+        reasons.append("口径指纹不同（%s vs %s）：算法版本/参数/实现、源码口径或 bundle 参数变过"
+                       % (meta_a.get("fingerprint"), meta_b.get("fingerprint")))
+
+    ma = {(k, n): (v, p, s) for k, n, v, p, s in _algo_list(meta_a)}
+    mb = {(k, n): (v, p, s) for k, n, v, p, s in _algo_list(meta_b)}
+    for kind, name in sorted(set(ma) | set(mb)):
+        if (kind, name) not in ma or (kind, name) not in mb:
+            reasons.append("算法 %s:%s 只在其中一期出现" % (kind, name))
+            continue
+        v1, p1, s1 = ma[(kind, name)]
+        v2, p2, s2 = mb[(kind, name)]
+        if v1 != v2:
+            reasons.append("算法 %s:%s 版本不同（%s vs %s）" % (kind, name, v1, v2))
+        elif s1 != s2:
+            reasons.append("算法 %s:%s@%s 同版本实现已变（impl_sha %s → %s；忘了升 VERSION？）"
+                           % (kind, name, v1, s1, s2))
+        elif p1 != p2:
+            diffs = ["%s: %r → %r" % (k, p1.get(k), p2.get(k))
+                     for k in sorted(set(p1) | set(p2)) if p1.get(k) != p2.get(k)]
+            reasons.append("算法 %s:%s@%s 参数不同（%s）" % (kind, name, v1, "; ".join(diffs)))
+
     if (meta_a.get("adapter_version") or "") != (meta_b.get("adapter_version") or ""):
-        warnings.append("adapter 版本不同（%s vs %s）" % (meta_a.get("adapter_version"),
-                                                         meta_b.get("adapter_version")))
-    return (not hard), hard + warnings
+        warnings.append("adapter 版本不同（%s vs %s）"
+                        % (meta_a.get("adapter_version"), meta_b.get("adapter_version")))
+    # 去重保序
+    seen = set()
+    notes = []
+    for n in reasons + warnings:
+        if n not in seen:
+            seen.add(n)
+            notes.append(n)
+    return (not reasons), notes
 
 
 def _keys(fork):
@@ -41,7 +88,7 @@ def _brief(fork):
     ai = fork.get("ai") or {}
     human = fork.get("human") or {}
     state = fork.get("state") or STATUS_UNJUDGED
-    return {
+    out = {
         "key": fork.get("key") or "",
         "cid": fork.get("cid") or "",
         "state": state,
@@ -50,10 +97,13 @@ def _brief(fork):
         "layers": fork.get("layers") or [],
         "members": fork.get("members") or [],
     }
+    if fork.get("sources"):
+        out["sources"] = fork["sources"]
+    return out
 
 
-def diff_forks(forks_a, forks_b):
-    """两期分叉列表 -> 对比结果 dict。"""
+def diff_forks(forks_a, forks_b, match_overlap_min=0.5):
+    """两期分叉列表 -> 对比结果 dict（含本次使用的 match_overlap_min）。"""
     a_by_key = {f["key"]: f for f in forks_a if f.get("key")}
     b_by_key = {f["key"]: f for f in forks_b if f.get("key")}
     matched = []
@@ -67,13 +117,12 @@ def diff_forks(forks_a, forks_b):
 
     left_a = [f for f in forks_a if f.get("key") not in used_a]
     left_b = [f for f in forks_b if f.get("key") not in used_b]
-    # 按重叠率贪心配对
     pairs = []
     for fa in left_a:
         ka = _keys(fa)
         for fb in left_b:
             r = overlap_ratio(ka, _keys(fb))
-            if r >= OVERLAP_MIN:
+            if r >= match_overlap_min:
                 pairs.append((r, fa, fb))
     pairs.sort(key=lambda x: (-x[0], x[1].get("key") or "", x[2].get("key") or ""))
     paired_a, paired_b = set(), set()
@@ -92,12 +141,13 @@ def diff_forks(forks_a, forks_b):
     transitions = {}
     for m in matched + changed:
         sa, sb = m["a"].get("state"), m["b"].get("state")
-        transitions.setdefault("%s→%s" % (sa, sb), 0)
-        transitions["%s→%s" % (sa, sb)] += 1
+        label = "%s→%s" % (sa, sb)
+        transitions[label] = transitions.get(label, 0) + 1
 
     counts_a = _state_counts(forks_a)
     counts_b = _state_counts(forks_b)
     return {
+        "match_overlap_min": match_overlap_min,
         "counts_a": counts_a,
         "counts_b": counts_b,
         "unchanged": [_brief(m["a"]) for m in matched if m["a"].get("state") == m["b"].get("state")],
@@ -120,10 +170,7 @@ def _state_counts(forks):
 
 
 def has_action(result):
-    """对比结果里有没有需要处理的变化（CI 用它定退出码）。
-
-    新增 / 成员变化 / 状态迁入「要处理」都算；光消失不算（可能是修了，也可能是删了）。
-    """
+    """新增 / 成员变化 / 状态迁入「要处理」都算；光消失不算。"""
     for key in ("new", "changed", "transitioned"):
         if any(x.get("state") == STATUS_ACTION for x in result.get(key) or []):
             return True
@@ -132,6 +179,8 @@ def has_action(result):
 
 def render_text(a_name, b_name, result, warnings):
     lines = ["对比 %s → %s" % (a_name, b_name)]
+    if result.get("match_overlap_min") not in (None, 0.5):
+        lines.append("配对阈值 match_overlap_min = %s" % result["match_overlap_min"])
     if warnings:
         lines.append("")
         lines.append("口径提示：")

@@ -6,10 +6,10 @@
     <repo>/.divergence/
       work/
         10-index/       scip.json + meta.json          ← 适配器产出
-        20-layers/<层>/ 该层自己的中间产物（可选）
+        20-layers/<name>@<版本>/ 各算法 diagnostics.json + artifacts（merge 为 merge-<name>@<版本>）
         30-candidates/  candidates.jsonl + candidates.tsv
-        40-bundles/     c001.md …                      ← 判断方的唯一输入
-        50-judge/       c001.json … + judged.jsonl + feedback.jsonl + states.json
+        40-bundles/     <key>.md … + bundles.json     ← 判断方的唯一输入（按稳定 key）
+        50-judge/       <key>.json … + judged.jsonl + review.jsonl + states.json + feedback.jsonl
       snapshots/
         <YYYYMMDD>-<sha10>/  meta.json + forks.json.gz
       index.json        快照清单
@@ -65,11 +65,13 @@ class Layout(object):
     def states_json(self):
         return os.path.join(self.judge_dir, "states.json")
 
-    def bundle_path(self, cid):
-        return os.path.join(self.bundles_dir, cid + ".md")
+    def bundle_path(self, key):
+        """材料包按稳定 key 命名（不用会重排的 cid）。"""
+        return os.path.join(self.bundles_dir, key + ".md")
 
-    def verdict_path(self, cid):
-        return os.path.join(self.judge_dir, cid + ".json")
+    def verdict_path(self, key):
+        """判断结果按稳定 key 命名。"""
+        return os.path.join(self.judge_dir, key + ".json")
 
     def layer_dir(self, name):
         d = os.path.join(self.layers_dir, name)

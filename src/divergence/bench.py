@@ -1,0 +1,224 @@
+"""候选算法的基准（bench）：召回、标签精度、成本。
+
+指标都是**可复现**的（固定 seed、无网络）：
+1. **召回（植入克隆）**：从索引里抽若干定义单元，各自克隆出新的「文件」：
+   - `copy`：复制一份、名字不变 → 测「同名」类信号；
+   - `rename`：复制一份、把函数名改成 `<原名>_clone` → 测「形状/字段」类信号（改名也抓得到吗）。
+   把克隆文档追加到索引后跑每个候选算法；同一个组里同时出现「原成员」和「克隆成员」
+   记为一次命中。召回率 = 命中 / 植入数（按变体、按算法分开统计）。
+2. **标签精度口径**：读 `.divergence/work/50-judge/` 里已有的 AI 判断与人工结论
+   （`.divergence/work/50-judge/feedback.jsonl`，按稳定 key）：
+   AI 判定分布、fork 占比；有人工标注时的 AI-人工一致率。
+   注意这是**看过的人评过的候选**，不是全量随机抽样，只能当参考、不能当总体 precision。
+3. **成本**：每个算法的耗时、产出的组数（`diagnostics` 里的计数）。
+
+局限：植入克隆由程序生成，只覆盖你写的变异族；不替代真实仓库的人工标注。
+"""
+import copy
+import json
+import os
+import random
+import time
+
+from . import algorithms, config as config_mod, indexfile, settings as settings_mod
+from .algorithms import contract
+from .dataset import ListDataset
+from .jsonio import load_json, load_jsonl
+from .layout import Layout
+from .model import format_member, member_key
+from .params import ParamError
+from .scipdesc import (desc_of, is_unit_desc, range_lines, short_name, split_sym)
+
+VARIANTS = ("copy", "rename")
+
+
+class BenchError(Exception):
+    pass
+
+
+def _pick_units(docs, kept):
+    """可克隆的定义单元：kept 路径里的函数/方法（SCIP 单位描述符）。"""
+    out = []
+    for di, doc in enumerate(docs):
+        path = doc.get("relative_path") or ""
+        if not kept(path):
+            continue
+        for oi, o in enumerate(doc.get("occurrences") or []):
+            if not ((o.get("symbol_roles") or 0) & 1):
+                continue
+            desc = split_sym(o.get("symbol") or "")
+            if not desc or not is_unit_desc(desc):
+                continue
+            out.append((di, oi, path, short_name(desc)))
+    return out
+
+
+def _rename_symbol(sym, old_path, new_path, new_name):
+    s = sym.replace("`%s`/" % old_path, "`%s`/" % new_path)
+    desc = desc_of(s)
+    if not desc:
+        return s
+    if desc.endswith("()."):
+        new_desc = desc[:-3] + "_clone()."
+    elif desc.endswith("."):
+        new_desc = desc[:-1] + "_clone."
+    else:
+        return s
+    return s[:len(s) - len(desc)] + new_desc
+
+
+def _make_clone(doc, occ_index, new_path, rename):
+    o = doc["occurrences"][occ_index]
+    er = o.get("enclosing_range") or o.get("range")
+    s0, e0 = range_lines(er)
+    old_path = doc.get("relative_path") or ""
+    if not rename:
+        new_sym = o["symbol"].replace("`%s`/" % old_path, "`%s`/" % new_path)
+    else:
+        new_sym = _rename_symbol(o["symbol"], old_path, new_path, "_clone")
+    occs = [{
+        "symbol": new_sym, "symbol_roles": 1,
+        "range": list(o.get("range") or [s0, 0, e0, 1]),
+        "enclosing_range": list(er),
+    }]
+    for other in doc.get("occurrences") or []:
+        if (other.get("symbol_roles") or 0) & 1:
+            continue
+        r = other.get("range") or []
+        if not r:
+            continue
+        if s0 <= int(r[0]) <= e0:
+            occs.append(copy.deepcopy(other))
+    return {"relative_path": new_path, "occurrences": occs}
+
+
+def _labels(layout):
+    """读已有判断/人工结论，给参考性的精度口径。"""
+    verdict_dir = layout.judge_dir
+    counts = {}
+    ai_by_key = {}
+    if os.path.isdir(verdict_dir):
+        for name in sorted(os.listdir(verdict_dir)):
+            if not name.endswith(".json") or name == "states.json":
+                continue
+            doc = load_json(os.path.join(verdict_dir, name))
+            if not isinstance(doc, dict) or "verdict" not in doc:
+                continue
+            counts[doc["verdict"]] = counts.get(doc["verdict"], 0) + 1
+            if doc.get("key"):
+                ai_by_key[doc["key"]] = doc["verdict"]
+    human = {}
+    for row in load_jsonl(layout.feedback_jsonl):
+        key = row.get("key")
+        if key and row.get("verdict"):
+            human[key] = row["verdict"]
+    labeled = [k for k in human if k in ai_by_key]
+    agree = sum(1 for k in labeled if human[k] == ai_by_key[k])
+    total = sum(counts.values())
+    return {
+        "ai_judged": total,
+        "ai_verdicts": counts,
+        "ai_fork_rate": (round(counts.get("fork", 0) / float(total), 4) if total else None),
+        "human_labeled": len(human),
+        "human_vs_ai": len(labeled),
+        "ai_human_agree_rate": (round(agree / float(len(labeled)), 4) if labeled else None),
+        "note": "标签来自已看过的候选（非随机抽样），只能当参考，不是总体 precision",
+    }
+
+
+def run(repo, index_path, layers=None, clone_count=24, seed=0, log=None):
+    """跑一次 benchmark；返回可 JSON 序列化的报告 dict。"""
+    cfg = config_mod.load(repo)
+    kept = cfg.kept
+    if not os.path.exists(index_path):
+        raise BenchError("索引不存在：%s" % index_path)
+    docs = list(indexfile.iter_documents(index_path))
+
+    if layers:
+        resolved = []
+        for i, entry in enumerate(layers):
+            try:
+                resolved.append(algorithms.resolve_layer(entry, where="bench.layers[%d]" % i))
+            except (ParamError, algorithms.AlgorithmError) as exc:
+                raise BenchError(str(exc))
+        layer_label = "cli"
+    else:
+        try:
+            st = settings_mod.resolve(cfg)
+        except (ParamError, algorithms.AlgorithmError) as exc:
+            raise BenchError(str(exc))
+        resolved = st.layers
+        layer_label = "config"
+
+    units = _pick_units(docs, kept)
+    rng = random.Random(seed)
+    chosen = rng.sample(units, min(int(clone_count), len(units))) if units else []
+
+    docs_aug = list(docs)
+    planted = []
+    for i, (di, oi, path, name) in enumerate(chosen):
+        for v in VARIANTS:
+            clone_path = "src/bench_clones/clone_%03d_%s.ts" % (i, v)
+            new_name = name if v == "copy" else name + "_clone"
+            docs_aug.append(_make_clone(docs[di], oi, clone_path, v == "rename"))
+            planted.append({"variant": v, "original": (path, name),
+                            "clone": (clone_path, new_name)})
+
+    ds = ListDataset(docs_aug, kept)
+    report = {
+        "seed": seed, "layers_source": layer_label,
+        "clone_units": len(chosen), "clone_docs": len(planted),
+        "variants": list(VARIANTS),
+        "recall": {}, "cost": {},
+    }
+    for res in resolved:
+        t0 = time.time()
+        out = res.algo.run(ds, res.params) or {}
+        elapsed = round(time.time() - t0, 3)
+        groups = contract.normalize_groups(out.get("groups"), where=res.label)
+        grp_keys = [{member_key(m) for m in g["members"]} for g in groups]
+        by_variant = {v: {"total": 0, "hit": 0} for v in VARIANTS}
+        for p in planted:
+            v = p["variant"]
+            by_variant[v]["total"] += 1
+            for gs in grp_keys:
+                if p["original"] in gs and p["clone"] in gs:
+                    by_variant[v]["hit"] += 1
+                    break
+        total_hit = sum(by_variant[v]["hit"] for v in VARIANTS)
+        total_n = sum(by_variant[v]["total"] for v in VARIANTS)
+        recall = {
+            "overall": round(total_hit / float(total_n), 4) if total_n else None,
+            "by_variant": {v: (round(by_variant[v]["hit"] / float(by_variant[v]["total"]), 4)
+                               if by_variant[v]["total"] else None) for v in VARIANTS},
+            "hits": {v: by_variant[v]["hit"] for v in VARIANTS},
+            "total": {v: by_variant[v]["total"] for v in VARIANTS},
+        }
+        report["recall"][res.label] = recall
+        report["cost"][res.label] = {
+            "seconds": elapsed, "groups": len(groups),
+            "diagnostics": out.get("diagnostics") or {},
+        }
+        if log:
+            log.info("[bench] %s：召回 %s（%s）  %.2fs  %d 组"
+                     % (res.label, recall["overall"], recall["by_variant"],
+                        elapsed, len(groups)))
+    report["labels"] = _labels(Layout(repo))
+    return report
+
+
+def render_text(report):
+    lines = ["bench（seed=%s，克隆单元 %d，克隆文档 %d，层来源 %s）"
+             % (report.get("seed"), report.get("clone_units"),
+                report.get("clone_docs"), report.get("layers_source"))]
+    for label in sorted(report.get("recall") or {}):
+        r = report["recall"][label]
+        c = report.get("cost", {}).get(label, {})
+        lines.append("  %-14s 召回 %-6s  变体 %s  组 %s  %.2fs"
+                     % (label, r.get("overall"), r.get("by_variant"),
+                        c.get("groups"), c.get("seconds") or 0.0))
+    labels = report.get("labels") or {}
+    lines.append("  标签：AI 判过 %s 组，fork 占比 %s；人工标过 %s，AI-人工一致率 %s"
+                 % (labels.get("ai_judged"), labels.get("ai_fork_rate"),
+                    labels.get("human_labeled"), labels.get("ai_human_agree_rate")))
+    return "\n".join(lines)

@@ -1,10 +1,7 @@
 """命令行入口：dv
 
 只做四件事：参数解析 → 调对应阶段 → 输出（stdout）/进度（stderr）→ 映射退出码。
-业务规则、重试、编排一律在 `pipeline.py` / `judge/run.py` / `store.py` 里。
-
-退出码（定义在 protocol.py）：
-  0 正常 / 1 有要处理 / 2 用法或配置错误 / 3 缺工具或环境 / 4 判断失败
+业务规则、算法、重试、编排都在 `pipeline.py` / `algorithms/` / `judge/run.py` / `store.py`。
 """
 import argparse
 import json
@@ -12,12 +9,17 @@ import os
 import sys
 import time
 
-from . import __version__, adapters, config as config_mod, doctor as doctor_mod
-from . import layers as layers_mod
-from . import pipeline, render, store
+from . import __version__, adapters, algorithms, params as params_mod
+from . import bench as bench_mod
+from . import bundle, config as config_mod, diff as diff_mod
+from . import doctor as doctor_mod
+from . import render, settings as settings_mod, store
+from . import pipeline
 from .judge import run as judge_run
 from .layout import Layout, find_repo
 from .log import Logger
+from .params import ParamError, resolve as resolve_params
+from .profiles import ProfileError
 from .protocol import (CONSISTENTS, EXIT_FINDINGS, EXIT_JUDGE_FAIL, EXIT_MISSING,
                        EXIT_OK, EXIT_USAGE, SEVERITIES, STATUS_ACTION, VERDICTS)
 
@@ -44,17 +46,53 @@ def _print_json(doc):
     sys.stdout.write(json.dumps(doc, ensure_ascii=False, indent=1, sort_keys=True) + "\n")
 
 
-def _select_candidates(layout, only):
+def _parse_algo_list(text, where):
+    """CLI 简写：'fieldset@2,samename' -> [{'name': 'fieldset', 'version': 2}, {'name': 'samename'}]"""
+    if not text:
+        return None
+    out = []
+    for part in text.split(","):
+        part = part.strip()
+        if not part:
+            continue
+        name, sep, ver = part.partition("@")
+        entry = {"name": name.strip()}
+        if sep:
+            try:
+                entry["version"] = int(ver)
+            except ValueError:
+                die("%s 的版本号必须是整数：%r" % (where, part))
+        out.append(entry)
+    return out
+
+
+def _parse_algo_one(text, where):
+    if not text:
+        return None
+    items = _parse_algo_list(text, where)
+    if not items or len(items) != 1:
+        die("%s 只能给一个算法：name[@version]" % where)
+    return items[0]
+
+
+def _select_candidates(layout, spec):
+    """按 cid 或 key 过滤候选（`--only` / `verdict` 的输入）。"""
     cands = store.read_candidates(layout)
     if not cands:
         die("没有候选：先跑 dv scan")
-    if not only:
+    if not spec:
         return cands
-    wanted = {x.strip() for x in only.split(",") if x.strip()}
-    picked = [c for c in cands if c["cid"] in wanted]
-    missing = wanted - {c["cid"] for c in picked}
-    if missing:
-        die("没有这些候选号：%s" % ", ".join(sorted(missing)))
+    wanted = [x.strip() for x in spec.split(",") if x.strip()]
+    rest = list(wanted)
+    picked = []
+    for c in cands:
+        for w in list(rest):
+            if w == c["cid"] or w == c["key"]:
+                picked.append(c)
+                rest.remove(w)
+                break
+    if rest:
+        die("没有这些候选（cid/key）：%s" % ", ".join(sorted(rest)))
     return picked
 
 
@@ -63,10 +101,12 @@ def _select_candidates(layout, only):
 def cmd_scan(args):
     log = Logger(args.quiet)
     repo, cfg, layout = _setup(args)
+    layers = _parse_algo_list(args.layers, "--layers")
+    merge = _parse_algo_one(args.merge, "--merge")
     try:
         result = pipeline.run_scan(
             repo, cfg, layout, log,
-            index=args.index, adapter=args.adapter, layers=args.layers,
+            index=args.index, adapter=args.adapter, layers=layers, merge=merge,
             bundles=args.bundles, no_types=args.no_types, skip_index=args.skip_index)
     except pipeline.ScanError as exc:
         die(str(exc), exc.exit_code)
@@ -91,7 +131,7 @@ def cmd_judge(args):
     if args.dry_run:
         print("待判断 %d 组，跳过（已判且材料包未变）%d 组" % (len(todo), skipped))
         for c in todo:
-            print("  %s  %s  %s" % (c["cid"], ",".join(c["layers"]),
+            print("  %s  %s  %s" % (c["cid"], c["key"],
                                     "; ".join(c["members"])[:120]))
         return EXIT_OK
 
@@ -107,11 +147,15 @@ def cmd_judge(args):
     if not cfg.judge_key():
         log.info("提示：环境变量 %s 为空（有些本地服务不需要密钥）"
                  % (cfg.get("judge.api_key_env") or "OPENAI_API_KEY"))
-    parallel = args.parallel or cfg.get("judge.parallel") or 1
+    try:
+        bparams = resolve_params(bundle.PARAMS, cfg.get("bundle"), where="bundle")
+    except ParamError as exc:
+        die(str(exc), EXIT_USAGE)
+    parallel = args.parallel or cfg.get("judge.parallel")
     log.info("== 判断 %d 组（并行 %s，模型 %s）" % (len(todo), parallel, model))
     try:
         out = judge_run.run(cfg, layout, todo, endpoint=endpoint, model=model,
-                            parallel=parallel, log=log)
+                            parallel=parallel, context=bparams["context"], log=log)
     except FileNotFoundError as exc:
         die(str(exc), EXIT_USAGE)
 
@@ -128,9 +172,9 @@ def cmd_judge(args):
 
 def cmd_verdict(args):
     repo, cfg, layout = _setup(args)
-    cands = _select_candidates(layout, args.cid)
+    cands = _select_candidates(layout, args.target)
     if len(cands) != 1:
-        die("--cid 只给一个候选号")
+        die("verdict 一次只接受一个候选（cid 或 key）")
     cand = cands[0]
     now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     if args.clear:
@@ -149,11 +193,11 @@ def cmd_verdict(args):
                "author": args.author or "", "source": "human", "at": now}
     store.append_feedback(layout, row)
     forks = store.collect(layout)
-    state = next((f["state"] for f in forks if f["cid"] == cand["cid"]), "未判断")
+    state = next((f["state"] for f in forks if f["key"] == cand["key"]), "未判断")
     if args.json:
-        _print_json({"cid": cand["cid"], "state": state})
+        _print_json({"cid": cand["cid"], "key": cand["key"], "state": state})
     else:
-        print("%s 人工结论已记录 → %s" % (cand["cid"], state))
+        print("%s（%s）人工结论已记录 → %s" % (cand["cid"], cand["key"], state))
     return EXIT_OK
 
 
@@ -180,16 +224,24 @@ def cmd_diff(args):
         eb = store.resolve_snapshot(layout, args.b)
     except KeyError as exc:
         die(str(exc.args[0]) if exc.args else str(exc))
-    from . import diff as diff_mod
+    over = {}
+    if args.match_overlap_min is not None:
+        over["match_overlap_min"] = args.match_overlap_min
+    try:
+        dparams = resolve_params(diff_mod.PARAMS, over, where="diff")
+    except ParamError as exc:
+        die(str(exc))
     meta_a, forks_a = store.load_snapshot(layout, ea["name"])
     meta_b, forks_b = store.load_snapshot(layout, eb["name"])
     comparable, warnings = diff_mod.comparability(meta_a, meta_b)
-    result = diff_mod.diff_forks(forks_a, forks_b)
+    result = diff_mod.diff_forks(forks_a, forks_b,
+                                 match_overlap_min=dparams["match_overlap_min"])
     result["comparable"] = comparable
     result["warnings"] = warnings
     if args.format == "json":
         _print_json({"a": ea["name"], "b": eb["name"], "comparable": comparable,
-                     "warnings": warnings, "diff": result})
+                     "warnings": warnings, "match_overlap_min": dparams["match_overlap_min"],
+                     "diff": result})
     elif args.format == "md":
         print("```text\n%s\n```" % diff_mod.render_text(ea["name"], eb["name"], result, warnings))
     else:
@@ -218,12 +270,16 @@ def cmd_report(args):
 # ---------------- 小命令 ----------------
 
 def cmd_layers(args):
-    rows = layers_mod.describe()
+    rows = algorithms.describe("layer") + algorithms.describe("merge")
     if args.json:
-        _print_json([{"name": n, "title": t} for n, t in rows])
-    else:
-        for n, t in rows:
-            print("%-10s %s" % (n, t))
+        _print_json(rows)
+        return EXIT_OK
+    for r in rows:
+        label = "%s@%d" % (r["name"], r["version"])
+        defaults = ", ".join("%s=%s" % (k, v["default"])
+                             for k, v in (r["params"] or {}).items()) or "-"
+        print("%-6s %-16s %-28s %s  [%s]"
+              % (r["kind"], label, r["title"], defaults, r["impl_sha"]))
     return EXIT_OK
 
 
@@ -234,6 +290,62 @@ def cmd_adapters(args):
     else:
         for r in rows:
             print("%-16s %s" % (r["name"], r["help"]))
+    return EXIT_OK
+
+
+def cmd_config(args):
+    repo = _repo(args)
+    try:
+        cfg = config_mod.load(repo, getattr(args, "config", None))
+        st = settings_mod.resolve(cfg)
+    except (config_mod.ConfigError, settings_mod.SettingsError, ParamError,
+            algorithms.AlgorithmError, ProfileError) as exc:
+        die(str(exc))
+    pub = st.public(cfg)
+    if args.json:
+        _print_json(pub)
+        return EXIT_OK
+    print("fingerprint %s" % pub["fingerprint"])
+    print("versions    %s" % json.dumps(pub["versions"], sort_keys=True))
+    for layer in pub["layers"]:
+        print("layer       %s@%d  %s  impl=%s" % (layer["name"], layer["version"],
+                                                   layer["title"], layer["impl_sha"]))
+        for k in sorted(layer["params"]):
+            print("    %-24s = %-10r (%s)" % (k, layer["params"][k],
+                                               layer["param_sources"][k]))
+    m = pub["merge"]
+    print("merge       %s@%d  %s  impl=%s" % (m["name"], m["version"], m["title"], m["impl_sha"]))
+    for k in sorted(m["params"]):
+        print("    %-24s = %-10r (%s)" % (k, m["params"][k], m["param_sources"][k]))
+    print("bundle:")
+    for k in sorted(pub["bundle"]["params"]):
+        print("    %-24s = %-10r (%s)" % (k, pub["bundle"]["params"][k],
+                                           pub["bundle"]["param_sources"][k]))
+    print("index       profile=%s include=%s exclude=%s"
+          % (pub["index"]["profile"], pub["index"]["include"], pub["index"]["exclude"]))
+    print("adapter     %s" % json.dumps(pub["adapter"], ensure_ascii=False))
+    print("judge       %s" % json.dumps(pub["judge"], ensure_ascii=False))
+    return EXIT_OK
+
+
+def cmd_bench(args):
+    log = Logger(args.quiet)
+    repo = _repo(args)
+    layers = _parse_algo_list(args.layers, "--layers")
+    try:
+        report = bench_mod.run(repo, os.path.abspath(os.path.expanduser(args.index)),
+                               layers=layers, clone_count=args.clones,
+                               seed=args.seed, log=log)
+    except (bench_mod.BenchError, config_mod.ConfigError, FileNotFoundError) as exc:
+        die(str(exc))
+    if args.out:
+        with open(args.out, "w", encoding="utf-8") as fh:
+            json.dump(report, fh, ensure_ascii=False, indent=1, sort_keys=True)
+            fh.write("\n")
+    if args.json:
+        _print_json(report)
+    else:
+        print(bench_mod.render_text(report))
     return EXIT_OK
 
 
@@ -265,14 +377,15 @@ def build_parser():
 
     def add_common(sp):
         sp.add_argument("--repo", help="被测仓库根（默认：从当前目录往上找）")
-        sp.add_argument("--config", help="配置文件（默认 <repo>/divergence.json）")
+        sp.add_argument("--config", help="配置文件（默认 <repo>/divergence.json，或 $DIVERGENCE_CONFIG）")
         sp.add_argument("--quiet", action="store_true", help="不打印进度")
 
-    s = sub.add_parser("scan", help="索引 → 候选层 → 合并排序 → 材料包")
+    s = sub.add_parser("scan", help="索引 → 候选算法 → merge → 材料包")
     add_common(s)
-    s.add_argument("--adapter", help="适配器名（默认 scip-typescript）")
+    s.add_argument("--adapter", help="适配器名（默认配置里的 adapter.name）")
     s.add_argument("--index", help="直接用一个现成的 SCIP JSON（= prebuilt 适配器）")
-    s.add_argument("--layers", help="候选层，逗号分隔（默认配置里的 layers）")
+    s.add_argument("--layers", help="覆盖 layers：name[@version],…（不带参数的覆盖写法）")
+    s.add_argument("--merge", help="覆盖 merge：name[@version]")
     s.add_argument("--bundles", type=int, help="只给前 N 个候选写材料包（0=全部）")
     s.add_argument("--no-types", action="store_true", help="材料包不带类型定义一节")
     s.add_argument("--skip-index", action="store_true", help="复用已有索引，不重建")
@@ -281,7 +394,7 @@ def build_parser():
 
     j = sub.add_parser("judge", help="对材料包做 AI 判断（模型只给判断，状态由脚本算）")
     add_common(j)
-    j.add_argument("--only", help="只判这些候选号，逗号分隔")
+    j.add_argument("--only", help="只判这些候选（cid 或 key，逗号分隔）")
     j.add_argument("--endpoint", help="OpenAI 兼容服务的 /v1 根")
     j.add_argument("--model", help="模型名")
     j.add_argument("--parallel", type=int, help="并发数")
@@ -292,7 +405,7 @@ def build_parser():
 
     v = sub.add_parser("verdict", help="记录人工结论（覆盖 AI 判断）")
     add_common(v)
-    v.add_argument("cid", metavar="CID")
+    v.add_argument("target", metavar="CID_OR_KEY")
     v.add_argument("--verdict", default="fork")
     v.add_argument("--consistent", default="unknown")
     v.add_argument("--severity", default="")
@@ -312,6 +425,8 @@ def build_parser():
     add_common(d)
     d.add_argument("a", metavar="A", help="旧快照（名字或提交前缀）")
     d.add_argument("b", metavar="B", help="新快照（名字或提交前缀）")
+    d.add_argument("--match-overlap-min", type=float, default=None,
+                   help="对比配对阈值（默认 0.5）")
     d.add_argument("--format", choices=("text", "md", "json"), default="text")
     d.set_defaults(func=cmd_diff)
 
@@ -321,13 +436,30 @@ def build_parser():
     r.add_argument("--format", choices=("text", "md", "json"), default="text")
     r.set_defaults(func=cmd_report)
 
-    ly = sub.add_parser("layers", help="列出候选层")
+    ly = sub.add_parser("layers", help="列出候选算法（含版本与默认参数）")
     ly.add_argument("--json", action="store_true")
     ly.set_defaults(func=cmd_layers)
 
     ad = sub.add_parser("adapters", help="列出索引适配器")
     ad.add_argument("--json", action="store_true")
     ad.set_defaults(func=cmd_adapters)
+
+    cf = sub.add_parser("config", help="配置")
+    csub = cf.add_subparsers(dest="config_cmd")
+    cf_show = csub.add_parser("show", help="打印生效参数、来源与口径指纹")
+    add_common(cf_show)
+    cf_show.add_argument("--json", action="store_true")
+    cf_show.set_defaults(func=cmd_config)
+
+    bn = sub.add_parser("bench", help="候选算法基准：植入克隆召回 + 标签口径 + 成本")
+    add_common(bn)
+    bn.add_argument("--index", required=True, help="SCIP JSON 索引（bench 只读索引）")
+    bn.add_argument("--layers", help="要测的算法：name[@version],…（默认用配置里的 layers）")
+    bn.add_argument("--clones", type=int, default=24, help="抽多少个定义单元做克隆")
+    bn.add_argument("--seed", type=int, default=0)
+    bn.add_argument("--out", help="把报告写到文件（JSON）")
+    bn.add_argument("--json", action="store_true")
+    bn.set_defaults(func=cmd_bench)
 
     doc = sub.add_parser("doctor", help="环境自检")
     add_common(doc)
@@ -340,6 +472,8 @@ def main(argv=None):
     p = build_parser()
     args = p.parse_args(argv)
     if not getattr(args, "func", None):
+        if getattr(args, "cmd", None) == "config":
+            p.parse_args(["config", "--help"])
         p.print_help(sys.stderr)
         return EXIT_USAGE
     try:

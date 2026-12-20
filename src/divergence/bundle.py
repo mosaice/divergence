@@ -1,25 +1,25 @@
-"""材料包：每个候选一份 Markdown，是判断方（模型或人）看到的**全部**内容。
+"""材料包：每个候选（按稳定 key 命名）一份 Markdown，是判断方看到的**全部**内容。
 
-约定（docs/protocol/20-bundle.md）：
-
-- 每个成员本体最多 member_lines 行（超出才截断并注明），前后各带 context 行上下文；
-- 整份材料包（不含类型定义一节）不超过 max_lines 行，超了按成员顺序丢掉后面的成员；
-- 最多列 max_members 个成员，并注明总数；
-- 片段行首标源文件行号：``>`` 是成员本体行（标题里 `文件:起-止` 的范围），``|`` 是上下文行；
-- 末尾可接「类型定义」一节。
-
-判断方只读材料包，不需要也不允许再读仓库文件。
+参数默认值在 `PARAMS`（唯一来源）；渲染时传入 `params.resolve` 后的完整参数。
+文件名 `<key>.md`，内容不依赖 cid（cid 只是展示位置号），所以换算法/换顺序重排 cid
+不会让已有的判断无谓失效——材料没变，`bundle_sha` 就不变。
 """
 import hashlib
 import os
 
 from . import typedecl
-from .config import DEFAULTS as _CONFIG_DEFAULTS
 from .langs import fence_lang
 from .model import parse_member
+from .params import Spec
 
-# 默认值的单一来源在 config.DEFAULTS["bundle"]（只读，不要就地改这个 dict）
-DEFAULTS = _CONFIG_DEFAULTS["bundle"]
+PARAMS = {
+    "context": Spec(int, 15, min=0, doc="成员本体前后各带几行上下文"),
+    "member_lines": Spec(int, 120, min=1, doc="每个成员本体最多显示几行"),
+    "max_members": Spec(int, 8, min=1, doc="最多列几个成员"),
+    "max_lines": Spec(int, 900, min=10, doc="整包上限（不含类型定义一节）"),
+    "types": Spec(bool, True, doc="末尾是否带类型定义一节"),
+    "limit": Spec(int, 0, min=0, doc="只给前 N 个候选写材料包（0=全部）"),
+}
 
 
 def _read_lines(repo, path):
@@ -34,8 +34,7 @@ def body_range(start, end, line_count):
     """成员本体在该文件里的实际行范围（夹到文件行数内）。"""
     n = max(1, line_count)
     lo = max(1, min(start, n))
-    hi = max(lo, min(end, n))
-    return lo, hi
+    return lo, max(lo, min(end, n))
 
 
 def window(start, end, context, line_count):
@@ -58,20 +57,21 @@ def _slice(lines, start, end, ctx, per):
     return [(i, body_lo <= i <= shown_hi, lines[i - 1]) for i in range(lo, hi + 1)]
 
 
-def render(repo, cand, options=None, type_index=None):
-    """生成一份材料包文本。"""
-    opt = dict(DEFAULTS)
-    opt.update(options or {})
-    ctx = max(0, int(opt["context"]))
-    member_lines = max(1, int(opt["member_lines"]))
-    max_lines = max(10, int(opt["max_lines"]))
-    max_members = max(1, int(opt["max_members"]))
-
+def render(repo, cand, params, type_index=None):
+    """生成一份材料包文本。`params` 必须是完整解析后的参数（无默认值回退）。"""
+    ctx = params["context"]
+    member_lines = params["member_lines"]
+    max_lines = params["max_lines"]
+    max_members = params["max_members"]
     members = list(cand["members"])
+    sources = cand.get("sources") or []
+    layer_labels = ", ".join("%s@%d" % (s["name"], s["version"]) for s in sources) \
+        if sources else ", ".join(cand.get("layers") or [])
     head = [
-        "# %s 分叉候选" % cand["cid"],
+        "# 分叉候选 %s" % cand["key"],
         "",
-        "- layers: %s" % ", ".join(cand["layers"]),
+        "- key: %s" % cand["key"],
+        "- layers: %s" % layer_labels,
         "- score: %.4f" % cand["score"],
         "- size: %d" % len(members),
         "- evidence: %s" % (cand["evidence"] or "(无)"),
@@ -121,29 +121,27 @@ def render(repo, cand, options=None, type_index=None):
     text = assemble(included)
     if len(text) > max_lines:
         text = text[:max_lines - 1] + ["（内容截断）"]
-    if type_index is not None and opt.get("types", True):
+    if type_index is not None and params["types"]:
         parsed = [parse_member(m) for m in members]
         text = text + typedecl.render_section(parsed, type_index)
     return "\n".join(text).rstrip("\n") + "\n"
 
 
-def write_bundles(repo, bundles_dir, candidates, options=None, type_index=None, log=None):
-    """每个候选写一份 <cid>.md；返回 {cid: sha1}。候选变少时清掉旧文件。"""
-    opt = dict(DEFAULTS)
-    opt.update(options or {})
+def write_bundles(repo, bundles_dir, candidates, params, type_index=None, log=None):
+    """每个候选写 <key>.md；返回 {key: sha1}。候选变少时清掉旧文件。"""
     os.makedirs(bundles_dir, exist_ok=True)
-    limit = int(opt.get("limit") or 0)
+    limit = int(params["limit"])
     selected = candidates[:limit] if limit > 0 else list(candidates)
-    keep = {c["cid"] + ".md" for c in selected}
+    keep = {c["key"] + ".md" for c in selected}
     for name in os.listdir(bundles_dir):
         if name.endswith(".md") and name not in keep:
             os.remove(os.path.join(bundles_dir, name))
     hashes = {}
     for cand in selected:
-        text = render(repo, cand, opt, type_index=type_index)
-        with open(os.path.join(bundles_dir, cand["cid"] + ".md"), "w", encoding="utf-8") as fh:
+        text = render(repo, cand, params, type_index=type_index)
+        with open(os.path.join(bundles_dir, cand["key"] + ".md"), "w", encoding="utf-8") as fh:
             fh.write(text)
-        hashes[cand["cid"]] = hashlib.sha1(text.encode("utf-8")).hexdigest()
+        hashes[cand["key"]] = hashlib.sha1(text.encode("utf-8")).hexdigest()
     if log:
         log.info("[bundles] 写了 %d 份材料包" % len(hashes))
     return hashes

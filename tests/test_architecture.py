@@ -1,9 +1,7 @@
 """架构约束（fitness tests）。
 
-把 docs/architecture.md 里的分层、边界、单一来源写成会失败的断言——
-后续改动（人或 agent）一旦越界，测试立刻红，而不是等 review 时才发现。
-
-规则变更必须**同时**改 docs/architecture.md 和这里，并在提交信息里写明原因。
+把 docs/architecture.md 的分层、边界、单一来源、算法契约写成会失败的断言。
+改规则 = 同时改文档和这个文件，并在提交信息里写原因。
 """
 import ast
 import os
@@ -15,25 +13,39 @@ from tests.helpers import ROOT, SRC
 PKG_NAME = "divergence"
 PKG = os.path.join(SRC, PKG_NAME)
 
-# ---- 分层（短模块名 -> 层号；数字越小越底层） ----
-KERNEL = {"protocol", "model", "layout", "config", "log", "indexfile", "jsonio", "langs"}
-PRODUCERS = {"profiles", "adapters", "layers", "typedecl", "merge"}
-STAGES = {"bundle", "store", "diff", "render", "judge"}
+# ---- 分层（数字越小越底层；只允许依赖同层或更低层）----
+KERNEL = {"protocol", "model", "layout", "config", "log", "indexfile",
+          "jsonio", "langs", "params", "scipdesc"}
+PRODUCERS = {"profiles", "adapters", "algorithms", "dataset", "typedecl"}
+STAGES = {"bundle", "judge", "store", "diff", "render", "settings", "bench"}
 ORCH = {"pipeline", "cli", "doctor", "__main__"}
 
-# ---- 显式禁止的依赖（top 包名） ----
+# ---- 显式禁止的依赖（target 的 top 包名）----
 DENY = {
-    "layers": {"store", "judge", "bundle", "diff", "render", "pipeline", "cli", "adapters"},
-    "adapters": {"layers", "store", "judge", "bundle", "diff", "render", "pipeline", "cli"},
-    "typedecl": {"store", "judge", "bundle", "diff", "render", "pipeline", "cli",
-                 "layers", "adapters"},
-    "merge": {"store", "judge", "bundle", "diff", "render", "pipeline", "cli",
-              "layers", "adapters"},
-    "judge": {"layers", "adapters", "store", "bundle", "typedecl", "pipeline", "cli"},
-    "bundle": {"store", "judge", "diff", "render", "pipeline", "cli"},
-    "store": {"cli", "pipeline", "render", "diff", "bundle"},
-    "diff": {"store", "judge", "cli", "pipeline", "render"},
-    "render": {"store", "judge", "cli", "pipeline", "diff"},
+    "algorithms": {"config", "layout", "log", "indexfile", "jsonio", "langs",
+                   "pipeline", "cli", "store", "judge", "bundle", "diff", "render",
+                   "settings", "bench", "adapters", "dataset", "typedecl", "profiles",
+                   "doctor"},
+    "dataset": {"config", "layout", "log", "algorithms", "typedecl", "profiles",
+                "adapters", "store", "judge", "bundle", "diff", "render", "settings",
+                "bench", "pipeline", "cli", "doctor"},
+    "adapters": {"algorithms", "store", "judge", "bundle", "diff", "render",
+                 "settings", "bench", "pipeline", "cli", "doctor"},
+    "typedecl": {"algorithms", "adapters", "store", "judge", "bundle", "diff",
+                 "render", "settings", "bench", "pipeline", "cli", "doctor"},
+    "bundle": {"store", "judge", "diff", "render", "settings", "bench",
+               "pipeline", "cli", "doctor", "algorithms", "adapters"},
+    "judge": {"store", "bundle", "typedecl", "algorithms", "adapters", "diff",
+              "render", "settings", "bench", "pipeline", "cli", "doctor"},
+    "store": {"diff", "render", "settings", "bench", "pipeline", "cli", "doctor",
+              "bundle", "algorithms", "adapters", "typedecl"},
+    "diff": {"store", "judge", "bundle", "render", "settings", "bench",
+             "pipeline", "cli", "doctor", "algorithms", "adapters", "typedecl"},
+    "render": {"store", "judge", "bundle", "diff", "settings", "bench",
+               "pipeline", "cli", "doctor", "algorithms"},
+    "settings": {"store", "judge", "diff", "render", "pipeline", "cli", "doctor",
+                 "bench", "adapters", "typedecl", "dataset"},
+    "bench": {"store", "judge", "diff", "render", "pipeline", "cli", "doctor"},
 }
 
 
@@ -70,10 +82,7 @@ def _full_id(path):
 
 
 def _all_ids():
-    ids = set()
-    for p in _py_files():
-        ids.add(_full_id(p))
-    return ids
+    return {_full_id(p) for p in _py_files()}
 
 
 def _imports(path, all_ids):
@@ -102,7 +111,7 @@ def _imports(path, all_ids):
             base = package.split(".")
             up = node.level - 1
             if up:
-                base = base[: max(0, len(base) - up)]
+                base = base[:max(0, len(base) - up)]
             prefix = ".".join(base)
             if node.module:
                 add(prefix + "." + node.module)
@@ -116,7 +125,7 @@ def _imports(path, all_ids):
 
 def _layer_of(mod):
     if mod == "":
-        return 3                                  # 包根 __init__ 只是再导出
+        return 3
     top = mod.split(".")[0]
     if top in KERNEL:
         return 0
@@ -131,7 +140,6 @@ def _layer_of(mod):
 
 class LayeringTest(unittest.TestCase):
     def test_only_allowed_direction(self):
-        """只允许依赖同层或更底层（数字更小）。"""
         all_ids = _all_ids()
         for p in _py_files():
             me = _short_id(p)
@@ -147,12 +155,10 @@ class LayeringTest(unittest.TestCase):
         all_ids = _all_ids()
         for p in _py_files():
             me = _short_id(p)
-            top = me.split(".")[0]
-            banned = DENY.get(top, set())
+            banned = DENY.get(me.split(".")[0], set())
             for dep in _imports(p, all_ids):
-                self.assertNotIn(
-                    dep.split(".")[0], banned,
-                    "%s 不得依赖 %s（%s）" % (me, dep, _rel(p)))
+                self.assertNotIn(dep.split(".")[0], banned,
+                                 "%s 不得依赖 %s（%s）" % (me, dep, _rel(p)))
 
     def test_network_only_in_judge_provider(self):
         for p in _py_files():
@@ -167,7 +173,7 @@ class LayeringTest(unittest.TestCase):
                     names = [node.module.split(".")[0]]
                 for n in names:
                     self.assertNotIn(n, ("urllib", "socket", "http", "requests"),
-                                     "%s 里出现了网络依赖 %s（只允许 judge/provider.py）"
+                                     "%s 出现网络依赖 %s（只允许 judge/provider.py）"
                                      % (_rel(p), n))
 
     def test_only_cli_prints_and_exits(self):
@@ -179,15 +185,15 @@ class LayeringTest(unittest.TestCase):
             for node in ast.walk(tree):
                 if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) \
                         and node.func.id == "print":
-                    self.fail("%s 里用了 print（进度用 logger，结果只在 cli 输出）" % rel)
+                    self.fail("%s 用了 print（进度用 logger，结果只在 cli 输出）" % rel)
                 if isinstance(node, ast.Attribute) and node.attr == "exit" \
                         and isinstance(node.value, ast.Name) and node.value.id == "sys" \
                         and rel != "__main__.py":
-                    self.fail("%s 里调用了 sys.exit（退出码只在 cli 决定）" % rel)
+                    self.fail("%s 调用了 sys.exit（退出码只在 cli 决定）" % rel)
                 if isinstance(node, ast.Attribute) and node.attr in ("stdout", "stderr") \
                         and isinstance(node.value, ast.Name) and node.value.id == "sys" \
                         and rel not in ("log.py",):
-                    self.fail("%s 里直接写了 sys.%s（只允许 cli / log）" % (rel, node.attr))
+                    self.fail("%s 直接写了 sys.%s（只允许 cli / log）" % (rel, node.attr))
 
     def test_workdir_literal_only_in_layout(self):
         for p in _py_files():
@@ -201,16 +207,41 @@ class LayeringTest(unittest.TestCase):
                 if isinstance(n, ast.Constant) and isinstance(n.value, str) \
                         and ".divergence" in n.value:
                     par = parents.get(n)
-                    if isinstance(par, ast.Expr) and isinstance(parents.get(par),
-                                                                (ast.Module, ast.FunctionDef, ast.ClassDef)):
-                        continue                      # 文档字符串不算
+                    if isinstance(par, ast.Expr) and isinstance(
+                            parents.get(par), (ast.Module, ast.FunctionDef, ast.ClassDef)):
+                        continue
                     self.assertEqual(rel, "layout.py",
-                                     "%s 里硬编码了工作目录名（只用 layout.Layout）" % rel)
+                                     "%s 硬编码了工作目录名（只用 layout.Layout）" % rel)
+
+    def test_algorithms_are_isolated(self):
+        """算法模块不读配置、不碰文件系统、不打日志（由 import 边界保证）。"""
+        for p in _py_files():
+            rel = _rel(p)
+            if not rel.startswith("algorithms/") or rel.endswith("__init__.py") \
+                    or rel == "algorithms/contract.py":
+                continue
+            tree = ast.parse(_src(p))
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) \
+                        and node.func.id == "open":
+                    self.fail("%s 里的算法打开了文件（算法只拿 data，不碰 fs）" % rel)
+                if isinstance(node, ast.Import):
+                    for a in node.names:
+                        self.assertNotIn(a.name.split(".")[0], ("os", "shutil", "glob"),
+                                         "%s 里的算法 import 了 %s" % (rel, a.name))
+                if isinstance(node, ast.Attribute) and node.attr == "get" \
+                        and isinstance(node.value, ast.Name) and node.value.id == "params":
+                    self.fail("%s 对 params 用了 .get()（生效参数已完整，直接 params[key]）"
+                              % rel)
 
 
-PROTOCOL_CONSTANTS = {"VERDICTS", "CONSISTENTS", "SEVERITIES", "STATUSES",
-                      "SCHEMA_VERSION", "EXIT_OK", "EXIT_FINDINGS", "EXIT_USAGE",
-                      "EXIT_MISSING", "EXIT_JUDGE_FAIL"}
+PROTOCOL_CONSTANTS = {
+    "VERSIONS", "VERDICTS", "CONSISTENTS", "SEVERITIES", "STATUSES",
+    "STATUS_ACTION", "STATUS_PENDING", "STATUS_CONSISTENT", "STATUS_NOT_FORK",
+    "STATUS_UNJUDGED", "GROUP_MIN_MEMBERS", "MIN_EVIDENCE", "MAX_TITLE",
+    "MAX_EXTRA_READS", "EXIT_OK", "EXIT_FINDINGS", "EXIT_USAGE", "EXIT_MISSING",
+    "EXIT_JUDGE_FAIL",
+}
 
 
 class SingleSourceTest(unittest.TestCase):
@@ -243,6 +274,46 @@ class SingleSourceTest(unittest.TestCase):
         self._assignments(visit)
         self.assertEqual(bad, [])
 
+    def test_params_only_in_owners(self):
+        """PARAMS 字面量只允许出现在算法模块、bundle、diff（默认值的唯一来源）。"""
+        allowed_prefix = "algorithms/"
+        allowed_files = {"bundle.py", "diff.py"}
+        bad = []
+
+        def visit(rel, name, value):
+            if name == "PARAMS" and isinstance(value, ast.Dict):
+                if rel.startswith(allowed_prefix) or rel in allowed_files:
+                    return
+                bad.append("%s 定义了 PARAMS（只允许 algorithms/*、bundle.py、diff.py）" % rel)
+
+        self._assignments(visit)
+        self.assertEqual(bad, [])
+
+    def test_config_defaults_has_no_algorithm_params(self):
+        from divergence import config as config_mod
+        d = config_mod.DEFAULTS
+        self.assertEqual(d["bundle"], {})
+        for entry in d["layers"]:
+            self.assertNotIn("params", entry)
+            self.assertNotIn("version", entry)   # 默认跟最高版本（不写死版本号）
+        self.assertEqual(d["merge"], {"name": "overlap"})
+        self.assertNotIn("fieldset", d)
+
+    def test_params_no_literal_fallback_in_owners(self):
+        """owner 模块里禁止 `params.get(key, 字面量)` 这类默认回退（默认值只在 PARAMS）。"""
+        for p in _py_files():
+            rel = _rel(p)
+            if not (rel.startswith("algorithms/") or rel in ("bundle.py", "diff.py")):
+                continue
+            tree = ast.parse(_src(p))
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) \
+                        and node.func.attr == "get" \
+                        and isinstance(node.func.value, ast.Name) \
+                        and node.func.value.id in ("params", "p", "bopt") \
+                        and len(node.args) > 1:
+                    self.fail("%s 对 params 写了默认值回退：params.get(key, 默认)" % rel)
+
     def test_config_get_keys_exist(self):
         from divergence import config as config_mod
         keys = set()
@@ -265,20 +336,28 @@ class SingleSourceTest(unittest.TestCase):
         self.assertEqual(missing, [], "代码里读了配置里不存在的键（会回退默认值）")
 
     def test_layer_and_adapter_contracts(self):
-        from divergence import adapters, layers
-        self.assertTrue(layers.names())
-        for n in layers.names():
-            obj = layers.REGISTRY[n]
-            self.assertEqual(obj.NAME, n)
-            self.assertIsInstance(obj.ORDER, int)
-            self.assertTrue(obj.TITLE)
-            self.assertTrue(callable(obj.run))
+        from divergence import adapters, algorithms
+        from divergence.params import Spec
         self.assertTrue(adapters.names())
         for n in adapters.names():
             a = adapters.get(n)
             self.assertEqual(a.name, n)
             for m in ("available", "version", "build"):
                 self.assertTrue(callable(getattr(a, m)))
+        self.assertEqual(algorithms.names("layer"), ["fieldset", "samename"])
+        self.assertEqual(algorithms.names("merge"), ["overlap"])
+        for kind in ("layer", "merge"):
+            for row in algorithms.describe(kind):
+                self.assertIsInstance(row["version"], int)
+                self.assertTrue(row["title"])
+                for k, v in row["params"].items():
+                    self.assertIn("default", v, "%s.%s" % (row["name"], k))
+                    self.assertIn("type", v)
+        for kind, name, version in (("layer", "samename", 1), ("layer", "fieldset", 1),
+                                    ("merge", "overlap", 1)):
+            algo = algorithms.get(kind, name, version)
+            for k, spec in algo.PARAMS.items():
+                self.assertIsInstance(spec, Spec)
 
 
 class DocsTest(unittest.TestCase):
@@ -286,6 +365,7 @@ class DocsTest(unittest.TestCase):
         "README.md",
         "AGENTS.md",
         "docs/architecture.md",
+        "docs/algorithm.md",
         "docs/protocol/00-pipeline.md",
         "docs/protocol/10-index.md",
         "docs/protocol/20-bundle.md",
@@ -300,7 +380,8 @@ class DocsTest(unittest.TestCase):
     def test_readme_links_core_docs(self):
         with open(os.path.join(ROOT, "README.md"), encoding="utf-8") as fh:
             readme = fh.read()
-        for needle in ("docs/architecture.md", "AGENTS.md", "docs/protocol/30-judge.md"):
+        for needle in ("docs/architecture.md", "docs/algorithm.md", "AGENTS.md",
+                       "docs/protocol/30-judge.md"):
             self.assertIn(needle, readme)
 
 

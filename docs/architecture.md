@@ -1,10 +1,11 @@
 # 架构与约束（architecture）
 
-这份文档规定**模块怎么分层、谁可以依赖谁、什么绝不能做、新能力从哪个入口加**。
-它不是建议：`tests/test_architecture.py` 会把这里的大部分规则变成会失败的测试。
-**改规则 = 同时改这份文档 + 改测试，并在提交信息里写原因。**
+这份文档规定**模块怎么分层、谁可以依赖谁、什么绝不能做、新能力从哪个入口加、
+常量/版本/参数各自归谁**。它不是建议：`tests/test_architecture.py` 会把这里的大部分规则
+变成会失败的测试。**改规则 = 同时改这份文档 + 改测试，并在提交信息里写原因。**
 
-数据格式/字段口径在 `docs/protocol/`；这里讲代码组织。
+数据格式与字段口径在 `docs/protocol/`；算法的契约、版本、参数与 bench 在
+`docs/algorithm.md`。
 
 ## 1. 设计目标（按优先级）
 
@@ -12,9 +13,12 @@
    模型只给判断，状态永远由脚本算。
 2. **协议可替换**：每个阶段读写 `.divergence/` 下的文件；换索引器、换模型、换报告
    格式都不牵动别的阶段。
-3. **可复核**：任何结论都能追到「哪份材料包（`bundle_sha`）+ 哪个模型/哪个人」。
-4. **小而稳**：Python ≥ 3.9，零必需依赖；工具少而边界硬，胜过功能多边界软。
-5. **对 agent 友好**：单一来源、显式入口、可执行的约束测试。
+3. **算法独立、可多版本**：候选算法是纯函数模块，按 `name@version` 注册与选择，
+   输出同格式、过同一合同（`algorithms/contract.py`）。
+4. **演进优先、不背兼容包袱**：数据带命名版本（`protocol.VERSIONS`），算法带行为版本
+   与实现指纹；不写旧格式迁移代码，结构变了就升版本、旧快照不再混算。
+5. **可复核**：任何结论都能追到「哪份材料包（`bundle_sha`）+ 哪个算法@版本 + 哪个模型/哪个人」。
+6. **小而稳**：Python ≥ 3.9，零必需依赖；**对 agent 友好**：单一来源、显式入口、可执行约束。
 
 ## 2. 分层（事实，也是规定）
 
@@ -22,153 +26,184 @@
 
 | 层 | 模块 | 职责 |
 |---|---|---|
-| **L0 内核** | `protocol` `model` `layout` `config` `log` `indexfile` `jsonio` `langs` | 常量与枚举（唯一来源）、成员地址、目录布局、配置、日志、SCIP 读取、JSON 读写、围栏语言名。**不依赖任何内部模块** |
-| **L1 产出** | `adapters/*` `layers/*` `typedecl` `merge` `profiles` | 把仓库变成索引 / 把索引变成候选组 / 把组并成候选 / 类型定义一节 / 语言档案（类型声明识别、签名扫描） |
-| **L2 阶段逻辑** | `bundle` `judge`（`__init__` 协议+校验+状态、`run` 编排、`provider` 传输） `store` `diff` `render` | 材料包、判断校验与状态推导、快照与汇总、两期对比、渲染 |
-| **L3 编排** | `pipeline` `cli` `doctor` `__main__` | 串阶段、参数解析、退出码、输出 |
+| **L0 内核** | `protocol` `params` `scipdesc` `model` `layout` `config` `log` `indexfile` `jsonio` `langs` | 协议版本/标准常量、参数 Spec、SCIP 描述符语法、成员地址与稳定 key、目录布局、配置、日志、索引读取、JSON 读写、围栏语言名。**不依赖任何内部模块** |
+| **L1 产出** | `algorithms/*` `dataset` `profiles` `adapters/*` `typedecl` | 候选算法（可多版本）、算法输入 `Dataset`、语言档案、索引适配器、类型定义一节 |
+| **L2 阶段** | `bundle` `judge` `store` `diff` `render` `settings` `bench` | 材料包、判断协议与编排、快照/汇总、两期对比、渲染、配置→生效设置、基准 |
+| **L3 编排** | `pipeline` `cli` `doctor` `__main__` | 串阶段、参数解析与输出、退出码、环境自检 |
 
-依赖图（实际）：
+依赖方向（实际）：只能向下。
 
 ```text
 cli ─┬─ pipeline ─┬─ adapters ── indexfile
-     │            ├─ layers ──── merge
-     │            ├─ typedecl ── profiles
-     │            ├─ bundle ──── typedecl
-     │            └─ store ───── judge.state_of
-     ├─ judge.run ── judge.provider ── (urllib)      # 只有这里碰网络
-     ├─ store / diff / render / doctor / layers / adapters
-     └─ config / layout / log / jsonio / protocol    # 内核
+     │            ├─ algorithms ── scipdesc / params ── protocol / model
+     │            ├─ dataset ── indexfile
+     │            ├─ bundle ── typedecl ── profiles
+     │            └─ store ── judge.state_of
+     ├─ judge.run ── judge.provider ── urllib         # 唯一网络点
+     └─ settings ── algorithms / bundle / profiles / params / protocol
 ```
 
-**显式禁用**（测试里逐模检查，不必等 review）：
+**显式禁用**（`test_deny_boundaries` 逐模块检查）：
 
 | 模块 | 不得依赖 |
 |---|---|
-| `layers`, `adapters` | `store`, `judge`, `bundle`, `diff`, `render`, `pipeline`, `cli`（以及彼此） |
-| `typedecl`, `merge` | 上面这些 + `layers`/`adapters` |
-| `judge` | `layers`, `adapters`, `store`, `bundle`, `typedecl`, `pipeline`, `cli` |
-| `bundle` | `store`, `judge`, `diff`, `render`, `pipeline`, `cli` |
-| `store` | `cli`, `pipeline`, `diff`, `render`, `bundle` |
-| `diff`, `render` | `store`, `judge`, `cli`, `pipeline`（彼此也不依赖） |
+| `algorithms` | 除 L0 里的 `protocol/params/scipdesc/model` 外的一切（尤其 `config/layout/log/dataset/adapters/typedecl/bundle/judge/store/diff/render/settings/pipeline/cli`） |
+| `dataset` | `config/algorithms/typedecl/profiles/adapters` 及所有 L2/L3 |
+| `adapters`, `typedecl` | `algorithms/store/judge/bundle/diff/render/settings/bench/pipeline/cli` |
+| `judge` | `store/bundle/typedecl/algorithms/adapters/diff/render/settings/pipeline/cli` |
+| `bundle` | `store/judge/diff/render/settings/algorithms/adapters/pipeline/cli` |
+| `store` | `diff/render/settings/bundle/algorithms/adapters/typedecl/pipeline/cli` |
+| `diff`, `render` | `store/judge/bundle/cli/pipeline` 等（见测试表） |
+| `settings` | `store/judge/diff/render/pipeline/cli/adapters/typedecl/dataset` |
+| `bench` | `store/judge/diff/render/pipeline/cli` |
 
-> 曾经踩过：`judge/run.py` 为了读 `bundles.json` 去 import `store`，而 `store` 又 import
-> `judge.state_of`，形成隐式双向依赖。现在读 `bundles.json` 走 `layout.bundles_json`，
-> judge 与 store 无依赖。
+> 教训：曾出现 `judge/run.py` 为了读 `bundles.json` import `store`，而 `store` 又 import
+> `judge.state_of` 的双向依赖。现在 judge 走 `layout.bundles_json`，算法走 `Dataset`/`params`。
 
 ## 3. 模块职责一句话
 
 | 模块 | 一句话 |
 |---|---|
-| `protocol.py` | 版本、判断枚举、五态、退出码的**唯一**定义处 |
-| `model.py` | 成员串 `文件:起-止:名字` 的解析、稳定 `key`、重叠率 |
-| `layout.py` | `.divergence/` 下所有路径的唯一拼装处（别的模块不许出现字面量） |
-| `config.py` | 配置默认值唯一来源、加载、`kept(path)` 源码口径、`with_overrides` |
-| `log.py` | 进度日志（stderr）；`--quiet` 时静默 |
-| `indexfile.py` | 读 SCIP JSON（ijson 流式，缺 ijson 时小文件回退） |
-| `jsonio.py` | JSON / JSONL 读写（UTF-8、sort_keys、稳定输出） |
-| `langs.py` | 扩展名 → Markdown 代码块语言 |
-| `profiles.py` | 语言档案：类型声明识别 + 签名扫描（核心允许出现语言语法的唯一处） |
-| `adapters/*` | 索引产出：`scip-typescript`、`prebuilt`；接口见 `docs/protocol/10-index.md` |
-| `layers/*` | 候选层：`samename`、`fieldset`（`fieldset_core` 是算法）；接口见 `layers/__init__.py` |
-| `merge.py` | 跨层重叠 ≥50% 合并、去重、截断、稳定排序 → `cid` |
+| `protocol.py` | `VERSIONS`（命名协议版本）与协议标准常量（组成员下限、证据条数、标题上限、枚举、五态、退出码）的唯一来源 |
+| `params.py` | `Spec(type, default, min, max, choices, doc)` 与 `resolve(specs, overrides, where)`、`canonical()` |
+| `scipdesc.py` | SCIP 符号描述符语法唯一实现（`desc_of/top_name/type_name/field_owners/short_name/range_lines`） |
+| `model.py` | 成员串 `文件:起-止:名字` 解析/格式化、稳定 `key`、重叠率、`cid` |
+| `layout.py` | `.divergence/` 下所有路径的唯一拼装处（含按 key 命名的材料包/判断路径） |
+| `config.py` | `DEFAULTS` 唯一来源（**只含选择/口径/运营项，不含算法参数默认值**）、加载、`kept(path)`、`with_overrides` |
+| `jsonio.py` / `indexfile.py` / `langs.py` / `log.py` | JSON(L) 读写 / SCIP 读取（ijson 可选回退）/ 围栏语言 / stderr 日志 |
+| `dataset.py` | 算法输入：`Dataset(scip_json, kept)`、`ListDataset(docs, kept)` |
+| `algorithms/__init__.py` | 版本化注册表：`name@version`、resolve、`impl_sha`、`describe` |
+| `algorithms/contract.py` | 输出格式合同：`normalize_group(s)`、`validate_candidate(s)` |
+| `algorithms/samename/v1.py` | 同名顶层定义层 |
+| `algorithms/fieldset/core.py` + `v1.py` | 同字段层：`extract / score_pairs / cluster` 三段纯函数 + 参数与注册 |
+| `algorithms/merge/overlap_v1.py` | merge：跨层重叠合并、成员并集截断、排序、`cid/key`、`sources` |
+| `profiles.py` | 语言档案：类型声明识别 + 签名扫描（核心唯一允许语言语法的地方） |
+| `adapters/*` | 索引产出：`scip-typescript`、`prebuilt` |
 | `typedecl.py` | 材料包末尾「类型定义」一节（口径由 profile 决定） |
-| `bundle.py` | 材料包渲染与落盘（判断方唯一输入） |
-| `judge/__init__.py` | 判断字段校验 `validate`、状态推导 `state_of`、回复 JSON 抽取 |
-| `judge/provider.py` | OpenAI 兼容 `/chat/completions` 调用（唯一网络点） |
-| `judge/run.py` | 判断编排：选待判（`bundle_sha`）、重问一次、落盘 |
-| `store.py` | 人工结论（按 key）、快照 `build_forks / save_snapshot`、`collect` 汇总 |
-| `diff.py` | 两期配对（key + 重叠）、可比性、`has_action`、文本渲染 |
+| `bundle.py` | `PARAMS`（材料包参数）与渲染/落盘：`<key>.md` + `bundles.json` |
+| `judge/__init__.py` | 字段校验 `validate`、状态推导 `state_of`、回复 JSON 抽取 |
+| `judge/provider.py` | OpenAI 兼容 `/chat/completions`（唯一网络点） |
+| `judge/run.py` | 判断编排：按 key 缓存/失效、重问、落 `<key>.json` |
+| `store.py` | 人工结论（按 key）、`build_forks`（`stale` 检测）、`collect`、快照（绑定 HEAD） |
+| `diff.py` | `PARAMS`（对比配对阈值）、两期配对、可比性（版本/实现指纹/参数）、渲染、`has_action` |
 | `render.py` | 快照 → text / md / json |
-| `pipeline.py` | `scan` 编排：适配器 → 层 → 合并 → 材料包；写 `work/meta.json`（含 timings/峰值内存） |
+| `settings.py` | 配置 → 生效设置（算法解析、参数解析、**fingerprint 唯一计算处**） |
+| `bench.py` | 基准：植入克隆召回、标签口径、成本 |
+| `pipeline.py` | scan 编排：索引 → 各算法（按注册表）→ merge → 材料包；写 `work/meta.json` |
 | `doctor.py` | 环境自检（返回行，不退出） |
 | `cli.py` | 参数 → 调阶段 → 输出 → 退出码。**不放业务规则** |
 
-## 4. 硬不变量（必须保持；改它们要改测试和协议文档）
+## 4. 常量、版本、参数各归其位
 
-1. **状态只由 `state_of(ai, human)` 算**。模型输出里即使带了 `state` 也不采信（校验允许的
-   字段表里没有它）。人工优先，且人给了 `verdict` 后一致性只听人的。
+| 类 | 例子 | 唯一位置 | 可配置 | 进 fingerprint |
+|---|---|---|---|---|
+| **协议版本** | `VERSIONS = {candidates:2, bundle:1, judge:1, snapshot:2}` | `protocol.py` | ❌ | `versions.candidates` 进 |
+| **协议标准（冻结）** | `GROUP_MIN_MEMBERS=2`、`MIN_EVIDENCE=2`、`MAX_TITLE=25`、枚举、五态、退出码 | `protocol.py` | ❌ | 通过 schema 版本体现 |
+| **算法默认参数** | `fieldset.min_shared=2`、`overlap.cross_layer_overlap_min=0.5`、`max_members=30` | 拥有者的 `PARAMS`（`algorithms/*`、`bundle.PARAMS`、`diff.PARAMS`） | ✅ 配置覆盖（`layers[].params` / `merge.params` / `bundle`）；`diff` 也可 CLI 覆盖 | ✅ 生效值进 |
+| **协议/口径选择** | `layers`、`merge`、`index.include/exclude/profile` | `config.DEFAULTS` | ✅ | ✅ 进 |
+| **运营旋钮** | `adapter.node_heap_mb`、`judge.{endpoint,model,api_key_env,parallel,timeout_sec,retries}`、`bundle.limit` | `config.DEFAULTS` | ✅（env 可覆盖 toolchain/config 路径） | ❌ 不进 |
+
+- `DEFAULTS` 字面量只允许出现在 `config.py`；`PARAMS = {...}` 字面量只允许出现在
+  `algorithms/*`、`bundle.py`、`diff.py`；协议常量只允许出现在 `protocol.py`。
+- 算法/owner 模块里**禁止** `params.get(key, 字面量)`（默认值只在 `PARAMS` 一处）。
+- 配置里读的每个 `cfg.get("x.y")` 键必须存在于 `config.DEFAULTS`（防手滑回退默认值）。
+- 覆盖校验：未知键、类型错、越界、非法取值 → `ParamError`（带 `where` 与可用键）。
+
+## 5. 硬不变量（必须保持；改它们要改测试和协议文档）
+
+1. **状态只由 `state_of(ai, human)` 算**。模型输出里出现 `state` 不被采信。
+   人工优先；人给了 `verdict` 后一致性只听人的。
 2. **判断方只读材料包**。`extra_reads` 必须为 0；`evidence` 等文本里的 `文件:行` 必须落在
    材料包显示窗口（成员本体 ± `bundle.context`）。
-3. **候选稳定身份 `key`** 只由成员「文件:名字」决定；行号与顺序不参与。
-4. **判断绑定材料包**：`judge/<cid>.json` 的 `bundle_sha` 不等于当前 `bundles.json[<cid>]`
-   → 该 AI 判断记 `stale`，不参与状态（`ai` 记空）。人工结论不受材料包变化影响。
-5. **人工结论只按 `key` 归属**。`cid` 是每次扫描的位置号，不参与匹配（否则重扫会贴错组）。
-6. **快照绑定提交**：HEAD ≠ 扫描时记录的 commit → 拒绝存档（`--force` 才写并标 `forced`）。
-   快照列表按**存档顺序**，不按名字排序。
-7. **单一来源**：枚举/状态/退出码只在 `protocol.py`；配置默认值只在 `config.py` 的
-   `DEFAULTS`；围栏语言只在 `langs.py`；工作目录路径只在 `layout.py`。
-8. **只有 `cli` 写 stdout / 决定退出码**；进度一律 logger（stderr）。
-   **只有 `judge/provider.py` 碰网络**。
-9. **语言知识边界**：SCIP 描述符语法（SCIP 规范）可用；随语言变的语法判断只在
-   `profiles.py`（类型声明、签名扫描）。`index.include/exclude` 是配置，不是特判。
-10. **协议改动**：改字段/枚举/退出码 → 同步 `docs/protocol/*.md` → 考虑
-    `protocol.SCHEMA_VERSION += 1` → 更新测试。
+3. **候选身份 `key`** = 成员「文件:名字」集合的 sha1[:16]；行号与顺序不参与。
+4. **材料包按 `key` 命名**（`<key>.md`），内容不含 `cid`；**判断按 `key` 存**
+   （`50-judge/<key>.json`，内含 `key/cid/bundle_sha/versions`）。换算法版本/重排 `cid`
+   不影响已有判断的归属。
+5. **判断绑定材料包内容**：`bundle_sha` 不等于当前 `bundles.json[key]` → 该 AI 判断在
+   汇总/快照里记 `stale: true`、`ai` 记空，不参与状态；人工结论只按 `key` 归属。
+6. **快照绑定提交**：HEAD ≠ 扫描时记录的 commit → 拒绝存档（`--force` 才写并标 `forced`）；
+   清单按存档顺序；快照不可变（`versions/algorithms/fingerprint` 记全）。
+7. **算法是纯函数**：只拿 `(data, params)`，返回 `groups/candidates + diagnostics + artifacts`；
+   不读配置、不写文件、不打印、不联网；输出必须过 `algorithms/contract.py`。
+8. **算法版本与实现指纹**：行为变 → `VERSION += 1`；`impl_sha` 随每次运行记录；同版本但
+   `impl_sha` 不同 → `diff` 判不可比并报「同版本实现已变」。算法组合/参数的差异也在
+   可比性里给出具体原因。
+9. **单一来源**：见第 4 节表。
+10. **只有 `cli` 写 stdout / 决定退出码**；进度走 logger（stderr）。**只有 `judge/provider.py`
+    碰网络**。工作目录 `.divergence` 只在 `layout.py` 拼。
+11. **语言知识边界**：SCIP 描述符语法在 `scipdesc.py`（SCIP 规范，跨语言）；随语言变的
+    语法在 `profiles.py`；路径口径在配置 `index.include/exclude`。
+12. **演进规则**：改字段结构 → 升 `protocol.VERSIONS[...]` + 改 `contract.py`/文档；
+    改算法行为 → 升算法 `VERSION`；只调运营旋钮 → 不动版本。
 
-## 5. 运行时组织（真实写法）
+## 6. 运行时组织（真实写法）
 
-`dv scan` 内部是**进程内顺序编排**：`pipeline.run_scan` 依次调适配器 → 各层 → merge →
-bundle，每步把产物写到 `.divergence/work/` 的对应目录（检查点），并把耗时、峰值内存写进
-`work/meta.json`。**不声称“阶段完全不共享内存”**：`scan` 内部在内存里传递中间结果。
+`dv scan` 在**一个进程里顺序**跑：适配器 → 各候选算法（按配置顺序，可多版本）→ merge 算法
+→ 材料包。每个算法返回的 `diagnostics` / `artifacts` 落 `20-layers/<name>@<版本>/`；
+`diagnostics.json` 也落 `20-layers/merge-<name>@<版本>/`。`work/meta.json` 记
+`versions / algorithms[{name,version,params,impl_sha}] / fingerprint / bundle / index / timings`。
 
-`dv judge` / `dv verdict` / `dv snapshot` / `dv diff` / `dv report` 都**只读落盘文件**
-（索引、候选、材料包、`bundles.json`、`bundle_sha`、快照），不依赖 scan 进程的内存。
-这条边界保证：历史快照可复现、重扫不影响已存结论、换语言/换模型不牵动其它阶段。
+`dv judge` / `dv verdict` / `dv snapshot` / `dv diff` / `dv report` 只读落盘文件
+（索引、候选、材料包、`bundles.json`、`<key>.json`、快照），不依赖 scan 进程内存。
+`dv config show` 只读配置并解析，不写盘。`dv bench` 只读索引（+ 可选读判断目录）。
 
-## 6. 新能力从哪个入口加（只改这些地方）
+## 7. 新能力从哪个入口加（只改这些地方）
 
 | 需求 | 入口 | 不要动 |
 |---|---|---|
-| 换一种语言 / 索引器 | `adapters/<名字>.py`（`@register`）+ `index.include/exclude` + 必要时 `profiles.py` 加档案 | layers 算法、merge、bundle、judge、store |
-| 新的候选来源（如重复代码块） | `layers/<名字>.py`（`@register` 的类：`NAME/ORDER/TITLE/run(ctx)`）；返回 `[{members, score, evidence}]` | merge（它按层无关规则合并）、协议 |
-| 新模型服务 | 支持 OpenAI 兼容 `/chat/completions` 即可只改配置 `judge.endpoint/model`；非兼容服务 → 在 `judge/provider.py` 的 `complete()` 内实现（仍只此一处碰网络） | case 校验、状态、快照 |
-| 新报告格式 | `render.py` 加函数 + `cli.cmd_report` 的 `--format` 分支 | 快照结构、协议 |
-| 新配置项 | `config.DEFAULTS` 一处；读它的模块用 `cfg.get("a.b")` | 各模块自建默认值 |
-| 新命令 | `cli.build_parser()` + `cli.cmd_*`（薄）+ 需要阶段编排就放 `pipeline.py` / `judge/run.py` | 不要在 cli 里写判断/状态/文件格式 |
-| 改判断字段 / 状态口径 | `protocol.py` + `judge/__init__.py`（`validate` / `state_of`）+ 4 份协议文档 + 测试；考虑 `SCHEMA_VERSION` | 不要另写一份枚举 |
-| 改快照字段 | `store.py` + `docs/protocol/40-snapshot.md` + 测试；`SCHEMA_VERSION` 决定可比性 | 不要动旧快照文件（不可变） |
+| 算法新版本（行为变了） | `algorithms/<name>/v<N>.py`（`@register_layer`/`@register_merge`，写 `VERSION`/`PARAMS`/`SOURCES`）+ `algorithms/__init__.py` 末尾 import + `docs/algorithm.md` 参数表 | 旧版本文件、merge、bundle、judge、store |
+| 新算法（新层/新 merge） | 新目录 `algorithms/<name>/v1.py` + 注册 import | `pipeline`/`settings`/`contract` 都不用改 |
+| 调默认参数 / 加参数 | 拥有者 `PARAMS` 里的 `Spec`（默认值唯一处）；配置只写覆盖 | 不要在 `config.DEFAULTS` 写算法默认值；不要在 `run()` 里写 `params.get(k, 字面量)` |
+| 新语言 / 索引器 | `adapters/<名>.py`（`@register`）+ `index.include/exclude` + 必要时 `profiles.py` 档案 | 算法、bundle、judge、store |
+| 新模型服务 | 兼容 OpenAI `/chat/completions` 只改配置；否则改 `judge/provider.complete()` | validate、state_of、快照 |
+| 新报告格式 | `render.py` + `cli.cmd_report` 的 `--format` | 快照结构、协议 |
+| 新配置项 | `config.DEFAULTS`（选择/口径/运营）；算法参数→`PARAMS` | 各模块自建默认值 |
+| 新命令 | `cli.build_parser()` + 薄 `cmd_*`；编排进 `pipeline.py`/`judge/run.py` | 业务规则进 cli |
+| 改判断字段 / 状态 | `protocol.py` + `judge/__init__.py` + 协议文档 + 测试 + 升 `VERSIONS["judge"]` | 另写一份枚举 |
+| 改候选 / 快照结构 | `protocol.VERSIONS` + `algorithms/contract.py` / `store.py` + 协议文档 + 测试 | 旧快照兼容代码（不写） |
+| 加评估口径 | `bench.py`（固定 seed、离线） | 不要在网络里做 bench |
 
-## 7. 性能与运行时（Python）
+## 8. 性能与运行时（Python）
 
-当前选择 Python，**不换运行时**，依据：
+- 依据（guard-platform 实测）：大仓库成本主要是外部索引器（10–15 分钟）、索引导出
+  （分钟级）与模型调用（~20 秒/组）；Python 候选层是分钟级，不是主瓶颈。
+- Python 侧热点：①多趟流式读 GB 级 `scip.json`；②`fieldset/core.py` 配对计数；
+  ③大仓库 `defined`/`sym_id` 符号集合的内存；④`typedecl` 双趟扫描。
+- 可观测：`scan --json` 与 `work/meta.json` 有 `timings`（index/每算法/merge/bundles/total）、
+  `peak_rss_mb`；`bench` 有每算法耗时与诊断计数。
+- 触发线：候选算法耗时 > 总时长 30%，或扫描 RSS > 索引器内存 ×2，或 `scip.json` > 5 GB
+  且多趟解析主导 → 把**热点算法**（`10-index → 30-candidates`）用 Go/TS 写成小二进制，
+  输出同格式候选文件挂回文件协议；judge/store/diff/render/cli 不动。
+- 换 TS 的远期理由：直接读 SCIP protobuf，省掉 `scip print --json`；运行时基线 Node 22，
+  Bun 只作可选目标。
 
-- 大仓库实测（见 `guard-platform` 的 operations 记录）：主要成本是外部索引器
-  （10–15 分钟）、索引导出（分钟级）和模型调用（~20 秒/组）；Python 候选层是分钟级，
-  **不是主瓶颈**。
-- Python 侧真正的热点只有：①多趟流式读 GB 级 `scip.json`；②`fieldset_core` 配对计数
-  （纯 Python dict）；③大仓库 `defined`/`sym_id` 符号集合的内存；④`typedecl` 双趟扫描。
-- 已做的低成本可观测：`scan --json` 与 `work/meta.json` 里有 `timings`（index / 每层 /
-  merge / bundles / total）与 `peak_rss_mb`。**先量再优化**。
-- 触发线：若候选层耗时 > 总时长 30%，或扫描阶段 RSS > 索引器内存 ×2，或 `scip.json`
-  > 5 GB 且多趟解析成为主导 → 把**热点内核**（读索引 + 层计算）用 Go/TS 写成小二进制，
-  挂在 `10-index → 30-candidates` 的文件协议后面；judge/store/diff/render/cli 不动。
-  这是把阶段做成文件检查点的直接收益。
-- 换 TS 的远期理由（要重写时再权衡）：直接用 `@sourcegraph/scip` 读 protobuf，省掉
-  `scip print --json` 与多趟 GB 级 JSON；Node 22 为基线，Bun 只作可选目标。
-
-## 8. 约束如何被执行
-
-`tests/test_architecture.py` 对应关系：
+## 9. 约束如何被执行（`tests/test_architecture.py`）
 
 | 规则 | 测试 |
 |---|---|
 | 只依赖同层或更低层 | `test_only_allowed_direction` |
 | 显式禁用边界 | `test_deny_boundaries` |
+| 算法隔离（无 fs/无 os/无 params.get 默认值） | `test_algorithms_are_isolated` |
 | 只有 provider 碰网络 | `test_network_only_in_judge_provider` |
 | 只有 cli 输出/退码；stdout 只经 cli/log | `test_only_cli_prints_and_exits` |
 | 工作目录字面量只在 layout | `test_workdir_literal_only_in_layout` |
-| 协议常量 / DEFAULTS 单一来源 | `test_protocol_constants_defined_once`、`test_defaults_single_dict` |
-| 配置键存在（防手滑读不存在的键回默认） | `test_config_get_keys_exist` |
-| layer / adapter 契约 | `test_layer_and_adapter_contracts` |
+| `VERSIONS`/协议常量只在 protocol；`DEFAULTS` 只在 config；`PARAMS` 只在算法/bundle/diff | `test_protocol_constants_defined_once`、`test_defaults_single_dict`、`test_params_only_in_owners` |
+| `config.DEFAULTS` 不含算法参数/版本 | `test_config_defaults_has_no_algorithm_params` |
+| owner 模块不许写参数默认回退 | `test_params_no_literal_fallback_in_owners` |
+| 配置读取键必须存在 | `test_config_get_keys_exist` |
+| 算法/适配器注册表契约（版本、Spec、impl_sha） | `test_layer_and_adapter_contracts` + `tests/test_algorithms.py` |
 | 文档齐备 + README 链接 | `DocsTest` |
 
-行为类不变量（状态、stale、key 归属、key 稳定、diff 判定、校验窗口）在
-`tests/test_judge.py`、`tests/test_store_diff.py`、`tests/test_cli.py` 里。
+行为类不变量（状态、stale、key 身份、key 稳定、diff 判定、校验窗口、bench）在
+`tests/test_judge.py`、`tests/test_store_diff.py`、`tests/test_algorithms.py`、`tests/test_bench.py`、
+`tests/test_cli.py`。
 
-## 9. 评审 checklist（人 / agent 都过一遍）
+## 10. 评审 checklist（人 / agent 都过一遍）
 
-- [ ] 改动落在上表对应入口，没在 `cli.py` 里塞业务规则
-- [ ] 没新增第二份枚举 / 默认值 / 路径字面量 / 语言语法（除非进 `profiles.py`）
-- [ ] 新依赖方向不越层；没让 `judge` 和 `store` 互相依赖
-- [ ] 改协议字段就改文档、考虑 `SCHEMA_VERSION`、补测试
-- [ ] `python3 -m unittest discover -s tests -t .` 全过
-- [ ] 新增层/适配器：注册 + 契约测试样例；新增配置：写进 `config.DEFAULTS`
+- [ ] 改动落在第 7 节对应入口；没在 `cli.py` 里塞业务规则
+- [ ] 算法改动只碰 `algorithms/`；没新增 `config`/文件系统/日志依赖；默认值只在 `PARAMS`
+- [ ] 没新增第二份协议常量 / 枚举 / 路径字面量 / 语言语法（语言语法进 `profiles.py`）
+- [ ] 算法行为变了 → 升 `VERSION`；结构变了 → 升 `protocol.VERSIONS`；运营旋钮不进指纹
+- [ ] 新依赖方向不越层；没让 `judge` 与 `store`、算法与上层互相依赖
+- [ ] 协议/文档/`docs/algorithm.md` 同步更新
+- [ ] `PYTHONPATH=src python3 -m unittest discover -s tests -t .` 全过

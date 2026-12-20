@@ -1,6 +1,7 @@
 # AGENTS.md
 
-给接手这个仓库的 agent 的硬规则。**先读 `docs/architecture.md` 与 `docs/protocol/*.md` 再动代码。**
+给接手这个仓库的 agent 的硬规则。**先读 `docs/architecture.md`、`docs/algorithm.md`、
+`docs/protocol/*.md` 再动代码。**
 
 ## 这是什么
 
@@ -12,48 +13,56 @@ PYTHONPATH=src python3 -m divergence --help
 PYTHONPATH=src python3 -m unittest discover -s tests -t .     # 必须全绿
 ```
 
-## 分层与入口（详见 docs/architecture.md）
+## 分层与模块（详见 docs/architecture.md）
 
-- L0 内核：`protocol model layout config log indexfile jsonio langs`（不得依赖内部模块）
-- L1 产出：`adapters/* layers/* typedecl merge profiles`
-- L2 阶段：`bundle judge store diff render`
+- L0 内核：`protocol params scipdesc model layout config log indexfile jsonio langs`
+- L1 产出：`algorithms/* dataset profiles adapters/* typedecl`
+- L2 阶段：`bundle judge store diff render settings bench`
 - L3 编排：`pipeline cli doctor __main__`
+
+## 入口速查（只改这里）
 
 | 要加的东西 | 只改这里 |
 |---|---|
-| 新语言/索引器 | `adapters/<名>.py`（`@register`）+ 配置 `index.include/exclude`；需要类型识别就加 `profiles.py` 档案 |
-| 新候选来源 | `layers/<名>.py`（`@register` 的类，`NAME/ORDER/TITLE/run(ctx)`） |
-| 新模型服务 | 兼容 OpenAI `/chat/completions` 只改配置；否则改 `judge/provider.py` 的 `complete()` |
+| 算法新版本（行为变了） | `algorithms/<name>/v<N>.py`（`@register_layer`/`@register_merge`：`NAME/VERSION/TITLE/PARAMS`，可 `SOURCES`）+ `algorithms/__init__.py` 末尾 import + `docs/algorithm.md` 参数表 |
+| 新算法（新层 / 新 merge） | `algorithms/<name>/v1.py` + 注册 import；`pipeline/settings/contract` 不用改 |
+| 调/加参数 | 拥有者的 `PARAMS`（`Spec(type, default, min, max, choices, doc)`）；配置里只写覆盖 |
+| 新语言 / 索引器 | `adapters/<名>.py`（`@register`）+ 配置 `index.include/exclude` + 必要时 `profiles.py` 加档案 |
+| 新模型服务 | 兼容 OpenAI `/chat/completions` 只改配置；否则改 `judge/provider.complete()` |
 | 新报告格式 | `render.py` + `cli.cmd_report` 的 `--format` |
-| 新配置项 | `config.DEFAULTS`（唯一来源） |
-| 新命令 | `cli.build_parser()` + 薄 `cmd_*`；编排放 `pipeline.py` / `judge/run.py` |
-| 改判断字段/状态 | `protocol.py` + `judge/__init__.py`（`validate`/`state_of`）+ 协议文档 + 测试 + 考虑 `SCHEMA_VERSION` |
-| 改快照字段 | `store.py` + `docs/protocol/40-snapshot.md` + 测试 + 考虑 `SCHEMA_VERSION` |
+| 新配置项 | 选择/口径/运营 → `config.DEFAULTS`；算法参数 → 算法 `PARAMS` |
+| 新命令 | `cli.build_parser()` + 薄 `cmd_*`；编排进 `pipeline.py` / `judge/run.py` |
+| 改判断字段/状态 | `protocol.py` + `judge/__init__.py` + 协议文档 + 测试 + 升 `VERSIONS["judge"]` |
+| 改候选/快照结构 | `protocol.VERSIONS` + `algorithms/contract.py` / `store.py` + 协议文档 + 测试 |
+| 基准口径 | `bench.py`（固定 seed、离线、只读索引） |
 
 ## 不许做（测试会红）
 
-1. 在 `protocol.py` 之外定义 `STATUSES / VERDICTS / CONSISTENTS / SEVERITIES / EXIT_* / SCHEMA_VERSION`。
-2. 在 `config.py` 之外写 `DEFAULTS = {...}` 字面量；或读 `cfg.get("x.y")` 里不存在的键。
-3. 让 `layers/adapters/typedecl/merge` 依赖 `store/judge/bundle/diff/render/pipeline/cli`；
-   让 `judge` 依赖 `store/layers/adapters/bundle`；让 `store` 依赖 `diff/render/cli/pipeline`。
-4. 在 `cli.py` 之外的源码里 `print()` / 直接写 `sys.stdout`/`sys.stderr`（进度用 `logger`）；
-   在 `cli.py` 之外 `sys.exit`。
-5. 在 `judge/provider.py` 之外引入 `urllib/socket/http/requests`。
-6. 在 `layout.py` 之外硬编码 `.divergence` 路径。
-7. 在 `profiles.py` 之外写**语言语法**正则/判断（SCIP 描述符语法是 SCIP 规范，可以）；
-   也不要把项目路径特判写进核心（用 `index.include/exclude`）。
-8. 让模型输出决定状态（`state_of` 是唯一入口）；或让 `evidence`/`diff_points` 的 `文件:行`
-   跳到材料包窗口之外。
-9. 用 `cid` 归属人工结论（只按 `key`）；在判断失效（`bundle_sha` 不符）时仍采信旧 AI 结论。
-10. 把文档写反（如声称“阶段不共享内存”）：`docs/architecture.md` 说的是真相。
+1. 在 `protocol.py` 之外定义协议常量 / `VERSIONS`；在 `config.py` 之外写 `DEFAULTS = {...}`；
+   在 `algorithms/*`、`bundle.py`、`diff.py` 之外写 `PARAMS = {...}`。
+2. 在 `config.DEFAULTS` 里写算法参数默认值或版本选择（`layers` 默认项不写 `version`/`params`）。
+3. 在算法/owner 模块里写 `params.get(key, 默认值)` 或任何字面量默认回退。
+4. 让 `algorithms/*` 依赖 `config/layout/log/dataset/adapters/typedecl/bundle/judge/store/diff/render/settings/bench/pipeline/cli`；
+   在算法里 `open()`、import `os`/`shutil`/`glob`、写文件或打印（返回 `artifacts`/`diagnostics` 让编排层落盘）。
+5. 在 `cli.py` 之外 `print()` / 直接写 `sys.stdout`/`sys.stderr`（进度用 logger）；在 `cli.py` 之外 `sys.exit`。
+6. 在 `judge/provider.py` 之外引入 `urllib/socket/http/requests`。
+7. 在 `layout.py` 之外硬编码 `.divergence` 路径。
+8. 在 `profiles.py` 之外写**语言语法**（SCIP 描述符语法在 `scipdesc.py`，那是 SCIP 规范）；
+   不要往核心里写项目路径特判（用 `index.include/exclude`）。
+9. 用 `cid` 归属判断或人工结论（都用稳定 `key`）；采信 `bundle_sha` 不符的旧 AI 判断
+   （必须 stale → `ai` 记空）。
+10. 写旧格式/旧配置的兼容或迁移代码；结构变了就升 `protocol.VERSIONS`，旧快照不再混算。
+11. 改了算法行为不升 `VERSION`（`diff` 会报「同版本实现已变」）；把运营旋钮（并发/超时/堆/limit）
+    写进口径指纹。
+12. 把文档写反：`docs/architecture.md` 与 `docs/algorithm.md` 是行为说明，必须与代码一致。
 
 ## 必须守的不变量
 
 - 状态 = `state_of(ai, human)`；人工优先；人给了 `verdict` 后一致性只听人的。
-- 判断绑定材料包：`bundle_sha` 不符 → `stale`，不参与状态。
-- 人工结论按稳定 `key`（成员「文件:名字」，行号不参与）。
-- 快照绑定 HEAD；不同则拒绝（`--force` 才写，标 `forced`）；快照清单按存档顺序。
-- 快照不可变；协议/格式不兼容改动 → `protocol.SCHEMA_VERSION += 1`。
+- 材料包按 `<key>.md` 命名且内容不含 `cid`；判断按 `50-judge/<key>.json` 存并带 `key/bundle_sha/versions`。
+- 人工结论按稳定 `key`；`bundle_sha` 不符 → `stale`，不参与状态。
+- 快照绑定 HEAD（不一致拒绝，`--force` 才写）；清单按存档顺序；meta 记 `versions/algorithms/fingerprint`。
+- 协议标准（`GROUP_MIN_MEMBERS`、`MIN_EVIDENCE`、`MAX_TITLE`、枚举、五态、退出码）只在 `protocol.py`。
 - 退出码：0 正常 / 1 有要处理 / 2 用法配置 / 3 缺工具 / 4 判断失败。
 
 ## 完成前
@@ -62,5 +71,6 @@ PYTHONPATH=src python3 -m unittest discover -s tests -t .     # 必须全绿
 PYTHONPATH=src python3 -m unittest discover -s tests -t .
 ```
 
-改了约束/文档/协议 → 对应的 `tests/test_architecture.py`、协议文档、`docs/architecture.md`
-一起改；提交信息写清原因。别为了让测试变绿去删测试，先确认规则是否该变。
+改了约束/协议/参数表 → 同步改 `tests/test_architecture.py`、`docs/architecture.md`、
+`docs/algorithm.md`、`docs/protocol/*.md`；提交信息写清原因。别为了让测试变绿去删测试，
+先确认规则是否该变。

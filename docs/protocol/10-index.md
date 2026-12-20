@@ -39,7 +39,8 @@
 ## 语言档案（`index.profile`）
 
 SCIP 的符号描述符语法（`/` 命名空间、`#` 类型成员、`.` term、`().` 方法）是 SCIP 规范，
-跨语言统一；`samename` 与 `fieldset_core` 直接按它工作。
+跨语言统一；实现集中在 `scipdesc.py`，候选算法（`algorithms/`，见 `docs/algorithm.md`）
+只 import 它，不再各写一份。
 
 随语言变的是两件小事：
 
@@ -87,11 +88,13 @@ dv scan --index path/to/scip.json          # 等价于 adapter.name=prebuilt + a
 1. 找一个产出 SCIP JSON 的 indexer（没有就自己写一个把 LSP/编译器符号导出成上述 JSON）。
 2. 写一个适配器（或者先手动跑 indexer，用 `prebuilt`）：`build()` 调 indexer、写 `meta.json`。
 3. 在 `divergence.json` 里改 `index.include` / `index.exclude`、`adapter.name` 和
-   `index.profile`（没有对应语言档案就先 `bundle.types: false`）。
+   `index.profile`（没有对应语言档案就先 `bundle: {"types": false}`）。
 4. 跑 `dv layers` 看已有层在该语言上产出什么。**候选层的算法只依赖 SCIP 符号字符串**：
-   - `samename`：符号描述符里只有一层名字（无 `# . : /`）的定义；
+   - `samename`：符号描述符里只有一层名字（无 `# . : /`）的定义（`scipdesc.top_name`）；
    - `fieldset`：描述符以 `().` 结尾（函数/方法）或 `.` 结尾（term）的定义单元，
-     读到的特征 = 描述符以 `.` 结尾且不含 `:` 的仓库内符号。
+     读到的特征 = 描述符以 `.` 结尾且不含 `:` 的仓库内符号（`scipdesc.is_*`）。
+   算法契约/版本/参数/新增方式见 `docs/algorithm.md`；算法只拿 `Dataset + params`，
+   不读配置、不写文件。
 5. 若某语言的符号形状与约定不同（例如描述符不按 `Type#member` 分层），
    就加一层新的候选层；不要改已有层去特判语言（那就把接口毁了）。
 

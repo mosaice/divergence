@@ -18,43 +18,26 @@ import os
 
 from . import indexfile, profiles
 from .langs import fence_lang
+from .scipdesc import field_owners, range_lines, type_name
 
 MAX_DEF_LINES = 60
 MAX_SECTION_LINES = 400
 
-_MEMBER_CHARS = "#.:/()"
 _FILE_CACHE_MAX = 256
 
 
-def _symbol_desc(sym):
-    """SCIP 符号 -> 描述符（去掉包/文件路径前缀）。"""
-    if "`/" in sym:
-        return sym.split("`/", 1)[-1]
-    return sym.rsplit(" ", 1)[-1]
 
 
-def _type_name(sym):
-    """SCIP 符号是「文件下第一层的类型定义」时返回短名，否则 None。"""
-    if not sym or sym.startswith("local "):
-        return None
-    desc = _symbol_desc(sym)
-    if not desc.endswith("#"):
-        return None
-    inner = desc[:-1]
-    if not inner or inner.endswith("/"):
-        return None
-    if any(ch in inner for ch in _MEMBER_CHARS) or any(ch.isspace() for ch in inner):
-        return None
-    return inner.strip("`") or None
 
 
-def _range_lines(rng):
-    """occurrence 的 range -> (起行, 止行)，1 基、含首尾。"""
+
+
+def _span(rng):
+    """SCIP range -> (起行, 止行)，1 基含首尾；无 range 返回 None。"""
     if not rng:
         return None
-    start = int(rng[0]) + 1
-    end = int(rng[2]) + 1 if len(rng) >= 4 else start
-    return start, max(start, end)
+    s0, e0 = range_lines(rng)
+    return s0 + 1, max(s0, e0) + 1
 
 
 def _read_lines(repo, path, cache):
@@ -86,12 +69,12 @@ def _index_defs(repo, iter_docs, keep, profile, log=None):
             if not ((o.get("symbol_roles") or 0) & 1):
                 continue
             sym = o.get("symbol") or ""
-            name = _type_name(sym)
+            name = type_name(sym)
             if not name or sym in tried:
                 continue
             tried.add(sym)
             rng = o.get("enclosing_range") or o.get("range")
-            span = _range_lines(rng)
+            span = _span(rng)
             lines = _read_lines(repo, path, cache)
             if not span or not lines or span[0] > len(lines):
                 continue
@@ -106,20 +89,6 @@ def _index_defs(repo, iter_docs, keep, profile, log=None):
     return defs
 
 
-def _field_owners(sym):
-    """字段/属性符号 -> 可能声明它的类型符号（由内到外）。"""
-    if not sym or sym.startswith("local "):
-        return []
-    desc = _symbol_desc(sym)
-    if not desc.endswith(".") or desc.endswith(").") or "#" not in desc:
-        return []
-    prefix = sym[:len(sym) - len(desc)]
-    body = desc[:-1]
-    owners = []
-    while "#" in body:
-        body = body.rsplit("#", 1)[0]
-        owners.append(prefix + body + "#")
-    return owners
 
 
 def _index_occurrences(iter_docs, watch, defs):
@@ -134,7 +103,7 @@ def _index_occurrences(iter_docs, watch, defs):
         for o in doc.get("occurrences") or []:
             sym = o.get("symbol") or ""
             if sym not in defs:
-                owner = next((s for s in _field_owners(sym) if s in defs), None)
+                owner = next((s for s in field_owners(sym) if s in defs), None)
                 if not owner:
                     continue
                 owners.setdefault(sym, owner)

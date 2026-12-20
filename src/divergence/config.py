@@ -1,7 +1,13 @@
-"""配置：仓库根目录的 divergence.json（或 --config 指定的文件）。
+"""配置：仓库根目录的 divergence.json（或 --config 指定）。
 
-全部有默认值，零配置就能在 TS/JS 仓库跑；配置里只放「换掉默认行为」的项。
-密钥不放这里：judge.api_key_env 写的是**环境变量名**。
+这里只放三类东西：
+- **选择**：用哪个适配器、哪些算法（`layers` / `merge`）、哪个语言档案；
+- **口径**：`index.include/exclude`（哪些路径算手写源码）；
+- **运营旋钮**：适配器堆大小、judge 并发/超时/重试（不影响结果身份）。
+
+**算法参数默认值不在 DEFAULTS**：它们归算法自己（`algorithms/*` 的 `PARAMS`）和
+`bundle.PARAMS` / `diff.PARAMS`；配置里的 `bundle`、`layers[].params`、`merge.params`
+只写覆盖项。密钥只从环境变量读（`judge.api_key_env` 是环境变量名）。
 """
 import json
 import os
@@ -10,43 +16,36 @@ import re
 DEFAULTS = {
     "adapter": {
         "name": "scip-typescript",
-        "toolchain": "",          # 装了 scip-typescript + scip 的目录
-        "path": "",               # prebuilt 适配器：现成 SCIP JSON 的路径
+        "toolchain": "",
+        "path": "",               # prebuilt 适配器：现成 SCIP JSON 路径
+        "node_heap_mb": 8192,     # 运营旋钮：Node 堆上限
     },
     "index": {
         # 「手写源码」口径：路径以此开头（或以 /<前缀> 出现在路径中）才参与候选。
-        # 语言无关：换语言改这两项，不改代码。
         "include": ["src/", "scripts/"],
-        # 语言档案（类型声明识别 + 签名扫描，见 profiles.py）；没有对应档案时用 bundle.types=false
-        "profile": "ts",
         "exclude": [
             r"\.test\.", r"\.spec\.", r"/__tests__/", r"/e2e/",
             r"\.generated\.", r"\.d\.ts$", r"/node_modules/", r"/dist/",
             r"\.test-support\.",
         ],
+        # 语言档案（类型声明识别 + 签名扫描，见 profiles.py）
+        "profile": "ts",
     },
-    "layers": ["samename", "fieldset"],
-    "fieldset": {
-        "min_shared": 2, "max_df": 0.0002, "max_df_abs": 500,
-        "df_floor": 8, "top": 2000, "max_group": 30,
-    },
-    "bundle": {
-        "context": 15,            # 成员本体前后各带几行上下文
-        "member_lines": 120,      # 每个成员本体最多显示几行
-        "max_members": 8,         # 最多列几个成员
-        "max_lines": 900,         # 整包上限（不含类型定义一节）
-        "types": True,            # 末尾是否带「类型定义」一节
-        "limit": 0,               # 0 = 全部候选都写材料包
-    },
+    # 不写 version 默认取该 name 的最高版本；要固定就写 "version": N
+    "layers": [
+        {"name": "samename"},
+        {"name": "fieldset"},
+    ],
+    "merge": {"name": "overlap"},
+    # 只写对 bundle.PARAMS 的覆盖（context / member_lines / max_members / max_lines / types / limit）
+    "bundle": {},
     "judge": {
         "endpoint": "",           # OpenAI 兼容服务的 /v1 根
         "model": "",
         "api_key_env": "OPENAI_API_KEY",
-        "parallel": 4,
-        "timeout_sec": 120,
-    },
-    "snapshot": {
-        "ignore_authors": ["agent", "*bot*"],
+        "parallel": 4,            # 运营旋钮
+        "timeout_sec": 120,       # 运营旋钮
+        "retries": 1,             # 运营旋钮：格式不合规/调用失败时重问次数
     },
 }
 
@@ -87,10 +86,9 @@ class Config(object):
             cur = cur[part]
         return cur
 
-    # ---- 口径 ----
+    # ---- 源码口径 ----
     def kept(self, path):
         """这个仓库内相对路径算不算「手写源码」（参与候选）。"""
-        # 前面补 "/" 再匹配：让 "/node_modules/" 这类规则也能命中仓库根下的一级目录
         probe = "/" + path.lstrip("/")
         for rx in self._exclude:
             if rx.search(probe):
@@ -102,12 +100,12 @@ class Config(object):
                 return True
         return False
 
-    # ---- 覆盖（CLI 参数等）----
+    # ---- 覆盖（CLI 等）----
     def with_overrides(self, mapping):
         """返回叠加了覆盖项的新 Config；不改原对象。"""
         return Config(_merge(self.raw, mapping), self.path)
 
-    # ---- 工具链 ----
+    # ---- 工具链 / 密钥 ----
     @property
     def toolchain(self):
         if self._toolchain is not None:
@@ -134,8 +132,8 @@ class Config(object):
 
 
 def load(repo, path=None):
-    """读配置：显式路径 → <repo>/divergence.json → 默认值。"""
-    target = path
+    """读配置：显式路径 → 环境变量 DIVERGENCE_CONFIG → <repo>/divergence.json → 默认值。"""
+    target = path or os.environ.get("DIVERGENCE_CONFIG") or ""
     if not target:
         cand = os.path.join(repo, "divergence.json")
         if os.path.isfile(cand):

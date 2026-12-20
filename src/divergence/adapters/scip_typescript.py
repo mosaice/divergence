@@ -11,8 +11,6 @@ import time
 
 from . import Adapter, AdapterError, register, write_meta
 
-# 大仓库建索引在 Node 里跑，默认堆容易 OOM；子进程继承这个值。
-DEFAULT_NODE_HEAP = "8192"
 
 
 def _which(cfg, rel):
@@ -43,8 +41,9 @@ class _Tool(object):
         env = self.cfg.env()
         node_opts = env.get("NODE_OPTIONS", "")
         if "max-old-space-size" not in node_opts:
+            heap = self.cfg.get("adapter.node_heap_mb") or 8192
             env["NODE_OPTIONS"] = (node_opts + " " if node_opts else "") + \
-                "--max-old-space-size=%s" % DEFAULT_NODE_HEAP
+                "--max-old-space-size=%d" % int(heap)
         log.info("+ %s" % " ".join(cmd))
         if stdout_path:
             with open(stdout_path, "wb") as out:

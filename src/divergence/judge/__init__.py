@@ -9,12 +9,9 @@ import json
 import re
 
 from ..model import parse_member
-from ..protocol import (CONSISTENTS, SEVERITIES, STATUS_ACTION, STATUS_CONSISTENT,
+from ..protocol import (CONSISTENTS, MAX_EXTRA_READS, MAX_TITLE, MIN_EVIDENCE,
+                        SEVERITIES, STATUS_ACTION, STATUS_CONSISTENT,
                         STATUS_NOT_FORK, STATUS_PENDING, STATUS_UNJUDGED, VERDICTS)
-
-MIN_EVIDENCE = 2
-MAX_TITLE = 25
-MAX_EXTRA_READS = 0
 
 FORK_FIELDS = ("title", "impact", "severity")
 _RANGE_RE = re.compile(r"([^\s`'\"()（），,]+):(\d+)(?:-(\d+))?")

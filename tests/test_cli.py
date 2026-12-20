@@ -14,8 +14,8 @@ GOOD_REPLY = {
     "impact": "同一行在列表和属性面板差 1px",
     "fact": "行高换算各写一份",
     "diff_points": [{"when": "heightTwips=301",
-                      "a": {"ref": "src/rules.ts:6", "result": "401"},
-                      "b": {"ref": "src/panel.ts:6", "result": "401"}}],
+                     "a": {"ref": "src/rules.ts:6", "result": "401"},
+                     "b": {"ref": "src/panel.ts:6", "result": "401"}}],
     "divergence": "src/rules.ts:6 用 round，src/panel.ts:6 用 floor",
     "evidence": ["src/rules.ts:4 读 heightTwips", "src/panel.ts:4 读 heightTwips"],
     "extra_reads": 0,
@@ -46,7 +46,6 @@ class _StubHandler(BaseHTTPRequestHandler):
 
 
 def _run_stub(repo, args, replies=None):
-    """起本地 stub 服务跑 dv judge；返回 (proc, 请求次数)。"""
     _StubHandler.requests.clear()
     _StubHandler.replies = list(replies or [])
     server = HTTPServer(("127.0.0.1", 0), _StubHandler)
@@ -64,151 +63,270 @@ def _run_stub(repo, args, replies=None):
 
 class CliTest(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.mkdtemp(prefix="fw_cli_")
+        self.tmp = tempfile.mkdtemp(prefix="dv_cli_")
         self.repo = copy_tiny(os.path.join(self.tmp, "repo"))
 
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
+    def _scan(self, *args):
+        p = dv(self.repo, "scan", "--index", "index.json", "--quiet", *args)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        return p
+
+    def _cand(self):
+        path = os.path.join(self.repo, ".divergence", "work", "30-candidates",
+                            "candidates.jsonl")
+        with open(path, encoding="utf-8") as fh:
+            return json.loads(fh.readline())
+
+    def _write_config(self, doc):
+        with open(os.path.join(self.repo, "divergence.json"), "w", encoding="utf-8") as fh:
+            json.dump(doc, fh)
+
+    # ---------- 列表 / 配置 ----------
+
     def test_layers_and_adapters(self):
         p = dv(self.repo, "layers", "--json")
         self.assertEqual(p.returncode, 0)
-        self.assertEqual([r["name"] for r in json.loads(p.stdout)], ["samename", "fieldset"])
+        rows = json.loads(p.stdout)
+        kinds = {(r["kind"], r["name"], r["version"]) for r in rows}
+        self.assertEqual(kinds, {("layer", "samename", 1), ("layer", "fieldset", 1),
+                                 ("merge", "overlap", 1)})
+        for r in rows:
+            self.assertEqual(len(r["impl_sha"]), 12)
+            self.assertTrue(r["latest"])
+            for v in r["params"].values():
+                self.assertIn("default", v)
+        p = dv(self.repo, "layers")
+        self.assertIn("samename@1", p.stdout)
+        self.assertIn("overlap@1", p.stdout)
+
         p = dv(self.repo, "adapters", "--json")
         names = [r["name"] for r in json.loads(p.stdout)]
-        self.assertIn("scip-typescript", names)
-        self.assertIn("prebuilt", names)
+        self.assertEqual(names, ["prebuilt", "scip-typescript"])
+        p = dv(self.repo, "adapters")
+        self.assertIn("prebuilt", p.stdout)
 
-    def test_doctor_reports_missing_toolchain(self):
+    def test_config_show_defaults(self):
+        p = dv(self.repo, "config", "show", "--json")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        pub = json.loads(p.stdout)
+        self.assertEqual(len(pub["fingerprint"]), 12)
+        self.assertEqual(pub["versions"]["candidates"], 2)
+        self.assertEqual([l["name"] for l in pub["layers"]], ["samename", "fieldset"])
+        for layer in pub["layers"]:
+            self.assertTrue(all(v == "default" for v in layer["param_sources"].values()))
+        self.assertEqual(pub["bundle"]["params"]["context"], 15)
+        self.assertEqual(pub["merge"]["params"]["cross_layer_overlap_min"], 0.5)
+        self.assertEqual(pub["judge"]["retries"], 1)
+        self.assertEqual(pub["adapter"]["node_heap_mb"], 8192)
+        p = dv(self.repo, "config", "show")
+        self.assertIn("fingerprint", p.stdout)
+        self.assertIn("samename@1", p.stdout)
+
+    def test_config_show_overrides_and_sources(self):
+        self._write_config({
+            "layers": [{"name": "fieldset", "params": {"top": 50}}],
+            "merge": {"name": "overlap", "params": {"max_members": 5}},
+            "bundle": {"context": 3},
+        })
+        pub = json.loads(dv(self.repo, "config", "show", "--json").stdout)
+        layer = pub["layers"][0]
+        self.assertEqual(layer["name"], "fieldset")
+        self.assertEqual(layer["params"]["top"], 50)
+        self.assertEqual(layer["param_sources"]["top"], "config")
+        self.assertEqual(layer["param_sources"]["min_shared"], "default")
+        self.assertEqual(pub["merge"]["params"]["max_members"], 5)
+        self.assertEqual(pub["merge"]["param_sources"]["max_members"], "config")
+        self.assertEqual(pub["bundle"]["params"]["context"], 3)
+        self.assertEqual(pub["bundle"]["param_sources"]["context"], "config")
+        base = json.loads(dv(self.repo, "config", "show", "--json").stdout)
+        os.remove(os.path.join(self.repo, "divergence.json"))
+        default_fp = json.loads(dv(self.repo, "config", "show", "--json").stdout)["fingerprint"]
+        self.assertNotEqual(pub["fingerprint"], default_fp)
+        self.assertEqual(base["fingerprint"], pub["fingerprint"])
+
+    def test_config_errors(self):
+        self._write_config({"bundle": {"nope": 1}})
+        p = dv(self.repo, "config", "show", "--json")
+        self.assertEqual(p.returncode, 2)
+        self.assertIn("未知参数", p.stderr)
+        self._write_config({"layers": [{"name": "fieldset", "params": {"top": 0}}]})
+        p = dv(self.repo, "config", "show")
+        self.assertEqual(p.returncode, 2)
+        self.assertIn("小于下限", p.stderr)
+        self._write_config({"index": {"profile": "cobol"}})
+        p = dv(self.repo, "config", "show")
+        self.assertEqual(p.returncode, 2)
+        self.assertIn("语言档案", p.stderr)
+
+    def test_doctor_missing_and_ready(self):
         p = dv(self.repo, "doctor", "--json")
-        self.assertEqual(p.returncode, 3)          # 默认适配器没有工具链 -> 退出码 3
+        self.assertEqual(p.returncode, 3)
         rows = {r["check"]: r for r in json.loads(p.stdout)}
         self.assertFalse(rows["adapter"]["ok"])
         self.assertTrue(rows["python"]["ok"])
-        # 用 conftest 配置 prebuilt 后就绪
-        with open(os.path.join(self.repo, "divergence.json"), "w") as fh:
-            json.dump({"adapter": {"path": "index.json"}}, fh)
+        p = dv(self.repo, "doctor")
+        self.assertEqual(p.returncode, 3)
+        self.assertIn("[FAIL]", p.stdout)
+        self._write_config({"adapter": {"path": "index.json"}})
         p = dv(self.repo, "doctor", "--json")
         self.assertEqual(p.returncode, 0, p.stdout)
 
-    def test_scan_text_and_quiet(self):
+    # ---------- scan ----------
+
+    def test_scan_text_json_quiet(self):
         p = dv(self.repo, "scan", "--index", "index.json", "--quiet")
         self.assertEqual(p.returncode, 0, p.stderr)
-        self.assertIn("候选 1 组", p.stdout)
         self.assertEqual(p.stderr, "")
-        # candidates.jsonl 每行一个候选，带 key / cid / members
-        path = os.path.join(self.repo, ".divergence", "work", "30-candidates", "candidates.jsonl")
-        with open(path, encoding="utf-8") as fh:
-            row = json.loads(fh.readline())
+        self.assertIn("候选 1 组，材料包 1 份", p.stdout)
+        p = dv(self.repo, "scan", "--index", "index.json", "--quiet", "--json")
+        info = json.loads(p.stdout)
+        self.assertEqual(info["candidates"], 1)
+        self.assertEqual(info["bundles"], 1)
+        self.assertEqual(info["versions"]["candidates"], 2)
+        self.assertEqual([l["name"] for l in info["layers"]], ["samename", "fieldset"])
+        self.assertEqual(info["merge"]["name"], "overlap")
+        self.assertEqual(len(info["fingerprint"]), 12)
+        self.assertIn("total_sec", info["timings"])
+        self.assertIn("peak_rss_mb", info)
+        row = self._cand()
         self.assertEqual(row["cid"], "c001")
         self.assertEqual(len(row["key"]), 16)
-        self.assertEqual(row["layers"], ["samename", "fieldset"])
+        self.assertEqual(row["layers"], ["fieldset", "samename"])
+        self.assertEqual({s["name"] for s in row["sources"]}, {"fieldset", "samename"})
+        self.assertTrue(all(s["version"] == 1 for s in row["sources"]))
+        self.assertEqual(row["size"], 3)
 
-    def test_judge_dry_run(self):
-        dv(self.repo, "scan", "--index", "index.json", "--quiet")
+    def test_scan_flags(self):
+        p = self._scan("--layers", "samename@1", "--json")
+        info = json.loads(p.stdout)
+        self.assertEqual([(l["name"], l["version"]) for l in info["layers"]],
+                         [("samename", 1)])
+        self.assertEqual(info["candidates"], 1)
+        p = self._scan("--layers", "fieldset@1", "--merge", "overlap@1", "--json")
+        info = json.loads(p.stdout)
+        self.assertEqual([l["name"] for l in info["layers"]], ["fieldset"])
+        # 复用索引
+        p = self._scan("--skip-index", "--json")
+        self.assertEqual(json.loads(p.stdout)["candidates"], 1)
+        # 只写一份材料包 / 无类型
+        p = dv(self.repo, "scan", "--index", "index.json", "--bundles", "0",
+               "--no-types", "--quiet", "--json")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIs(json.loads(p.stdout)["bundle"]["types"], False)
+
+    def test_scan_errors(self):
+        p = dv(self.repo, "scan", "--index", "missing.json")
+        self.assertEqual(p.returncode, 3)
+        self.assertIn("找不到索引", p.stderr)
+        p = dv(self.repo, "scan", "--index", "index.json", "--layers", "nope@1")
+        self.assertEqual(p.returncode, 2)
+        self.assertIn("未知算法", p.stderr)
+        p = dv(self.repo, "scan", "--index", "index.json", "--layers", "fieldset@9")
+        self.assertEqual(p.returncode, 2)
+        self.assertIn("没有版本", p.stderr)
+        p = dv(self.repo, "scan", "--index", "index.json", "--merge", "nope")
+        self.assertEqual(p.returncode, 2)
+        p = dv(self.repo, "scan", "--index", "index.json", "--layers", "samename@x")
+        self.assertEqual(p.returncode, 2)
+        self.assertIn("版本号必须是整数", p.stderr)
+        self._write_config({"adapter": {"name": "nope"}})
+        p = dv(self.repo, "scan")
+        self.assertEqual(p.returncode, 3)
+        self.assertIn("未知适配器", p.stderr)
+        os.remove(os.path.join(self.repo, "divergence.json"))
+        p = dv(self.repo, "scan")           # 默认 scip-typescript，但没有工具链
+        self.assertEqual(p.returncode, 3)
+        self.assertIn("scip-typescript", p.stderr)
+
+    # ---------- judge ----------
+
+    def test_judge_dry_run_and_errors(self):
+        self._scan()
         p = dv(self.repo, "judge", "--dry-run")
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertIn("待判断 1 组", p.stdout)
-
-    def test_judge_requires_endpoint(self):
-        dv(self.repo, "scan", "--index", "index.json", "--quiet")
+        self.assertIn("c001", p.stdout)
+        p = dv(self.repo, "judge", "--only", "c999", "--dry-run")
+        self.assertEqual(p.returncode, 2)
+        self.assertIn("没有这些候选", p.stderr)
         p = dv(self.repo, "judge")
         self.assertEqual(p.returncode, 2)
         self.assertIn("endpoint", p.stderr)
 
-    def test_usage_error_is_exit_2(self):
-        p = dv(self.repo, "scan", "--index", "missing.json")
-        self.assertEqual(p.returncode, 3)          # prebuilt 找不到索引 -> 缺前置条件
-
-    def test_judge_end_to_end_with_stub_server(self):
-        dv(self.repo, "scan", "--index", "index.json", "--quiet")
-        _StubHandler.requests.clear()
-        server = HTTPServer(("127.0.0.1", 0), _StubHandler)
-        th = threading.Thread(target=server.serve_forever, daemon=True)
-        th.start()
-        try:
-            endpoint = "http://127.0.0.1:%d/v1" % server.server_address[1]
-            p = dv(self.repo, "judge", "--endpoint", endpoint, "--model", "stub",
-                   "--quiet")
-        finally:
-            server.shutdown()
-            server.server_close()
-        self.assertEqual(p.returncode, 1, p.stderr)   # 判出要处理 -> 退出码 1
+    def test_judge_end_to_end_and_skip(self):
+        self._scan()
+        cand = self._cand()
+        key = cand["key"]
+        p, n = _run_stub(self.repo, ["--json"])
+        self.assertEqual(p.returncode, 1, p.stderr)      # 判出「要处理」
+        self.assertEqual(n, 1)
         req = _StubHandler.requests[0]
         self.assertEqual(req["path"], "/v1/chat/completions")
         self.assertEqual(req["body"]["model"], "stub")
-        self.assertIn("候选号：c001", req["body"]["messages"][1]["content"])
-        self.assertIn("# c001 分叉候选", req["body"]["messages"][1]["content"])
-
-        vpath = os.path.join(self.repo, ".divergence", "work", "50-judge", "c001.json")
+        user = req["body"]["messages"][1]["content"]
+        self.assertIn("候选号：c001（key=%s）" % key, user)
+        self.assertIn("# 分叉候选 %s" % key, user)
+        # 判断按 key 落盘，带 key/cid/bundle_sha/versions
+        vpath = os.path.join(self.repo, ".divergence", "work", "50-judge", key + ".json")
         with open(vpath, encoding="utf-8") as fh:
             doc = json.load(fh)
-        self.assertEqual(doc["model"], "stub")
+        self.assertEqual(doc["key"], key)
+        self.assertEqual(doc["cid"], "c001")
         self.assertEqual(len(doc["bundle_sha"]), 40)
-
+        self.assertEqual(doc["versions"], {"judge": 1})
+        self.assertEqual(doc["model"], "stub")
+        out = json.loads(p.stdout)
+        self.assertEqual(out["judged"], 1)
+        self.assertEqual(out["failed"], 0)
         states = os.path.join(self.repo, ".divergence", "work", "50-judge", "states.json")
         with open(states, encoding="utf-8") as fh:
             st = json.load(fh)
         self.assertEqual(st["by_cid"]["c001"], "要处理")
-
-        # 再跑一次：材料包没变 -> 跳过，不重复请求
-        _StubHandler.requests.clear()
-        server = HTTPServer(("127.0.0.1", 0), _StubHandler)
-        th = threading.Thread(target=server.serve_forever, daemon=True)
-        th.start()
-        try:
-            endpoint = "http://127.0.0.1:%d/v1" % server.server_address[1]
-            p = dv(self.repo, "judge", "--endpoint", endpoint, "--model", "stub",
-                   "--quiet")
-        finally:
-            server.shutdown()
-            server.server_close()
+        self.assertEqual(st["by_key"][key], "要处理")
+        # 材料包没变 -> 跳过，不再请求
+        p, n = _run_stub(self.repo, [])
         self.assertEqual(p.returncode, 1, p.stderr)
-        self.assertEqual(len(_StubHandler.requests), 0)
+        self.assertEqual(n, 0)
 
-
-    # ---------------- 新增：judge 重试 / 失败 / 参数校验 ----------------
+    def test_judge_only_by_key(self):
+        self._scan()
+        key = self._cand()["key"]
+        p = dv(self.repo, "judge", "--dry-run", "--only", key)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("待判断 1 组", p.stdout)
 
     def test_judge_retries_once_on_invalid_reply(self):
-        dv(self.repo, "scan", "--index", "index.json", "--quiet")
+        self._scan()
         p, n = _run_stub(self.repo, ["--json"], replies=["这不是 JSON"])
         self.assertEqual(p.returncode, 1, p.stderr)
-        self.assertEqual(n, 2)                       # 第一次不合规 -> 重问一次
-        out = json.loads(p.stdout)
-        self.assertEqual(out["judged"], 1)
-        self.assertEqual(out["failed"], 0)
-        # 第二次请求里带上了“上一次输出不合规”的纠正提示
-        self.assertIn("上一次输出不合规", _StubHandler.requests[1]["body"]["messages"][1]["content"])
+        self.assertEqual(n, 2)
+        self.assertIn("上一次输出不合规",
+                      _StubHandler.requests[1]["body"]["messages"][1]["content"])
+        self.assertEqual(json.loads(p.stdout)["judged"], 1)
 
-    def test_judge_fails_after_two_invalid_replies(self):
-        dv(self.repo, "scan", "--index", "index.json", "--quiet")
+    def test_judge_fails_after_invalid_replies(self):
+        self._scan()
         p, n = _run_stub(self.repo, ["--json"], replies=["nope", "still nope"])
         self.assertEqual(p.returncode, 4, p.stderr)
         self.assertEqual(n, 2)
         out = json.loads(p.stdout)
         self.assertEqual(out["failed"], 1)
-        self.assertIn("格式不合规", out["results"]["c001"]["error"])
+        key = self._cand()["key"]
+        self.assertIn("格式不合规", out["results"][key]["error"])
 
-    def test_judge_only_unknown_cid(self):
-        dv(self.repo, "scan", "--index", "index.json", "--quiet")
-        p = dv(self.repo, "judge", "--only", "c999", "--dry-run")
-        self.assertEqual(p.returncode, 2)
-        self.assertIn("没有这些候选号", p.stderr)
-
-    def test_judge_dry_run_with_empty_verdict_dir_json(self):
-        dv(self.repo, "scan", "--index", "index.json", "--quiet")
-        p = dv(self.repo, "judge", "--dry-run")
-        self.assertIn("c001", p.stdout)
-
-    # ---------------- 新增：verdict 校验 / 清除 ----------------
+    # ---------- verdict ----------
 
     def test_verdict_validation_and_clear(self):
-        dv(self.repo, "scan", "--index", "index.json", "--quiet")
+        self._scan()
         bad = [
             ("c001", "--verdict", "nope"),
             ("c001", "--verdict", "fork", "--consistent", "maybe"),
             ("c001", "--verdict", "fork", "--severity", "huge"),
             ("c999", "--verdict", "fork"),
+            ("c001,c002", "--verdict", "fork"),
         ]
         for args in bad:
             p = dv(self.repo, "verdict", *args)
@@ -216,78 +334,34 @@ class CliTest(unittest.TestCase):
         p = dv(self.repo, "verdict", "c001", "--verdict", "fork", "--consistent", "no",
                "--severity", "high", "--note", "n", "--author", "me", "--json")
         self.assertEqual(p.returncode, 0, p.stderr)
-        self.assertEqual(json.loads(p.stdout)["state"], "要处理")
-        # 只允许一次一个候选号
-        p = dv(self.repo, "verdict", "c001", "c002")
-        self.assertEqual(p.returncode, 2)
-        # 清除人工结论 -> 回到未判断
+        out = json.loads(p.stdout)
+        self.assertEqual(out["state"], "要处理")
+        self.assertEqual(out["cid"], "c001")
+        key = self._cand()["key"]
+        self.assertEqual(out["key"], key)
+        # 用 key 也能定位
+        p = dv(self.repo, "verdict", key, "--verdict", "fork", "--consistent", "yes",
+               "--json")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(json.loads(p.stdout)["state"], "一致")
+        # 清除 -> 未判断
         p = dv(self.repo, "verdict", "c001", "--clear", "--json")
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertEqual(json.loads(p.stdout)["state"], "未判断")
-        with open(os.path.join(self.repo, ".divergence", "work", "50-judge",
-                               "states.json"), encoding="utf-8") as fh:
-            self.assertEqual(json.load(fh)["by_cid"]["c001"], "未判断")
-
-    def test_verdict_text_output(self):
-        dv(self.repo, "scan", "--index", "index.json", "--quiet")
-        p = dv(self.repo, "verdict", "c001", "--verdict", "unrelated",
-               "--consistent", "unknown")
-        self.assertEqual(p.returncode, 0, p.stderr)
+        p = dv(self.repo, "verdict", "c001", "--verdict", "fork", "--consistent", "no")
         self.assertIn("人工结论已记录", p.stdout)
 
-    # ---------------- 新增：scan 参数与错误 ----------------
+    # ---------- snapshot / report / diff ----------
 
-    def test_scan_flags_and_errors(self):
-        p = dv(self.repo, "scan", "--index", "index.json", "--layers", "nope")
-        self.assertEqual(p.returncode, 2)
-        self.assertIn("未知的层", p.stderr)
-
-        p = dv(self.repo, "scan", "--index", "index.json", "--layers", "samename", "--json")
+    def test_report_and_diff_formats(self):
+        self._scan()
+        p = dv(self.repo, "snapshot", "--json")
         self.assertEqual(p.returncode, 0, p.stderr)
-        out = json.loads(p.stdout)
-        self.assertEqual(out["layers"], ["samename"])
-        self.assertEqual(out["candidates"], 1)
-        self.assertIn("total_sec", out["timings"])
-        self.assertIn("index_sec", out["timings"])
-        self.assertIn("peak_rss_mb", out)
+        snap = json.loads(p.stdout)["snapshot"]["name"]
+        meta = json.loads(p.stdout)["meta"]
+        self.assertEqual(meta["versions"]["candidates"], 2)
+        self.assertEqual(meta["algorithms"]["merge"]["name"], "overlap")
 
-        # 复用索引
-        p = dv(self.repo, "scan", "--index", "index.json", "--skip-index", "--json")
-        self.assertEqual(p.returncode, 0, p.stderr)
-        self.assertEqual(json.loads(p.stdout)["candidates"], 1)
-
-        # 语言档案不存在：开类型定义时就报用法错；关掉就正常
-        with open(os.path.join(self.repo, "divergence.json"), "w", encoding="utf-8") as fh:
-            json.dump({"index": {"profile": "cobol"}}, fh)
-        p = dv(self.repo, "scan", "--index", "index.json")
-        self.assertEqual(p.returncode, 2)
-        self.assertIn("语言档案", p.stderr)
-        p = dv(self.repo, "scan", "--index", "index.json", "--no-types", "--json")
-        self.assertEqual(p.returncode, 0, p.stderr)
-
-        # 未知适配器
-        with open(os.path.join(self.repo, "divergence.json"), "w", encoding="utf-8") as fh:
-            json.dump({"adapter": {"name": "nope"}}, fh)
-        p = dv(self.repo, "scan")
-        self.assertEqual(p.returncode, 3)
-        self.assertIn("未知适配器", p.stderr)
-        os.remove(os.path.join(self.repo, "divergence.json"))
-
-    def test_scan_requires_available_adapter(self):
-        p = dv(self.repo, "scan")          # 默认 scip-typescript，但没有工具链
-        self.assertEqual(p.returncode, 3)
-        self.assertIn("scip-typescript", p.stderr)
-
-    def test_scan_text_output(self):
-        p = dv(self.repo, "scan", "--index", "index.json")
-        self.assertEqual(p.returncode, 0, p.stderr)
-        self.assertIn("候选 1 组，材料包 1 份", p.stdout)
-
-    # ---------------- 新增：report / diff / doctor 文本输出 ----------------
-
-    def test_report_formats_and_bad_snapshot(self):
-        dv(self.repo, "scan", "--index", "index.json", "--quiet")
-        dv(self.repo, "snapshot", "--quiet")
         p = dv(self.repo, "report")
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertIn("快照 20", p.stdout)
@@ -295,36 +369,40 @@ class CliTest(unittest.TestCase):
         p = dv(self.repo, "report", "--format", "md")
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertIn("# 分叉扫描报告", p.stdout)
-        self.assertIn("## 未判断（1）", p.stdout)
+        p = dv(self.repo, "report", "--format", "json")
+        doc = json.loads(p.stdout)
+        self.assertEqual(doc["forks"][0]["key"], self._cand()["key"])
+        self.assertEqual(doc["forks"][0]["sources"][0]["version"], 1)
         p = dv(self.repo, "report", "--snapshot", "no-such-snapshot")
         self.assertEqual(p.returncode, 2)
         self.assertIn("找不到快照", p.stderr)
 
-    def test_diff_same_snapshot_text_and_md(self):
-        dv(self.repo, "scan", "--index", "index.json", "--quiet")
-        snap = json.loads(dv(self.repo, "snapshot", "--json").stdout)["snapshot"]["name"]
         p = dv(self.repo, "diff", snap, snap)
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertIn("对比", p.stdout)
-        self.assertIn("新增 0", p.stdout)
         p = dv(self.repo, "diff", snap, snap, "--format", "md")
-        self.assertEqual(p.returncode, 0, p.stderr)
         self.assertIn("```text", p.stdout)
+        p = dv(self.repo, "diff", snap, snap, "--format", "json")
+        doc = json.loads(p.stdout)
+        self.assertTrue(doc["comparable"])
+        self.assertEqual(doc["match_overlap_min"], 0.5)
+        p = dv(self.repo, "diff", snap, snap, "--match-overlap-min", "0.9")
+        self.assertEqual(p.returncode, 0, p.stderr)
         p = dv(self.repo, "diff", "nosuch-a", snap)
         self.assertEqual(p.returncode, 2)
         self.assertIn("找不到快照", p.stderr)
+        p = dv(self.repo, "diff", snap, snap, "--match-overlap-min", "2")
+        self.assertEqual(p.returncode, 2)
+        self.assertIn("大于上限", p.stderr)
 
-    def test_doctor_text_layers_adapters_text(self):
-        p = dv(self.repo, "doctor")
-        self.assertEqual(p.returncode, 3)
-        self.assertIn("[FAIL]", p.stdout)
-        self.assertIn("adapter", p.stdout)
-        p = dv(self.repo, "layers")
-        self.assertIn("samename", p.stdout)
-        self.assertIn("fieldset", p.stdout)
-        p = dv(self.repo, "adapters")
-        self.assertIn("scip-typescript", p.stdout)
-        self.assertIn("prebuilt", p.stdout)
+    def test_verdict_makes_report_fail_and_unrelated_passes(self):
+        self._scan()
+        dv(self.repo, "verdict", "c001", "--verdict", "fork", "--consistent", "no")
+        dv(self.repo, "snapshot", "--quiet")
+        self.assertEqual(dv(self.repo, "report").returncode, 1)
+        dv(self.repo, "verdict", "c001", "--verdict", "unrelated")
+        dv(self.repo, "snapshot", "--quiet")
+        self.assertEqual(dv(self.repo, "report").returncode, 0)
 
     def test_no_subcommand_prints_help(self):
         p = dv(self.repo)
