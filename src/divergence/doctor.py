@@ -27,7 +27,7 @@ def check(repo, cfg):
         rows.append(("ijson", True, "已安装（大索引流式读取）"))
     except ImportError:
         rows.append(("ijson", None,
-                     "可选：没装也能跑小索引；几 GB 的索引请 pip install 'forkwatch[fast]'"))
+                     "可选：没装也能跑小索引；几 GB 的索引请 pip install 'divergence[fast]'"))
 
     name = cfg.get("adapter.name") or "scip-typescript"
     if cfg.get("adapter.path"):

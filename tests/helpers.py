@@ -69,7 +69,7 @@ def copy_tiny(dest, index=None):
         with open(os.path.join(dest, "index.json"), "w", encoding="utf-8") as fh:
             json.dump(index, fh, ensure_ascii=False)
     with open(os.path.join(dest, ".gitignore"), "w", encoding="utf-8") as fh:
-        fh.write(".forkwatch/\n")
+        fh.write(".divergence/\n")
     subprocess.run(["git", "init", "-q"], cwd=dest, check=True)
     git(dest, "config", "user.email", "t@example.com")
     git(dest, "config", "user.name", "tester")
@@ -77,12 +77,12 @@ def copy_tiny(dest, index=None):
     return dest
 
 
-def fk(repo, *args):
-    """在 repo 里跑 fk；返回 CompletedProcess（文本输出）。"""
+def dv(repo, *args):
+    """在 repo 里跑 dv；返回 CompletedProcess（文本输出）。"""
     env = dict(os.environ)
     env["PYTHONPATH"] = SRC
-    env.pop("FORKWATCH_TOOLCHAIN", None)
-    env.pop("FW_TOOLCHAIN", None)
-    return subprocess.run([sys.executable, "-m", "forkwatch"] + list(args), cwd=repo,
+    env.pop("DIVERGENCE_TOOLCHAIN", None)
+    env.pop("DV_TOOLCHAIN", None)
+    return subprocess.run([sys.executable, "-m", "divergence"] + list(args), cwd=repo,
                           env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                           universal_newlines=True)

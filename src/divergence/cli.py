@@ -1,4 +1,4 @@
-"""命令行入口：fk
+"""命令行入口：dv
 
 退出码：
   0  正常
@@ -30,7 +30,7 @@ OK, FINDINGS, USAGE, MISSING, JUDGE_FAIL = 0, 1, 2, 3, 4
 
 
 def die(msg, code=USAGE):
-    sys.stderr.write("fk: %s\n" % msg)
+    sys.stderr.write("dv: %s\n" % msg)
     sys.exit(code)
 
 
@@ -176,7 +176,7 @@ def cmd_scan(args):
 def _select_candidates(layout, only):
     cands = store.read_candidates(layout)
     if not cands:
-        die("没有候选：先跑 fk scan")
+        die("没有候选：先跑 dv scan")
     if not only:
         return cands
     wanted = {x.strip() for x in only.split(",") if x.strip()}
@@ -190,7 +190,7 @@ def _select_candidates(layout, only):
 def _bundle_text(layout, cid):
     path = layout.bundle_path(cid)
     if not os.path.exists(path):
-        die("候选 %s 没有材料包：%s（重跑 fk scan）" % (cid, path))
+        die("候选 %s 没有材料包：%s（重跑 dv scan）" % (cid, path))
     with open(path, encoding="utf-8") as fh:
         return fh.read()
 
@@ -434,15 +434,15 @@ def cmd_doctor(args):
 
 def build_parser():
     p = argparse.ArgumentParser(
-        prog="fk",
-        description="forkwatch：找出同一条业务规则被多处各写一份的代码，"
+        prog="dv",
+        description="divergence：找出同一条业务规则被多处各写一份的代码，"
                     "并把判断结论按提交存档。进度走 stderr，结果走 stdout。")
-    p.add_argument("--version", action="version", version="forkwatch " + __version__)
+    p.add_argument("--version", action="version", version="divergence " + __version__)
     sub = p.add_subparsers(dest="cmd")
 
     def add_common(sp):
         sp.add_argument("--repo", help="被测仓库根（默认：从当前目录往上找）")
-        sp.add_argument("--config", help="配置文件（默认 <repo>/forkwatch.json）")
+        sp.add_argument("--config", help="配置文件（默认 <repo>/divergence.json）")
         sp.add_argument("--quiet", action="store_true", help="不打印进度")
 
     s = sub.add_parser("scan", help="索引 → 候选层 → 合并排序 → 材料包")
@@ -522,7 +522,7 @@ def main(argv=None):
     try:
         return args.func(args) or OK
     except KeyboardInterrupt:
-        sys.stderr.write("fk: 中断\n")
+        sys.stderr.write("dv: 中断\n")
         return 130
 
 

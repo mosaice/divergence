@@ -4,9 +4,9 @@ import shutil
 import tempfile
 import unittest
 
-from tests.helpers import SRC, copy_tiny, fk  # noqa: F401
+from tests.helpers import SRC, copy_tiny, dv  # noqa: F401
 
-from forkwatch import bundle
+from divergence import bundle
 
 
 class BundleTest(unittest.TestCase):
@@ -18,12 +18,12 @@ class BundleTest(unittest.TestCase):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     def test_scan_writes_bundle_with_types(self):
-        p = fk(self.repo, "scan", "--index", "index.json", "--json")
+        p = dv(self.repo, "scan", "--index", "index.json", "--json")
         self.assertEqual(p.returncode, 0, p.stderr)
         info = json.loads(p.stdout)
         self.assertEqual(info["candidates"], 1)
         self.assertEqual(info["bundles"], 1)
-        path = os.path.join(self.repo, ".forkwatch", "work", "40-bundles", "c001.md")
+        path = os.path.join(self.repo, ".divergence", "work", "40-bundles", "c001.md")
         with open(path, encoding="utf-8") as fh:
             text = fh.read()
         self.assertIn("# c001 分叉候选", text)
@@ -35,10 +35,10 @@ class BundleTest(unittest.TestCase):
         self.assertIn("export interface Row {", text)
 
     def test_no_types_flag_and_member_limit(self):
-        p = fk(self.repo, "scan", "--index", "index.json", "--no-types",
+        p = dv(self.repo, "scan", "--index", "index.json", "--no-types",
                "--bundles", "1", "--json")
         self.assertEqual(p.returncode, 0, p.stderr)
-        path = os.path.join(self.repo, ".forkwatch", "work", "40-bundles", "c001.md")
+        path = os.path.join(self.repo, ".divergence", "work", "40-bundles", "c001.md")
         with open(path, encoding="utf-8") as fh:
             text = fh.read()
         self.assertNotIn("## 类型定义", text)

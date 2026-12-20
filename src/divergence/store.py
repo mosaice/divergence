@@ -151,7 +151,7 @@ def resolve_snapshot(layout, query=None):
     """快照名或提交前缀 -> 清单条目；不写就取最新一期。"""
     entries = list_snapshots(layout)
     if not entries:
-        raise KeyError("还没有任何快照：先 fk snapshot")
+        raise KeyError("还没有任何快照：先 dv snapshot")
     if not query or query in ("latest", "HEAD"):
         return entries[-1]
     hits = [e for e in entries if e["name"] == query or e.get("commit", "").startswith(query)
@@ -176,7 +176,7 @@ def save_snapshot(layout, repo, cfg, force=False, log=None, extra_meta=None):
     """把当前工作目录的结果存成快照。返回 (entry, meta, forks)。"""
     wmeta = read_work_meta(layout)
     if not wmeta:
-        raise RuntimeError("工作目录里没有 meta.json：先跑 fk scan")
+        raise RuntimeError("工作目录里没有 meta.json：先跑 dv scan")
     now_info = commit_info(repo)
     if not now_info:
         raise RuntimeError("%s 不是 git 仓库（或还没有提交），无法按提交存档" % repo)
@@ -186,7 +186,7 @@ def save_snapshot(layout, repo, cfg, force=False, log=None, extra_meta=None):
         if not force:
             raise RuntimeError(
                 "当前 HEAD（%s）与扫描时记录的提交（%s）不一致；"
-                "要么重跑 fk scan，要么 --force 强制存档" % (now_info["short"], recorded[:10]))
+                "要么重跑 dv scan，要么 --force 强制存档" % (now_info["short"], recorded[:10]))
         forced = True
     name = snapshot_name(now_info["sha"])
     forks = build_forks(layout, repo)

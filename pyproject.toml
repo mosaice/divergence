@@ -3,7 +3,7 @@ requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "forkwatch"
+name = "divergence"
 version = "0.1.0"
 description = "找出同一条业务规则被多处各写一份的代码，并把判断结论按提交存档"
 readme = "README.md"
@@ -14,10 +14,11 @@ dependencies = []
 fast = ["ijson>=3.0"]
 
 [project.scripts]
-fk = "forkwatch.cli:main"
+dv = "divergence.cli:main"
+divergence = "divergence.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
-forkwatch = ["judge/*.md"]
+divergence = ["judge/*.md"]

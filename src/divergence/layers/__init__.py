@@ -1,13 +1,13 @@
 """候选层注册表。
 
 「层」= 一种出候选组的口径。每层一个模块，输出统一格式；合并去重排序在
-forkwatch/merge.py，加层不用动合并、不用动材料包、不用动判断。
+divergence/merge.py，加层不用动合并、不用动材料包、不用动判断。
 
 层模块接口：
 
     NAME    str      层名，--layers 用它，写进候选的 layers
     ORDER   int      同分时的层次序（小在前）
-    TITLE   str      一句话说明（fk layers 列出来）
+    TITLE   str      一句话说明（dv layers 列出来）
     run(ctx)         返回组列表
 
 ctx 是 LayerContext：repo（被测仓库根）、scip_json（索引）、cfg（配置）、

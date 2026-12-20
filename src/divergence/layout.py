@@ -3,7 +3,7 @@
 所有阶段只认这些路径，互相之间不传内存对象。目录结构本身就是阶段协议
 （见 docs/protocol/00-pipeline.md）。
 
-    <repo>/.forkwatch/
+    <repo>/.divergence/
       work/
         10-index/       scip.json + meta.json          ← 适配器产出
         20-layers/<层>/ 该层自己的中间产物（可选）
@@ -22,7 +22,7 @@ class Layout(object):
 
     def __init__(self, root):
         self.root = os.path.abspath(os.path.expanduser(root))
-        self.base = os.path.join(self.root, ".forkwatch")
+        self.base = os.path.join(self.root, ".divergence")
         self.work = os.path.join(self.base, "work")
         self.index_dir = os.path.join(self.work, "10-index")
         self.layers_dir = os.path.join(self.work, "20-layers")
@@ -83,12 +83,12 @@ class Layout(object):
 
 
 def find_repo(path="."):
-    """从 path 往上找最近的、含 .forkwatch 或 .git 的目录。"""
+    """从 path 往上找最近的、含 .divergence 或 .git 的目录。"""
     cur = os.path.abspath(os.path.expanduser(path))
     if os.path.isfile(cur):
         cur = os.path.dirname(cur)
     while True:
-        if os.path.isdir(os.path.join(cur, ".git")) or os.path.isdir(os.path.join(cur, ".forkwatch")):
+        if os.path.isdir(os.path.join(cur, ".git")) or os.path.isdir(os.path.join(cur, ".divergence")):
             return cur
         parent = os.path.dirname(cur)
         if parent == cur:

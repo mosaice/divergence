@@ -4,11 +4,11 @@ import shutil
 import tempfile
 import unittest
 
-from tests.helpers import SRC, commit, copy_tiny, fk, make_index  # noqa: F401
+from tests.helpers import SRC, commit, copy_tiny, dv, make_index  # noqa: F401
 
-from forkwatch import diff as diff_mod
-from forkwatch import store
-from forkwatch.layout import Layout
+from divergence import diff as diff_mod
+from divergence import store
+from divergence.layout import Layout
 
 
 class StoreDiffTest(unittest.TestCase):
@@ -22,26 +22,26 @@ class StoreDiffTest(unittest.TestCase):
 
     def _scan(self, index=None):
         args = ["scan", "--json", "--index", "index.json"]
-        p = fk(self.repo, *args)
+        p = dv(self.repo, *args)
         self.assertEqual(p.returncode, 0, p.stderr)
 
     def _snapshot(self):
-        p = fk(self.repo, "snapshot", "--json")
+        p = dv(self.repo, "snapshot", "--json")
         self.assertEqual(p.returncode, 0, p.stderr)
         return json.loads(p.stdout)["snapshot"]["name"]
 
     def test_snapshot_requires_scan_and_matching_head(self):
-        p = fk(self.repo, "snapshot")
+        p = dv(self.repo, "snapshot")
         self.assertEqual(p.returncode, 2)
         self._scan()
         # 扫描后来又加了提交而没有重扫 -> 拒绝
         with open(os.path.join(self.repo, "src", "new.ts"), "w") as fh:
             fh.write("export const x = 1;\n")
         commit(self.repo, "later commit")
-        p = fk(self.repo, "snapshot")
+        p = dv(self.repo, "snapshot")
         self.assertEqual(p.returncode, 2)
         self.assertIn("不一致", p.stderr)
-        p = fk(self.repo, "snapshot", "--force", "--json")
+        p = dv(self.repo, "snapshot", "--force", "--json")
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertTrue(json.loads(p.stdout)["meta"]["forced"])
 
@@ -61,24 +61,24 @@ class StoreDiffTest(unittest.TestCase):
         }
         hashes = store.read_bundles_hashes(self.lay)
         verdict["bundle_sha"] = hashes["c001"]
-        from forkwatch.judge import write_json
+        from divergence.judge import write_json
         write_json(self.lay.verdict_path("c001"), verdict)
 
         self._snapshot()
         self.assertEqual(store.resolve_snapshot(self.lay)["counts"].get("要处理"), 1)
 
-        p = fk(self.repo, "report", "--format", "json")
+        p = dv(self.repo, "report", "--format", "json")
         self.assertEqual(p.returncode, 1)        # 有要处理
         doc = json.loads(p.stdout)
         self.assertEqual(doc["forks"][0]["state"], "要处理")
         self.assertEqual(doc["forks"][0]["ai"]["title"], "行高取整不一致")
 
         # 人工覆盖：判成 unrelated -> 非分叉 -> 退出码回 0
-        p = fk(self.repo, "verdict", "c001", "--verdict", "unrelated",
+        p = dv(self.repo, "verdict", "c001", "--verdict", "unrelated",
                "--consistent", "unknown", "--note", "人工核对：不是同一条规则")
         self.assertEqual(p.returncode, 0, p.stderr)
         self._snapshot()
-        p = fk(self.repo, "report", "--format", "json")
+        p = dv(self.repo, "report", "--format", "json")
         self.assertEqual(p.returncode, 0)
         doc = json.loads(p.stdout)
         self.assertEqual(doc["forks"][0]["state"], "非分叉")
@@ -110,7 +110,7 @@ class StoreDiffTest(unittest.TestCase):
         self._scan()
         b = self._snapshot()
 
-        p = fk(self.repo, "diff", a, b, "--format", "json")
+        p = dv(self.repo, "diff", a, b, "--format", "json")
         self.assertEqual(p.returncode, 0, p.stderr)
         doc = json.loads(p.stdout)
         self.assertTrue(doc["comparable"])
@@ -129,7 +129,7 @@ class StoreDiffTest(unittest.TestCase):
         a = self._snapshot()
         self._scan()
         b = self._snapshot()
-        p = fk(self.repo, "diff", a, b)
+        p = dv(self.repo, "diff", a, b)
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertIn("对比", p.stdout)
         self.assertIn("新增 0", p.stdout)

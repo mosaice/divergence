@@ -2,8 +2,8 @@ import unittest
 
 from tests.helpers import SRC  # noqa: F401  (把 src 加进 sys.path)
 
-from forkwatch.merge import merge
-from forkwatch.model import group_key, overlap_ratio, member_key, parse_member
+from divergence.merge import merge
+from divergence.model import group_key, overlap_ratio, member_key, parse_member
 
 
 def _group(members, score=0.5, evidence=""):

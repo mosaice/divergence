@@ -8,7 +8,7 @@ SCIP 是跨语言标准（scip-typescript / scip-java / scip-python / scip-clang
 import json
 import os
 
-# 没有 ijson 时允许整份加载的上限。超过就要求装 ijson（pip install 'forkwatch[fast]'）。
+# 没有 ijson 时允许整份加载的上限。超过就要求装 ijson（pip install 'divergence[fast]'）。
 LARGE_INDEX = 256 * 1024 * 1024
 
 
@@ -33,7 +33,7 @@ def iter_documents(path):
     size = os.path.getsize(path)
     if size > LARGE_INDEX:
         raise IndexError_(
-            "索引 %.1f MB 超过整份加载上限，请先安装 ijson：pip install 'forkwatch[fast]'"
+            "索引 %.1f MB 超过整份加载上限，请先安装 ijson：pip install 'divergence[fast]'"
             % (size / 1024.0 / 1024.0))
     with open(path, encoding="utf-8") as fh:
         try:

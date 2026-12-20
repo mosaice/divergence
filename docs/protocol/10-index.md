@@ -40,7 +40,7 @@
 
 ```python
 class Adapter:
-    name: str                      # fk adapters 里看到的名字
+    name: str                      # dv adapters 里看到的名字
     help: str
     def available(cfg) -> (bool, 原因)
     def version(cfg) -> str
@@ -59,15 +59,15 @@ class Adapter:
 | `prebuilt` | 直接用一个现成的 SCIP JSON：`adapter.path`，或仓库根 `index.json`。别的语言自己跑完 indexer 从这里喂进来；测试与复现也用它 |
 
 ```bash
-fk scan --index path/to/scip.json          # 等价于 adapter.name=prebuilt + adapter.path=…
+dv scan --index path/to/scip.json          # 等价于 adapter.name=prebuilt + adapter.path=…
 ```
 
 ## 加一门语言
 
 1. 找一个产出 SCIP JSON 的 indexer（没有就自己写一个把 LSP/编译器符号导出成上述 JSON）。
 2. 写一个适配器（或者先手动跑 indexer，用 `prebuilt`）：`build()` 调 indexer、写 `meta.json`。
-3. 在 `forkwatch.json` 里改 `index.include` / `index.exclude` 和 `adapter.name`。
-4. 跑 `fk layers` 看已有层在该语言上产出什么。**候选层的算法只依赖 SCIP 符号字符串**：
+3. 在 `divergence.json` 里改 `index.include` / `index.exclude` 和 `adapter.name`。
+4. 跑 `dv layers` 看已有层在该语言上产出什么。**候选层的算法只依赖 SCIP 符号字符串**：
    - `samename`：符号描述符里只有一层名字（无 `# . : /`）的定义；
    - `fieldset`：描述符以 `().` 结尾（函数/方法）或 `.` 结尾（term）的定义单元，
      读到的特征 = 描述符以 `.` 结尾且不含 `:` 的仓库内符号。

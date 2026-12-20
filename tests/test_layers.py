@@ -3,9 +3,9 @@ import unittest
 
 from tests.helpers import copy_tiny, FIXTURE
 
-from forkwatch import config as config_mod
-from forkwatch import layers as layers_mod
-from forkwatch.log import QUIET
+from divergence import config as config_mod
+from divergence import layers as layers_mod
+from divergence.log import QUIET
 
 
 class LayerTest(unittest.TestCase):

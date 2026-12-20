@@ -1,4 +1,4 @@
-"""配置：仓库根目录的 forkwatch.json（或 --config 指定的文件）。
+"""配置：仓库根目录的 divergence.json（或 --config 指定的文件）。
 
 全部有默认值，零配置就能在 TS/JS 仓库跑；配置里只放「换掉默认行为」的项。
 密钥不放这里：judge.api_key_env 写的是**环境变量名**。
@@ -48,7 +48,7 @@ DEFAULTS = {
     },
 }
 
-_ENV_TOOLCHAIN = ("FORKWATCH_TOOLCHAIN", "FW_TOOLCHAIN")
+_ENV_TOOLCHAIN = ("DIVERGENCE_TOOLCHAIN", "DV_TOOLCHAIN")
 
 
 def _merge(base, over):
@@ -125,10 +125,10 @@ class Config(object):
 
 
 def load(repo, path=None):
-    """读配置：显式路径 → <repo>/forkwatch.json → 默认值。"""
+    """读配置：显式路径 → <repo>/divergence.json → 默认值。"""
     target = path
     if not target:
-        cand = os.path.join(repo, "forkwatch.json")
+        cand = os.path.join(repo, "divergence.json")
         if os.path.isfile(cand):
             target = cand
     if target:

@@ -75,7 +75,7 @@ class ScipTypeScript(Adapter):
     def available(self, cfg):
         missing = _Tool(cfg).missing()
         if missing:
-            return False, "缺工具：%s（配 adapter.toolchain 或设 FORKWATCH_TOOLCHAIN）" \
+            return False, "缺工具：%s（配 adapter.toolchain 或设 DIVERGENCE_TOOLCHAIN）" \
                 % ", ".join(missing)
         return True, ""
 

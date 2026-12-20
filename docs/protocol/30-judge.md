@@ -4,8 +4,8 @@
 
 ## 调用方式
 
-- `fk judge` 对每个 `40-bundles/<cid>.md` 发一次请求：
-  - `system`：`src/forkwatch/judge/prompt.md` 全文（判断口径）；
+- `dv judge` 对每个 `40-bundles/<cid>.md` 发一次请求：
+  - `system`：`src/divergence/judge/prompt.md` 全文（判断口径）；
   - `user`：`候选号：<cid>\n\n<材料包全文>`。
 - `POST {judge.endpoint}/chat/completions`（OpenAI 兼容），`temperature: 0`，
   回复里取一个 JSON 对象（允许包在 ```` ```json ```` 代码块里）。
@@ -39,7 +39,7 @@
 硬规则：`consistent=no` 只能基于**同一种输入**下结果不同（入参类型不同导致走不同分支
 不算）；算不出具体值就写"抛错"/"返回 undefined"，不写推测。
 
-## 校验（`forkwatch.judge.validate`）
+## 校验（`divergence.judge.validate`）
 
 不合规抛 `Invalid`，把**全部问题**一次列出（用于重问）：
 
@@ -80,9 +80,9 @@
 ```
 
 - 追加式写入；按 `key`（没有就按 `cid`）取**最后一条**生效。
-- `fk verdict <cid> --verdict … --consistent … [--severity …] [--note …]` 写一条；
+- `dv verdict <cid> --verdict … --consistent … [--severity …] [--note …]` 写一条；
   `--clear` 写一条空 verdict 的记录把人工结论撤销。
-- `fk judge` / `fk verdict` 结束后刷新 `judged.jsonl`、`review.jsonl`、`states.json`。
+- `dv judge` / `dv verdict` 结束后刷新 `judged.jsonl`、`review.jsonl`、`states.json`。
 
 ## 退出码
 

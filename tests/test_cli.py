@@ -6,7 +6,7 @@ import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
-from tests.helpers import SRC, copy_tiny, fk  # noqa: F401
+from tests.helpers import SRC, copy_tiny, dv  # noqa: F401
 
 GOOD_REPLY = {
     "verdict": "fork", "consistent": "no", "severity": "high",
@@ -50,33 +50,33 @@ class CliTest(unittest.TestCase):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     def test_layers_and_adapters(self):
-        p = fk(self.repo, "layers", "--json")
+        p = dv(self.repo, "layers", "--json")
         self.assertEqual(p.returncode, 0)
         self.assertEqual([r["name"] for r in json.loads(p.stdout)], ["samename", "fieldset"])
-        p = fk(self.repo, "adapters", "--json")
+        p = dv(self.repo, "adapters", "--json")
         names = [r["name"] for r in json.loads(p.stdout)]
         self.assertIn("scip-typescript", names)
         self.assertIn("prebuilt", names)
 
     def test_doctor_reports_missing_toolchain(self):
-        p = fk(self.repo, "doctor", "--json")
+        p = dv(self.repo, "doctor", "--json")
         self.assertEqual(p.returncode, 3)          # 默认适配器没有工具链 -> 退出码 3
         rows = {r["check"]: r for r in json.loads(p.stdout)}
         self.assertFalse(rows["adapter"]["ok"])
         self.assertTrue(rows["python"]["ok"])
         # 用 conftest 配置 prebuilt 后就绪
-        with open(os.path.join(self.repo, "forkwatch.json"), "w") as fh:
+        with open(os.path.join(self.repo, "divergence.json"), "w") as fh:
             json.dump({"adapter": {"path": "index.json"}}, fh)
-        p = fk(self.repo, "doctor", "--json")
+        p = dv(self.repo, "doctor", "--json")
         self.assertEqual(p.returncode, 0, p.stdout)
 
     def test_scan_text_and_quiet(self):
-        p = fk(self.repo, "scan", "--index", "index.json", "--quiet")
+        p = dv(self.repo, "scan", "--index", "index.json", "--quiet")
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertIn("候选 1 组", p.stdout)
         self.assertEqual(p.stderr, "")
         # candidates.jsonl 每行一个候选，带 key / cid / members
-        path = os.path.join(self.repo, ".forkwatch", "work", "30-candidates", "candidates.jsonl")
+        path = os.path.join(self.repo, ".divergence", "work", "30-candidates", "candidates.jsonl")
         with open(path, encoding="utf-8") as fh:
             row = json.loads(fh.readline())
         self.assertEqual(row["cid"], "c001")
@@ -84,30 +84,30 @@ class CliTest(unittest.TestCase):
         self.assertEqual(row["layers"], ["samename", "fieldset"])
 
     def test_judge_dry_run(self):
-        fk(self.repo, "scan", "--index", "index.json", "--quiet")
-        p = fk(self.repo, "judge", "--dry-run")
+        dv(self.repo, "scan", "--index", "index.json", "--quiet")
+        p = dv(self.repo, "judge", "--dry-run")
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertIn("待判断 1 组", p.stdout)
 
     def test_judge_requires_endpoint(self):
-        fk(self.repo, "scan", "--index", "index.json", "--quiet")
-        p = fk(self.repo, "judge")
+        dv(self.repo, "scan", "--index", "index.json", "--quiet")
+        p = dv(self.repo, "judge")
         self.assertEqual(p.returncode, 2)
         self.assertIn("endpoint", p.stderr)
 
     def test_usage_error_is_exit_2(self):
-        p = fk(self.repo, "scan", "--index", "missing.json")
+        p = dv(self.repo, "scan", "--index", "missing.json")
         self.assertEqual(p.returncode, 3)          # prebuilt 找不到索引 -> 缺前置条件
 
     def test_judge_end_to_end_with_stub_server(self):
-        fk(self.repo, "scan", "--index", "index.json", "--quiet")
+        dv(self.repo, "scan", "--index", "index.json", "--quiet")
         _StubHandler.requests.clear()
         server = HTTPServer(("127.0.0.1", 0), _StubHandler)
         th = threading.Thread(target=server.serve_forever, daemon=True)
         th.start()
         try:
             endpoint = "http://127.0.0.1:%d/v1" % server.server_address[1]
-            p = fk(self.repo, "judge", "--endpoint", endpoint, "--model", "stub",
+            p = dv(self.repo, "judge", "--endpoint", endpoint, "--model", "stub",
                    "--quiet")
         finally:
             server.shutdown()
@@ -119,13 +119,13 @@ class CliTest(unittest.TestCase):
         self.assertIn("候选号：c001", req["body"]["messages"][1]["content"])
         self.assertIn("# c001 分叉候选", req["body"]["messages"][1]["content"])
 
-        vpath = os.path.join(self.repo, ".forkwatch", "work", "50-judge", "c001.json")
+        vpath = os.path.join(self.repo, ".divergence", "work", "50-judge", "c001.json")
         with open(vpath, encoding="utf-8") as fh:
             doc = json.load(fh)
         self.assertEqual(doc["model"], "stub")
         self.assertEqual(len(doc["bundle_sha"]), 40)
 
-        states = os.path.join(self.repo, ".forkwatch", "work", "50-judge", "states.json")
+        states = os.path.join(self.repo, ".divergence", "work", "50-judge", "states.json")
         with open(states, encoding="utf-8") as fh:
             st = json.load(fh)
         self.assertEqual(st["by_cid"]["c001"], "要处理")
@@ -137,7 +137,7 @@ class CliTest(unittest.TestCase):
         th.start()
         try:
             endpoint = "http://127.0.0.1:%d/v1" % server.server_address[1]
-            p = fk(self.repo, "judge", "--endpoint", endpoint, "--model", "stub",
+            p = dv(self.repo, "judge", "--endpoint", endpoint, "--model", "stub",
                    "--quiet")
         finally:
             server.shutdown()

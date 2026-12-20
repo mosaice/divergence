@@ -8,20 +8,20 @@
 
 | # | 阶段 | 命令 | 输入 | 输出 |
 |---|---|---|---|---|
-| 1 | 索引 | `fk scan` | 被测仓库 | `10-index/scip.json` + `meta.json` |
-| 2 | 候选层 | `fk scan` | 索引 | 内存里的组（各层中间文件进 `20-layers/<层>/`） |
-| 3 | 合并排序 | `fk scan` | 各层组 | `30-candidates/candidates.jsonl` + `.tsv` |
-| 4 | 材料包 | `fk scan` | 候选 + 源码 | `40-bundles/<cid>.md` + `bundles.json` |
-| 5 | 判断 | `fk judge` / `fk verdict` | 材料包 | `50-judge/<cid>.json`、`judged.jsonl`、`review.jsonl`、`states.json`、`feedback.jsonl` |
-| 6 | 快照 | `fk snapshot` | 候选 + 判断 + 人工结论 | `snapshots/<YYYYMMDD>-<commit10>/`、`index.json` |
-| 7 | 对比 / 报告 | `fk diff` / `fk report` | 快照 | 终端文本 / Markdown / JSON |
+| 1 | 索引 | `dv scan` | 被测仓库 | `10-index/scip.json` + `meta.json` |
+| 2 | 候选层 | `dv scan` | 索引 | 内存里的组（各层中间文件进 `20-layers/<层>/`） |
+| 3 | 合并排序 | `dv scan` | 各层组 | `30-candidates/candidates.jsonl` + `.tsv` |
+| 4 | 材料包 | `dv scan` | 候选 + 源码 | `40-bundles/<cid>.md` + `bundles.json` |
+| 5 | 判断 | `dv judge` / `dv verdict` | 材料包 | `50-judge/<cid>.json`、`judged.jsonl`、`review.jsonl`、`states.json`、`feedback.jsonl` |
+| 6 | 快照 | `dv snapshot` | 候选 + 判断 + 人工结论 | `snapshots/<YYYYMMDD>-<commit10>/`、`index.json` |
+| 7 | 对比 / 报告 | `dv diff` / `dv report` | 快照 | 终端文本 / Markdown / JSON |
 
-`fk scan` 一次跑完 1～4；后面各阶段只读前一步落盘的文件，可单独重跑。
+`dv scan` 一次跑完 1～4；后面各阶段只读前一步落盘的文件，可单独重跑。
 
 ## 目录
 
 ```
-<repo>/.forkwatch/
+<repo>/.divergence/
   work/
     10-index/     scip.json  meta.json
     20-layers/    <层名>/…
@@ -34,7 +34,7 @@
   index.json
 ```
 
-`.forkwatch/` 是被测仓库的本地工作目录，应加进 `.gitignore`；它不进版本库，快照是它里面
+`.divergence/` 是被测仓库的本地工作目录，应加进 `.gitignore`；它不进版本库，快照是它里面
 唯一有长期价值的部分（可选把 `snapshots/` 归档到别处）。
 
 ## 文件格式约定
@@ -102,7 +102,7 @@ size / evidence / members(;分隔)`。
 
 - 同输入同输出：候选、材料包、状态都是确定的；模型判断是唯一非确定部分（由 `bundle_sha`
   绑定，重判显式触发）。
-- `fk scan` 每次重建索引并覆盖 `10-index/`；`--skip-index` 复用已有索引（调试用）。
-- `fk snapshot` 要求当前 HEAD 等于工作目录 `meta.json` 里记录的提交；不一致拒绝存档
+- `dv scan` 每次重建索引并覆盖 `10-index/`；`--skip-index` 复用已有索引（调试用）。
+- `dv snapshot` 要求当前 HEAD 等于工作目录 `meta.json` 里记录的提交；不一致拒绝存档
   （`--force` 才写，并在 meta 标 `forced: true`）。
 - 同一提交重复存档覆盖同名快照；快照列表按**存档顺序**追加。

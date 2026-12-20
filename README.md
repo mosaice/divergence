@@ -1,11 +1,11 @@
-# forkwatch
+# divergence
 
 **找出「同一条业务规则被多处各写一份」的代码，并把判断结论按提交存档。**
 
-命令叫 `fk`。
+命令叫 `dv`。
 
 一个业务概念——一条换算规则、一个校验条件、一组字段的推导——在代码里被抄成好几份，
-单独看每处都能跑，但改了一处忘了另一处，输入落到不同分支时结果就不一样。`forkwatch`
+单独看每处都能跑，但改了一处忘了另一处，输入落到不同分支时结果就不一样。`divergence`
 把这件事拆成一条确定的流水线：
 
 ```
@@ -16,57 +16,63 @@
 - **模型**只读一份自包含的材料包，只回一段固定字段的 JSON；**状态永远不由模型给**。
 - 换语言 = 换索引适配器；加候选来源 = 加一个层。材料包、判断协议、快照、对比都不用动。
 
+## 名字
+
+`divergence`：**已经分道**。同一个规则写了几份叫 **fork**（`verdict=fork`）；这几份在
+同一种输入下算出不同结果叫 **divergence**（`consistent=no`，具体差异写进 `diff_points`
+和 `divergence` 字段）。机器只负责把候选排出来，有没有分道由判断决定，状态由脚本算。
+
 ## 安装
 
 Python ≥ 3.9，没有必需依赖（可选 `ijson` 用于流式读几 GB 的索引）：
 
 ```bash
-git clone <本仓库> forkwatch && cd forkwatch
+git clone <本仓库> divergence && cd divergence
 python3 -m venv .venv && . .venv/bin/activate
-pip install -e .                 # 等价：PYTHONPATH=src python3 -m forkwatch
-fk --help
+pip install -e .                 # 等价：PYTHONPATH=src python3 -m divergence
+dv --help
 ```
 
 ## 最快上手（TS / JS 仓库）
 
 ```bash
 # 1. 装索引工具链（scip-typescript + scip）
-fk doctor                        # 先看缺什么
+dv doctor                        # 先看缺什么
 # 把 scip-typescript 装到 <toolchain>/node/node_modules/.bin/，scip 二进制放 <toolchain>/bin/
-export FORKWATCH_TOOLCHAIN=~/fk-tc
-fk doctor                        # adapter 就绪
+export DIVERGENCE_TOOLCHAIN=~/dv-tc
+dv doctor                        # adapter 就绪
 
 # 2. 扫描被测仓库（在仓库目录里跑）
 cd ~/code/some-repo
-fk scan                          # 索引 → 候选层 → 合并排序 → 材料包
-fk judge --endpoint https://.../v1 --model <模型名>
-fk snapshot                      # 按当前提交存档
-fk report --format md            # 出报告
+dv scan                          # 索引 → 候选层 → 合并排序 → 材料包
+dv judge --endpoint https://.../v1 --model <模型名>
+dv snapshot                      # 按当前提交存档
+dv report --format md            # 出报告
 
 # 3. 第二次扫描后对比
-fk diff <旧快照> <新快照>
+dv diff <旧快照> <新快照>
 ```
 
 不想装工具链也能跑：任何语言只要产出 SCIP JSON，就用 `prebuilt` 适配器喂进来：
 
 ```bash
-fk scan --index path/to/scip.json
+dv scan --index path/to/scip.json
 ```
 
 ## 命令
 
 | 命令 | 作用 |
 |---|---|
-| `fk scan [--adapter NAME] [--index PATH] [--layers a,b] [--bundles N] [--no-types]` | 索引 → 候选层 → 合并排序 → 材料包 |
-| `fk judge [--only c1,c2] [--endpoint URL] [--model M] [--parallel N] [--dry-run] [--force]` | 调模型判断材料包，落盘判断结果 |
-| `fk verdict <cid> --verdict fork --consistent no [--severity high] [--note ...]` | 记录人工结论（优先于 AI） |
-| `fk snapshot [--force]` | 把当前结果按提交存成不可变快照 |
-| `fk diff <A> <B> [--format text\|md\|json]` | 两期快照对比：新增 / 消失 / 成员变化 / 状态变化 |
-| `fk report [--snapshot NAME] [--format text\|md\|json]` | 从快照出报告 |
-| `fk layers` / `fk adapters` | 列出候选层 / 索引适配器 |
-| `fk doctor [--json]` | 环境自检 |
+| `dv scan [--adapter NAME] [--index PATH] [--layers a,b] [--bundles N] [--no-types]` | 索引 → 候选层 → 合并排序 → 材料包 |
+| `dv judge [--only c1,c2] [--endpoint URL] [--model M] [--parallel N] [--dry-run] [--force]` | 调模型判断材料包，落盘判断结果 |
+| `dv verdict <cid> --verdict fork --consistent no [--severity high] [--note ...]` | 记录人工结论（优先于 AI） |
+| `dv snapshot [--force]` | 把当前结果按提交存成不可变快照 |
+| `dv diff <A> <B> [--format text\|md\|json]` | 两期快照对比：新增 / 消失 / 成员变化 / 状态变化 |
+| `dv report [--snapshot NAME] [--format text\|md\|json]` | 从快照出报告 |
+| `dv layers` / `dv adapters` | 列出候选层 / 索引适配器 |
+| `dv doctor [--json]` | 环境自检 |
 
-公共参数：`--repo`（默认从当前目录往上找仓库）、`--config`（默认 `<repo>/forkwatch.json`）、
+公共参数：`--repo`（默认从当前目录往上找仓库）、`--config`（默认 `<repo>/divergence.json`）、
 `--quiet`（不打印进度）。进度和日志只走 **stderr**；`--json` 时 stdout 只有一份 JSON。
 
 ### 退出码（给 CI 用）
@@ -79,13 +85,13 @@ fk scan --index path/to/scip.json
 | 3 | 缺工具 / 环境不满足（`doctor` 不过、适配器不可用） |
 | 4 | 判断调用失败 |
 
-## 配置：`<repo>/forkwatch.json`
+## 配置：`<repo>/divergence.json`
 
 全部有默认值，零配置可跑。只写要改的项：
 
 ```json
 {
-  "adapter": {"name": "scip-typescript", "toolchain": "~/fk-tc"},
+  "adapter": {"name": "scip-typescript", "toolchain": "~/dv-tc"},
   "index": {
     "include": ["src/", "scripts/"],
     "exclude": ["\\.test\\.", "\\.spec\\.", "/__tests__/", "/node_modules/", "/dist/", "\\.d\\.ts$"]
@@ -99,12 +105,12 @@ fk scan --index path/to/scip.json
 
 - `index.include` / `index.exclude` 就是「手写源码」口径；换语言只改这两项，不改代码。
 - **密钥不写配置**：`judge.api_key_env` 是**环境变量名**，密钥本身只从环境变量读。
-- `adapter.toolchain` 也可以用环境变量 `FORKWATCH_TOOLCHAIN` / `FW_TOOLCHAIN`。
+- `adapter.toolchain` 也可以用环境变量 `DIVERGENCE_TOOLCHAIN` / `DV_TOOLCHAIN`。
 
-## 工作目录：`<repo>/.forkwatch/`（加进 `.gitignore`）
+## 工作目录：`<repo>/.divergence/`（加进 `.gitignore`）
 
 ```
-.forkwatch/
+.divergence/
   work/
     10-index/       scip.json + meta.json          ← 适配器产出
     20-layers/<层>/  该层中间文件（可复现用）
