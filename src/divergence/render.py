@@ -88,7 +88,7 @@ def snapshot_md(snapshot, forks):
             title = ai.get("title") or ai.get("fact") or "(无标题)"
             sev = human.get("severity") or ai.get("severity") or ""
             lines.append("")
-            lines.append("### %s%s" % (title, (" · %s" % sev) if sev else ""))
+            lines.append("### %s%s" % (_esc(title), (" · %s" % sev) if sev else ""))
             lines.append("")
             lines.append("- key: `%s` · layers: %s · score: %s" % (
                 f.get("key"), ",".join(f.get("layers") or []), f.get("score")))

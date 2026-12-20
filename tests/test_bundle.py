@@ -60,5 +60,24 @@ class BundleTest(unittest.TestCase):
         self.assertIn("（读不到源码）", text)
 
 
+    def test_write_bundles_limit_and_stale_cleanup(self):
+        cands = [
+            {"cid": "c001", "layers": ["samename"], "score": 0.5, "size": 2,
+             "evidence": "name:f", "members": ["src/rules.ts:3-7:rowHeightPx",
+                                               "src/panel.ts:3-7:rowHeightPx"]},
+            {"cid": "c002", "layers": ["samename"], "score": 0.4, "size": 2,
+             "evidence": "name:g", "members": ["src/rules.ts:3-7:rowHeightPx",
+                                               "src/panel.ts:3-7:rowHeightPx"]},
+        ]
+        out_dir = os.path.join(self.tmp, "bundles")
+        # 先写两份，再只写一份：旧的 c002.md 应被清掉
+        hashes = bundle.write_bundles(self.repo, out_dir, cands, {"types": False})
+        self.assertEqual(sorted(hashes), ["c001", "c002"])
+        hashes = bundle.write_bundles(self.repo, out_dir, cands, {"types": False, "limit": 1})
+        self.assertEqual(sorted(hashes), ["c001"])
+        names = [n for n in os.listdir(out_dir) if n.endswith(".md")]
+        self.assertEqual(names, ["c001.md"])
+
+
 if __name__ == "__main__":
     unittest.main()

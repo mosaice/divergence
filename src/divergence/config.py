@@ -90,8 +90,10 @@ class Config(object):
     # ---- 口径 ----
     def kept(self, path):
         """这个仓库内相对路径算不算「手写源码」（参与候选）。"""
+        # 前面补 "/" 再匹配：让 "/node_modules/" 这类规则也能命中仓库根下的一级目录
+        probe = "/" + path.lstrip("/")
         for rx in self._exclude:
-            if rx.search(path):
+            if rx.search(probe):
                 return False
         if not self._include:
             return True
