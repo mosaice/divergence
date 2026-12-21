@@ -311,7 +311,7 @@ class FieldsetV2Test(unittest.TestCase):
         self.assertEqual(len(with_lits[0]["members"]), 2)
         self.assertIn("fields:onlyField", with_lits[0]["evidence"])
         self.assertIn("literals:", with_lits[0]["evidence"])
-        self.assertIn("CN", with_lits[0]["evidence"])
+        self.assertIn("str:CN", with_lits[0]["evidence"])
         without, _ = self._run(data, use_literals=False)
         self.assertEqual(without, [])       # 只剩 1 个共享字段，达不到 min_shared=2
 
@@ -385,10 +385,26 @@ class MergeV2Test(unittest.TestCase):
         out, _ = self._v2(groups)
         norms = {(c["layers"][0], c["score"]): c["extra"]["norm_score"]
                  for c in out["candidates"]}
-        self.assertEqual(norms[("a", 0.9)], 1.0)
-        self.assertEqual(norms[("a", 0.1)], 0.0)
-        self.assertEqual(norms[("b", 0.4)], 1.0)
-        self.assertEqual(norms[("b", 0.2)], 0.0)
+        # <5 组：百分位与绝对分各半（避免小样本过度放大）
+        self.assertEqual(norms[("a", 0.9)], 0.95)
+        self.assertEqual(norms[("a", 0.1)], 0.05)
+        self.assertEqual(norms[("b", 0.4)], 0.7)
+        self.assertEqual(norms[("b", 0.2)], 0.1)
+
+    def test_single_group_source_uses_absolute_score(self):
+        # 复现评审场景：samename 只有 1 组 0.2，不应靠 norm=1.0 排在 fieldset 0.98 前
+        groups = [
+            self._g("samename", ["src/s1.ts:1-2:x", "src/s2.ts:1-2:x"], 0.2),
+            self._g("fieldset", ["src/f1.ts:1-2:a", "src/f2.ts:1-2:a"], 0.97),
+            self._g("fieldset", ["src/f3.ts:1-2:b", "src/f4.ts:1-2:b"], 0.98),
+            self._g("fieldset", ["src/f5.ts:1-2:c", "src/f6.ts:1-2:c"], 0.99),
+            self._g("fieldset", ["src/f7.ts:1-2:d", "src/f8.ts:1-2:d"], 1.0),
+        ]
+        out, _ = self._v2(groups)
+        cands = out["candidates"]
+        self.assertEqual(cands[0]["layers"], ["fieldset"])
+        single = [c for c in cands if c["layers"] == ["samename"]][0]
+        self.assertEqual(single["extra"]["norm_score"], 0.2)
 
     def test_name_sim_layer_is_opt_in_and_finds_token_overlap(self):
         res = algorithms.resolve_layer({"name": "name_sim", "version": 1})
@@ -404,6 +420,88 @@ class MergeV2Test(unittest.TestCase):
         self.assertEqual(names, {"cartTax", "cartTaxPanel"})
         self.assertIn("tokens:", groups[0]["evidence"])
         self.assertNotIn("handleClick", groups[0]["evidence"])
+
+    def test_name_sim_default_params_match_docstring_examples(self):
+        res = algorithms.resolve_layer({"name": "name_sim", "version": 1})
+        data = _syn_dataset([
+            _syn_doc("src/a.ts", [("cartTax", ["s"], 0, 2)]),
+            _syn_doc("src/b.ts", [("checkoutTax", ["s"], 0, 2)]),
+            _syn_doc("src/c.ts", [("rowHeightPx", ["s"], 0, 2)]),
+            _syn_doc("src/d.ts", [("panelHeightPx", ["s"], 0, 2)]),
+        ])
+        out = res.algo.run(data, res.params)
+        groups = contract.normalize_groups(out["groups"], where="name_sim@1")
+        pairs = {frozenset(m.rsplit(":", 1)[-1] for m in g["members"]) for g in groups}
+        self.assertEqual(pairs, {
+            frozenset({"cartTax", "checkoutTax"}),
+            frozenset({"rowHeightPx", "panelHeightPx"}),
+        })
+
+    def test_name_sim_max_group_counts_unique_members(self):
+        res = algorithms.resolve_layer({"name": "name_sim", "version": 1,
+                                        "params": {"max_group": 3}})
+        # 三个名字两两共享 tax，containment >= 0.5；组应是 3 个唯一成员
+        data = _syn_dataset([
+            _syn_doc("src/a.ts", [("cartTax", ["s"], 0, 2)]),
+            _syn_doc("src/b.ts", [("checkoutTax", ["s"], 0, 2)]),
+            _syn_doc("src/c.ts", [("taxRate", ["s"], 0, 2)]),
+        ])
+        out = res.algo.run(data, res.params)
+        groups = contract.normalize_groups(out["groups"], where="name_sim@1")
+        self.assertEqual(len(groups), 1)
+        members = groups[0]["members"]
+        self.assertEqual(len(members), len(set(members)))
+        self.assertLessEqual(len(members), 3)
+
+
+class LiteralTokensTest(unittest.TestCase):
+    def test_ts_private_field_is_not_a_comment(self):
+        from divergence.algorithms.fieldset.core_v2 import literal_tokens
+        self.assertIn("num:0.13", literal_tokens(["if (this.#flag) return 0.13;"]))
+        self.assertEqual(literal_tokens(["# comment 0.99", "x = 0.13"],
+                                        hash_comments=True), {"num:0.13"})
+
+    def test_regex_with_quote_does_not_swallow_line(self):
+        from divergence.algorithms.fieldset.core_v2 import literal_tokens
+        toks = literal_tokens(['const re = /"/; return 0.13;'])
+        self.assertIn("num:0.13", toks)
+        self.assertFalse(any("return" in t for t in toks))
+
+    def test_number_formats(self):
+        from divergence.algorithms.fieldset.core_v2 import literal_tokens
+        self.assertEqual(literal_tokens(["const a = 1e3; const b = 0xFF; const c = 1_000;"]),
+                         {"num:1000", "num:255"})
+        self.assertEqual(literal_tokens(["const c = 0b101_0;"]), {"num:10"})
+
+    def test_multiline_template_string_is_skipped_consistently(self):
+        from divergence.algorithms.fieldset.core_v2 import literal_tokens
+        lines = ["const s = `start", "line 0.13 inside", "end 0.15`; return 0.14;"]
+        self.assertEqual(literal_tokens(lines), {"num:0.14"})
+        self.assertEqual(literal_tokens(["const s = `inline 0.13`; return 0.14;"]),
+                         {"num:0.14"})
+
+    def test_negative_sign_preserved_and_subtraction_not_misread(self):
+        from divergence.algorithms.fieldset.core_v2 import literal_tokens
+        self.assertIn("num:-0.13", literal_tokens(["return -0.13;"]))
+        self.assertNotIn("num:-0.13", literal_tokens(["return 0.13;"]))
+        toks = literal_tokens(["const x = a-7;"])
+        self.assertNotIn("num:-7", toks)
+        self.assertIn("num:7", toks)
+
+    def test_extract_diagnostics_for_missing_literals_and_truncation(self):
+        long_lines = ["line"] * 402
+        long_lines[1] = 'if (k === "TOP") return 0.13;'
+        long_lines[401] = "return 0.99;"
+        docs = [
+            _syn_doc("src/a.ts", [("f", ["f1", "f2"], 0, 405)]),
+            _syn_doc("src/b.ts", [("g", ["f1", "f2"], 0, 2)]),
+            _syn_doc("src/c.ts", [("h", [], 0, 2)]),
+        ]
+        data = _syn_dataset(docs, {"src/a.ts": long_lines, "src/b.ts": ["", "", ""]})
+        _, out = FieldsetV2Test("test_pair_same_file_is_opt_in")._run(data, use_literals=True)
+        diag = out["diagnostics"]
+        self.assertEqual(diag["literals_truncated_units"], 1)
+        self.assertIn("src/c.ts", diag["literals_missing_files"])
 
 
 if __name__ == "__main__":

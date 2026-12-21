@@ -88,15 +88,24 @@ def _rename_feature_symbol(sym):
 
 
 def _new_literal(lines):
-    """把单元源码里的第一个数值字面量改掉；返回新行列表（没数字则原样返回）。"""
+    """把单元源码里的第一个数值字面量改成另一个非平凡值；没数字则原样返回。
+
+    数值归一化/递增复用字面量层的 `bump_number`，保证与算法口径一致。
+    """
     import re as _re
-    num = _re.compile(r"(?<![\w.])\d+(?:\.\d+)?")
+    from .algorithms.fieldset.core_v2 import bump_number
+    num = _re.compile(
+        r"(?<![\w.])(0[xX][0-9a-fA-F_]+|\d[\d_]*(?:\.\d+)?(?:[eE][+-]?\d+)?)")
     for i, line in enumerate(lines):
         m = num.search(line)
-        if m:
-            out = list(lines)
-            out[i] = line[:m.start()] + m.group(0) + "1" + line[m.end():]
-            return out
+        if not m:
+            continue
+        new = bump_number(m.group(0))
+        if new is None:
+            continue
+        out = list(lines)
+        out[i] = line[:m.start()] + new + line[m.end():]
+        return out
     return list(lines)
 
 

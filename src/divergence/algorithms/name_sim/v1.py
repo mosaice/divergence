@@ -1,7 +1,8 @@
 """标识符相似度层 @v1：按顶层名字的 token 集合找「改名线索」。
 
-只吃 SCIP 符号（不读源码），抓 `cartTax` vs `checkoutTax`、`rowHeightPx` vs
-`panelHeightPx` 这类共享词根的改名；默认**不进默认 layers**（误报偏多，需人工/bench
+只吃 SCIP 符号（不读源码），抓 `cartTax` vs `checkoutTax`（0.5）、`rowHeightPx` vs
+`panelHeightPx`（0.667）这类共享词根的改名；相似度用 **containment**（`|交|/min(|A|,|B|)`），
+默认阈值 0.5，这两个 docstring 例子都能进。默认**不进默认 layers**（误报偏多，需人工/bench
 确认后再启用）。
 """
 import re
@@ -29,7 +30,8 @@ class NameSimV1(object):
     ORDER = 3
     TITLE = "标识符 token 相似（改名线索）"
     PARAMS = {
-        "min_jaccard": Spec(float, 0.6, min=0.0, max=1.0, doc="两个名字 token 集合的最小 Jaccard 相似度"),
+        "min_score": Spec(float, 0.5, min=0.0, max=1.0,
+                          doc="两个名字 token 集合的最小 containment（|交|/min(|A|,|B|)）"),
         "min_shared_tokens": Spec(int, 1, min=1, doc="至少共享几个 token"),
         "min_name_len": Spec(int, 4, min=2, doc="名字短于该长度不参与"),
         "max_group": Spec(int, 10, min=2, doc="连通组大小上限"),
@@ -72,9 +74,10 @@ class NameSimV1(object):
                     shared = units[a]["tokens"] & units[b]["tokens"]
                     if len(shared) < params["min_shared_tokens"]:
                         continue
-                    jac = len(shared) / float(len(units[a]["tokens"] | units[b]["tokens"]))
-                    if jac >= params["min_jaccard"]:
-                        pairs[(a, b)] = (round(jac, 4), tuple(sorted(shared)))
+                    score = len(shared) / float(min(len(units[a]["tokens"]),
+                                                    len(units[b]["tokens"])))
+                    if score >= params["min_score"]:
+                        pairs[(a, b)] = (round(score, 4), tuple(sorted(shared)))
         ranked = sorted(pairs.items(), key=lambda kv: (-kv[1][0], -len(kv[1][1]), kv[0]))
         ranked = ranked[:params["top_pairs"]]
 
@@ -86,17 +89,22 @@ class NameSimV1(object):
                 x = parent[x]
             return x
 
-        groups = defaultdict(list)
+        groups = defaultdict(set)
         best = {}
         shared_by = defaultdict(set)
         for (a, b), (score, shared) in ranked:
             ra, rb = find(a), find(b)
-            if len(groups[ra]) + len(groups[rb]) > params["max_group"]:
+            if ra == rb:
+                groups[ra].update((a, b))
+                continue
+            merged_size = len(groups[ra] | groups[rb] | {a, b})
+            if merged_size > params["max_group"]:
                 continue
             parent[rb] = ra
-            groups[ra].extend([a, b])
-            best[ra] = max(best.get(ra, 0.0), score)
-            shared_by[ra].update(shared)
+            groups[ra] = groups[ra] | groups[rb] | {a, b}
+            groups.pop(rb, None)
+            best[ra] = max(best.get(ra, 0.0), best.pop(rb, 0.0), score)
+            shared_by[ra] = shared_by[ra] | shared_by.pop(rb, set()) | set(shared)
 
         res = []
         for root, idxs in groups.items():

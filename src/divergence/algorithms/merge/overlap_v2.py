@@ -5,7 +5,8 @@
 - 跨层重叠默认用 **Jaccard**（`|交|/|并|`），避免一个小组被大组按 `交/min` 吞并；
 - 成员并集超上限时**按来源分层轮转保留**（每个来源的成员都有份），并把被省略成员的
   `文件:行:名字` 写进 evidence 与 `extra.omitted`，不让 judge 在不知情下判断；
-- 排序用「每个来源内部的分数百分位」而不是直接比较不同算法不同尺度的原始分，
+- 排序用「每个来源内部的分数归一化」而不是直接比较不同算法不同尺度的原始分：
+  组数 ≥5 用百分位；组数 <5 与绝对分各半；单组直接用绝对分（避免恒 1.0 误排序）。
   原始分仍保留在 `sources[].score` / `score`。
 """
 from collections import defaultdict
@@ -34,11 +35,23 @@ def _ratio(a, b, mode):
     return inter / float(min(len(a), len(b)))
 
 
-def _score_position(score, ordered):
-    """score 在该来源所有分数里的百分位（0~1，最高分 1.0）。"""
+_MIN_GROUPS_FOR_PERCENTILE = 5
+
+
+def _score_position(score, ordered, index=None):
+    """score 在该来源所有分数里的归一化分（0~1）。
+
+    - 单组来源：直接返回绝对分（避免恒为 1.0 把 0.2 抬到 0.98 前面）；
+    - 来源组数 < 5：百分位与绝对分各半，避免小样本里百分位过度放大；
+    - 组数足够：用百分位（`index` 映射 O(1)）。
+    """
     if len(ordered) <= 1:
-        return 1.0
-    return ordered.index(score) / float(len(ordered) - 1)
+        return score
+    pos = index.get(score) if index is not None else ordered.index(score)
+    pct = pos / float(len(ordered) - 1)
+    if len(ordered) < _MIN_GROUPS_FOR_PERCENTILE:
+        return round(0.5 * pct + 0.5 * score, 4)
+    return pct
 
 
 @register_merge
@@ -69,9 +82,12 @@ class MergeOverlapV2(object):
                 "extra": g.get("extra") or {},
             })
         ordered_scores = {k: sorted(v) for k, v in score_pool.items()}
+        score_index = {k: {sc: i for i, sc in enumerate(v)}
+                       for k, v in ordered_scores.items()}
         for it in items:
             label = (it["source"]["name"], it["source"]["version"])
-            it["norm"] = _score_position(it["score"], ordered_scores[label])
+            it["norm"] = _score_position(it["score"], ordered_scores[label],
+                                         score_index[label])
 
         parent = list(range(len(items)))
 

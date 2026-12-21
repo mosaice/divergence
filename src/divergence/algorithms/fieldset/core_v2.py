@@ -114,26 +114,83 @@ def extract(iter_docs, keep):
 
 # ---------- 字面量 ----------
 
+_COMMON_LITERALS = frozenset({
+    "0", "1", "true", "false", "null", "undefined", "none", "",
+})
+_NUM_RE = re.compile(
+    r"0[xX][0-9a-fA-F_]+|0[bB][01_]+|0[oO][0-7_]+|\d[\d_]*(?:\.\d+)?(?:[eE][+-]?\d+)?")
+_MAX_UNIT_LINES = 400
+_REGEX_PREV = set("=(:,[!&|?{};+-*%<>~^")
+_IDENT_START = set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_$")
+_SIGN_KEYWORDS = frozenset({"return", "case", "yield", "throw", "in", "of", "new"})
+
+
 def _norm_number(tok):
     tok = tok.replace("_", "")
     try:
-        if "." in tok or "e" in tok.lower():
+        low = tok.lower()
+        if low.startswith(("0x", "0b", "0o")):
+            return str(int(tok, 0))
+        if "." in tok or "e" in low:
             val = Decimal(tok)
             if not val.is_finite():
                 return None
             return format(val.normalize(), "f")
-        return str(int(tok, 0))
+        return str(int(tok))
     except (InvalidOperation, ValueError):
         return None
 
 
-def literal_tokens(lines):
-    """从一个单元源码行里取数字 / 字符串字面量 token（集合）；忽略注释与模板字符串。"""
+def bump_number(tok):
+    """把数值 token 改成另一个非平凡值（0/1 加 2，其他加 1）；无法解析返回 None。
+
+    bench 用它生成 `const_change` 变异，口径与 `_norm_number` 保持一致。
+    """
+    raw = tok.replace("_", "")
+    try:
+        low = raw.lower()
+        if low.startswith(("0x", "0b", "0o")):
+            val = int(raw, 0)
+            return str(val + (2 if val in (0, 1) else 1))
+        if "." in raw or "e" in low:
+            val = Decimal(raw)
+            if not val.is_finite():
+                return None
+            return format((val + (2 if val in (0, 1) else 1)).normalize(), "f")
+        val = int(raw)
+        return str(val + (2 if val in (0, 1) else 1))
+    except (InvalidOperation, ValueError):
+        return None
+
+
+def literal_tokens(lines, hash_comments=False):
+    """从一个单元源码行里取数字 / 字符串字面量集合。
+
+    - `hash_comments=True`（Python 文件）时 `#` 才是行注释；TS 的 `this.#priv` 不当注释
+    - 跳过正则字面量 `/.../`（避免 `/"/` 吞掉整行）
+    - 支持 0xFF / 1_000 / 1e3；保留负号（`-0.13` 与 `0.13` 不同；`a-1` 不误判为 -1）
+    - 模板字符串（含跨行）整体跳过，口径一致
+    """
     out = set()
     in_block = False
+    in_template = False
     for line in lines:
         j = 0
         n = len(line)
+        # 跨行模板字符串：找到收尾的反引号前都跳过
+        if in_template:
+            k = 0
+            while k < n:
+                if line[k] == "\\":
+                    k += 2
+                    continue
+                if line[k] == "`":
+                    in_template = False
+                    j = k + 1
+                    break
+                k += 1
+            if in_template:
+                continue
         while j < n:
             ch = line[j]
             if in_block:
@@ -143,14 +200,46 @@ def literal_tokens(lines):
                 in_block = False
                 j = k + 2
                 continue
-            if ch == "/" and j + 1 < n and line[j + 1] == "/":
+            if not hash_comments and ch == "/" and j + 1 < n and line[j + 1] == "/":
                 break
-            if ch == "/" and j + 1 < n and line[j + 1] == "*":
+            if not hash_comments and ch == "/" and j + 1 < n and line[j + 1] == "*":
                 in_block = True
                 j += 2
                 continue
-            if ch == "#":                       # Python 行注释（JS 私有字段极少出现在字面量位置）
-                break
+            if not hash_comments and ch == "/":
+                # 可能是正则字面量：看前一个非空白字符是否像表达式开头
+                k = j - 1
+                while k >= 0 and line[k] in " \t":
+                    k -= 1
+                if k < 0 or line[k] in _REGEX_PREV:
+                    j += 1
+                    in_class = False
+                    closed = False
+                    while j < n:
+                        c = line[j]
+                        if c == "\\":
+                            j += 2
+                            continue
+                        if c == "[":
+                            in_class = True
+                        elif c == "]":
+                            in_class = False
+                        elif c == "/" and not in_class:
+                            closed = True
+                            j += 1
+                            break
+                        j += 1
+                    if closed:
+                        while j < n and line[j].isalpha():
+                            j += 1
+                        continue
+                    continue
+            if ch == "#":
+                if hash_comments:
+                    break
+                # TS 私有成员 `#name` 在标识符前：跳过 `#` 继续扫
+                j += 1
+                continue
             if ch in "'\"":
                 quote = ch
                 j += 1
@@ -171,44 +260,83 @@ def literal_tokens(lines):
                 if s and len(s) <= 120 and s.lower() not in _COMMON_LITERALS:
                     out.add("str:" + s)
                 continue
-            if ch == "`":                       # 模板字符串：动态内容多，整体跳过
+            if ch == "`":
                 j += 1
+                closed = False
                 while j < n:
                     if line[j] == "\\":
                         j += 2
                         continue
                     if line[j] == "`":
                         j += 1
+                        closed = True
                         break
                     j += 1
+                if not closed:
+                    in_template = True          # 跨行模板字符串：后续行继续跳过
+                    break
                 continue
-            if ch.isdigit() and (j == 0 or not (line[j - 1].isalnum() or line[j - 1] in "_.")):
+            if ch.isdigit() or (ch == "-" and j + 1 < n and line[j + 1].isdigit()):
+                start_j = j
+                neg = False
+                if ch == "-":
+                    # 只有前面像表达式开头时才把 `-` 当负号（`a-1` / `a - 1` 不算）
+                    k = j - 1
+                    while k >= 0 and line[k] in " \t":
+                        k -= 1
+                    ok = k < 0 or line[k] in _REGEX_PREV
+                    if not ok and line[k].isalpha():
+                        w = k
+                        while w >= 0 and (line[w].isalnum() or line[w] in "_$"):
+                            w -= 1
+                        ok = line[w + 1:k + 1] in _SIGN_KEYWORDS
+                    if not ok:
+                        j += 1
+                        continue
+                    neg = True
+                    j += 1
+                if j > 0 and start_j == j and (line[j - 1].isalnum() or line[j - 1] in "_."):
+                    j += 1
+                    continue
                 m = _NUM_RE.match(line, j)
                 if m:
                     val = _norm_number(m.group(0))
                     if val is not None and val not in _COMMON_LITERALS:
-                        out.add("num:" + val)
+                        out.add("num:" + ("-" if neg else "") + val)
                     j = m.end()
                     continue
+                j += 1
+                continue
             j += 1
     return out
 
 
 def extract_literals(data, lines_fn):
-    """按单元源码范围提取字面量；lines_fn(path) 只读且可返回 None。"""
+    """按单元源码范围提取字面量；记录缺失文件与截断单元（写进 diagnostics）。"""
     files = data["files"]
     units = data["units"]
     by_file = defaultdict(list)
     for u, (fid, s0, e0, _name, _desc) in enumerate(units):
         by_file[fid].append((u, s0, e0))
     out = [() for _ in units]
+    missing_files = []
+    truncated_units = 0
     for fid, rows in by_file.items():
-        lines = lines_fn(files[fid]) or []
+        path = files[fid]
+        lines = lines_fn(path)
+        if lines is None:
+            missing_files.append(path)
+            continue
+        hash_comments = path.endswith((".py", ".pyi"))
         for u, s0, e0 in rows:
             lo = max(0, min(s0, len(lines)))
+            if e0 + 1 - lo > _MAX_UNIT_LINES:
+                truncated_units += 1
             hi = min(len(lines), max(lo, e0 + 1), lo + _MAX_UNIT_LINES)
-            out[u] = tuple(sorted(literal_tokens(lines[lo:hi])))
+            out[u] = tuple(sorted(literal_tokens(lines[lo:hi], hash_comments=hash_comments)))
     data["unit_literals"] = out
+    data["literal_missing_files"] = missing_files
+    data["literal_truncated_units"] = truncated_units
     return data
 
 
@@ -247,7 +375,7 @@ def build_features(data, use_literals=False):
                 if fid is None:
                     fid = len(feat_name) + 1
                     feat_id[key] = fid
-                    feat_name.append(tok.split(":", 1)[1])
+                    feat_name.append(tok)          # 保留 num:/str: 前缀，避免 13 与 "13" 混淆
                     feat_kind.append("lit")
                 unit_feats[u].add(fid)
     data["feat_name"] = feat_name
@@ -453,6 +581,8 @@ def run(iter_docs, keep, params, lines=None):
         "features_total": st["features_total"],
         "features_rare": st["features_total"] - st["dropped"],
         "literal_features": sum(1 for k in feat_kind if k == "lit"),
+        "literals_missing_files": sorted(set(data.get("literal_missing_files") or [])),
+        "literals_truncated_units": data.get("literal_truncated_units", 0),
         "dropped_common_features": st["dropped"],
         "df_threshold": st["threshold"],
         "candidate_pairs": st["candidate_pairs"],

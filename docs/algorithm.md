@@ -135,7 +135,7 @@ Spec(type, default, min=None, max=None, choices=None, doc="")   # params.py（L0
 | | `max_members` | 30 | ≥2 |
 | `overlap@2` | `overlap_mode` | `jaccard` | `jaccard`=\|交\|/\|并\|；`min`=\|交\|/min(两侧)，v1 口径 |
 | | `truncate_policy` | `balanced` | `balanced`=按来源轮转保覆盖；`layer_hits`=v1 口径 |
-| `name_sim@1` | `min_jaccard` / `min_shared_tokens` / `min_name_len` / `max_group` / `top_pairs` | 0.6 / 1 / 4 / 10 / 500 | 默认**不进默认 layers**；改名线索，误报偏多 |
+| `name_sim@1` | `min_score` / `min_shared_tokens` / `min_name_len` / `max_group` / `top_pairs` | 0.5 / 1 / 4 / 10 / 500 | containment=`|交|/min(两侧)`；默认**不进默认 layers**；改名线索，误报偏多 |
 | `bundle.PARAMS` | `context` / `member_lines` / `max_members` / `max_lines` / `types` / `limit` | 15 / 120 / 16 / 900 / true / 0 | v2：截断时列出被省略成员 |
 | `diff.PARAMS` | `match_overlap_min` | 0.5 | 0~1（对比时参数，不进候选指纹） |
 
@@ -239,3 +239,23 @@ dv bench --repo R --index path/to/scip.json [--layers samename@1,fieldset@2] \
 | 候选/材料包/判断/快照**字段结构**变 | 升 `protocol.VERSIONS[...]` 对应项 + 改 `contract.py`/文档 |
 | 协议标准常量变（组成员下限、证据条数、标题长度…） | 改 `protocol.py`，属破坏性变化，按需升 `VERSIONS` |
 | 只调运营旋钮（并发/超时/重试/堆） | 不动任何版本 |
+
+
+## 9. 升级到 v2 的迁移说明与已知局限
+
+- **默认层自动升到最高版本**：`divergence.json` 里不写 `version` 的层会解析到
+  `fieldset@2` / `overlap@2`，这是静默行为变化。想保持旧行为请显式写
+  `{"name": "fieldset", "version": 1}` / `overlap@1`。
+- **旧判断会 stale**：`protocol.VERSIONS["bundle"]` 1→2（截断时列出被省略成员），
+  升级后第一次 `scan`/`judge` 的 `bundle_sha` 会变，已有 AI/人工判断需重新判断；
+  `dv diff` 对跨算法版本或 `impl_sha` 变化的快照会标不可比。
+- **字面量特征**：evidence 里带类型前缀（`num:0.13` / `str:CN`），不再是裸值；
+  模板字符串（含跨行）整体跳过；TS 私有成员 `this.#x` 不当注释；`/.../` 正则字面量
+  跳过；数字支持 `0xFF` / `1_000` / `1e3`，保留负号（`-0.13` ≠ `0.13`）。
+- **诊断**：`fieldset@2` 的 `diagnostics` 有 `literal_features`、
+  `literals_missing_files`（`Dataset.lines` 取不到源码的文件，不会静默当成「没字面量」）、
+  `literals_truncated_units`（单元超过 400 行被截断的个数）。看到两者非空时先查
+  `repo`/fixture 是否带源码，再判断算法召回。
+- **已知局限**：`x*0.13` vs `x*0.15` 这类「字段改名+常量改名」无共享信号仍抓不到；
+  `literal_tokens` 是基于行的轻量扫描，不解析跨行字符串拼接/正则边界；
+  负号只在表达式开头语境保留（`return -0.13` 保留，`a-7` 不误判为 -7）。
