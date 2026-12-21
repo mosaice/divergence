@@ -121,7 +121,8 @@ def main(argv=None):
     }
     if args.json:
         sys.stdout.write(json.dumps(report, ensure_ascii=False, indent=1, sort_keys=True) + "\n")
-    elif not args.quiet:
+    elif not args.quiet or new_keys:
+        # quiet 只在成功时静默；有新增候选时仍打印明细（否则 CI 日志里看不到为什么失败）
         print("self_check: 候选 %d 个（基线内 %d，新增 %d，消失 %d）"
               % (len(current), unchanged, len(new_keys), len(gone_keys)))
         for item in report["new"]:
