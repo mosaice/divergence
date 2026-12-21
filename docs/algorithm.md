@@ -123,15 +123,20 @@ Spec(type, default, min=None, max=None, choices=None, doc="")   # params.py（L0
 | 拥有者 | 参数 | 默认 | 约束 |
 |---|---|---|---|
 | `samename@1` | `min_files` | 2 | ≥2 |
-| `fieldset@1` | `min_shared` | 2 | ≥1 |
+| `fieldset@1` / `fieldset@2` | `min_shared` | 2 | ≥1 |
 | | `max_df` | 0.0002 | ≥0 |
 | | `max_df_abs` | 500 | ≥1 |
 | | `df_floor` | 8 | ≥1 |
 | | `top` | 2000 | ≥1 |
-| | `max_group` | 30 | ≥2 |
-| `overlap@1`（merge） | `cross_layer_overlap_min` | 0.5 | 0~1 |
+| | `max_group` | 30 | ≥2（v2：合并后上限，超过不再合） |
+| `fieldset@2` | `use_literals` | true | 数值/字符串字面量也做特征（`0`/`1`/布尔/null 忽略） |
+| | `pair_same_file` | false | 允许同文件两单元配对 |
+| `overlap@1`/`@2`（merge） | `cross_layer_overlap_min` | 0.5 | 0~1 |
 | | `max_members` | 30 | ≥2 |
-| `bundle.PARAMS` | `context` / `member_lines` / `max_members` / `max_lines` / `types` / `limit` | 15 / 120 / 8 / 900 / true / 0 | — |
+| `overlap@2` | `overlap_mode` | `jaccard` | `jaccard`=\|交\|/\|并\|；`min`=\|交\|/min(两侧)，v1 口径 |
+| | `truncate_policy` | `balanced` | `balanced`=按来源轮转保覆盖；`layer_hits`=v1 口径 |
+| `name_sim@1` | `min_jaccard` / `min_shared_tokens` / `min_name_len` / `max_group` / `top_pairs` | 0.6 / 1 / 4 / 10 / 500 | 默认**不进默认 layers**；改名线索，误报偏多 |
+| `bundle.PARAMS` | `context` / `member_lines` / `max_members` / `max_lines` / `types` / `limit` | 15 / 120 / 16 / 900 / true / 0 | v2：截断时列出被省略成员 |
 | `diff.PARAMS` | `match_overlap_min` | 0.5 | 0~1（对比时参数，不进候选指纹） |
 
 ## 5. 配置选择与示例（`<repo>/divergence.json`）
@@ -181,7 +186,7 @@ CLI 覆盖（不走配置文件也方便试）：`dv scan --layers fieldset@1,sa
 ## 7. 基准 `dv bench`
 
 ```bash
-dv bench --repo R --index path/to/scip.json [--layers samename@1,fieldset@1] \
+dv bench --repo R --index path/to/scip.json [--layers samename@1,fieldset@2] \
          [--clones 24] [--seed 0] [--out bench.json] [--json]
 ```
 
@@ -189,8 +194,10 @@ dv bench --repo R --index path/to/scip.json [--layers samename@1,fieldset@1] \
 唯一写盘是 `--out`。报告字段：
 
 - `recall.<算法@版本>`：植入克隆的召回。
-  - 从 kept 路径抽 `--clones` 个定义单元，各造两种克隆文档：
-    `copy`（名字不变）与 `rename`（函数名加 `_clone`）；
+  - 从 kept 路径抽 `--clones` 个定义单元，各造五种克隆文档（同时合成对应源码行，
+    让字面量特征也被公平评估）：
+    `copy`（原名）、`rename`（只改函数名）、`rename_fields`（函数名+字段符号都改）、
+    `const_change`（改名+改一个数字字面量）、`rename_fields_const`（三者一起改）；
   - **逐克隆评估**：每次只把单个克隆文档加入原始语料跑指定算法（不把全部克隆一起塞进去，
     避免克隆单元把 df 阈值抬高、把真重复特征“刷成常见”而虚低召回）；
   - **同一个组里同时出现原成员与克隆成员**记命中；
@@ -204,15 +211,23 @@ dv bench --repo R --index path/to/scip.json [--layers samename@1,fieldset@1] \
   `stale_ignored`（`verdict_files_total` 是读到的判断文件总数）。
   **注意**：这是已被人看过的候选，不是随机抽样，只能当参考，不是总体 precision。
 
-局限：植入克隆只覆盖程序能写的变异族（copy/rename），不替代真实仓库的人工标注；
+局限：植入克隆只覆盖程序能写的变异族，不替代真实仓库的人工标注；
 克隆源是 `scipdesc.is_unit_desc` 认可的定义单元（字段/类型成员不在内）；逐克隆评估的
-运行次数 = `(1 + 2×clones) × 算法数`，大语料上请调小 `--clones`。
+运行次数 = `(1 + 5×clones) × 算法数`，大语料上请调小 `--clones`。
+**这个 bench 是回归基准，不是召回证明**：`rename_fields_const` 仍然大量抓不到
+（`x*0.13` vs `x*0.15` 这类没有共享字段/共享字面量的改写完全无信号）。
+
 当前基线（仅验证基准可用，见 `tests/test_bench.py` / `tests/test_demo.py`）：
 
-| 语料 | `samename@1` copy / rename | `fieldset@1` copy / rename |
+| 语料 | 层 | copy / rename / rename_fields / const_change / rename_fields_const |
 |---|---|---|
-| `tests/fixtures/tiny`（3 个函数单元） | 1.0 / 0.0 | 0.6667 / 0.6667 |
-| `examples/shop`（4 个函数单元） | 1.0 / 0.0 | 1.0 / 1.0 |
+| `tests/fixtures/tiny`（3 个函数单元） | `samename@1` | 1.0 / 0.0 / 0.0 / 0.0 / 0.0 |
+| `tests/fixtures/tiny` | `fieldset@2` | 0.6667 / 0.6667 / 0.6667 / 0.6667 / 0.0 |
+| `examples/shop`（4 个函数单元） | `samename@1` | 1.0 / 0.0 / 0.0 / 0.0 / 0.0 |
+| `examples/shop` | `fieldset@2` | 1.0 / 1.0 / 1.0 / 1.0 / 0.25 |
+
+字面量特征让 `rename_fields` / `const_change` 从「完全抓不到」变成「可抓」，
+但最难一档仍低——这正是 v2 的天花板，不要拿 copy/rename 数字代表真实召回。
 
 真实仓库基线需要在大仓库上跑一次并把 `bench.json` 存进仓库/文档。
 

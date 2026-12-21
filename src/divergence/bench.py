@@ -1,9 +1,13 @@
 """候选算法的基准（bench）：召回、标签精度、成本。
 
 指标都是**可复现**的（固定 seed、无网络）：
-1. **召回（植入克隆）**：从索引里抽若干定义单元，各自克隆出新的「文件」：
-   - `copy`：复制一份、名字不变 → 测「同名」类信号；
-   - `rename`：复制一份、把函数名改成 `<原名>_clone` → 测「形状/字段」类信号（改名也抓得到吗）。
+1. **召回（植入克隆）**：从索引里抽若干定义单元，各自克隆出新的「文件」，同时提供
+   一份只改了对应标识符/常量的合成源码（让字面量特征也能被公平评估）：
+   - `copy`：复制一份、名字不变；
+   - `rename`：只把函数名改成 `<原名>_clone`（引用不变）；
+   - `rename_fields`：改名 + 把读到的字段符号换成克隆专有符号（同字段信号失效）；
+   - `const_change`：改名 + 把一个数值字面量改掉（字段信号仍在，常量不同）；
+   - `rename_fields_const`：改名 + 换字段 + 改常量（最苛刻：只剩其他共享字面量可用）。
    每个克隆**单独**加入原始语料后跑候选算法（一次只加一个克隆，避免多个克隆一起把 df 阈值
    抬高而虚低召回）；同一个组里同时出现「原成员」和「克隆成员」记为一次命中。
    召回率 = 命中 / 植入数（按变体、按算法分开统计）。
@@ -26,11 +30,14 @@ from .algorithms import contract
 from .dataset import ListDataset
 from .jsonio import load_json, load_jsonl
 from .layout import Layout
+from .files import read_lines
 from .model import format_member, member_key
 from .params import ParamError
-from .scipdesc import (desc_of, is_unit_desc, range_lines, short_name, split_sym)
+from .scipdesc import (desc_of, is_feature_desc, is_unit_desc,
+                       range_lines, short_name, split_sym)
 
-VARIANTS = ("copy", "rename")
+VARIANTS = ("copy", "rename", "rename_fields", "const_change",
+            "rename_fields_const")
 
 
 class BenchError(Exception):
@@ -68,12 +75,39 @@ def _rename_symbol(sym, old_path, new_path, new_name):
     return s[:len(s) - len(desc)] + new_desc
 
 
-def _make_clone(doc, occ_index, new_path, rename):
+def _rename_feature_symbol(sym):
+    """把字段/属性符号换成克隆专有符号（保证仍是 feature 而不是 unit）。"""
+    desc = desc_of(sym)
+    if not desc or not is_feature_desc(desc):
+        return sym
+    prefix = sym[:len(sym) - len(desc)]
+    if "#" in desc:
+        head, _, tail = desc.partition("#")
+        return prefix + "Clone" + head + "#" + tail
+    return prefix + "CloneHolder#Clone" + desc
+
+
+def _new_literal(lines):
+    """把单元源码里的第一个数值字面量改掉；返回新行列表（没数字则原样返回）。"""
+    import re as _re
+    num = _re.compile(r"(?<![\w.])\d+(?:\.\d+)?")
+    for i, line in enumerate(lines):
+        m = num.search(line)
+        if m:
+            out = list(lines)
+            out[i] = line[:m.start()] + m.group(0) + "1" + line[m.end():]
+            return out
+    return list(lines)
+
+
+def _make_clone(doc, occ_index, new_path, variant, repo):
+    """造一份克隆 SCIP 文档 + 对应合成源码行；返回 (doc, source_lines)。"""
     o = doc["occurrences"][occ_index]
     er = o.get("enclosing_range") or o.get("range")
     s0, e0 = range_lines(er)
     old_path = doc.get("relative_path") or ""
-    if not rename:
+    rename_func = variant != "copy"
+    if not rename_func:
         new_sym = o["symbol"].replace("`%s`/" % old_path, "`%s`/" % new_path)
     else:
         new_sym = _rename_symbol(o["symbol"], old_path, new_path, "_clone")
@@ -82,15 +116,30 @@ def _make_clone(doc, occ_index, new_path, rename):
         "range": list(o.get("range") or [s0, 0, e0, 1]),
         "enclosing_range": list(er),
     }]
+    renamed_features = set()
     for other in doc.get("occurrences") or []:
         if (other.get("symbol_roles") or 0) & 1:
             continue
         r = other.get("range") or []
-        if not r:
+        if not r or not (s0 <= int(r[0]) <= e0):
             continue
-        if s0 <= int(r[0]) <= e0:
-            occs.append(copy.deepcopy(other))
-    return {"relative_path": new_path, "occurrences": occs}
+        item = copy.deepcopy(other)
+        if variant in ("rename_fields", "rename_fields_const"):
+            new_s = _rename_feature_symbol(item.get("symbol", ""))
+            if new_s != item.get("symbol", ""):
+                renamed_features.add(new_s)
+                item["symbol"] = new_s
+        occs.append(item)
+    for sym in sorted(renamed_features):       # 让克隆字段在索引里也是「仓库内已定义」
+        occs.append({"symbol": sym, "symbol_roles": 1, "range": [s0, 0, s0, 0]})
+
+    original = read_lines(repo, old_path) or []
+    unit_lines = original[s0:e0 + 1]
+    if variant in ("const_change", "rename_fields_const"):
+        unit_lines = _new_literal(unit_lines)
+    source = list(original)
+    source[s0:e0 + 1] = unit_lines
+    return {"relative_path": new_path, "occurrences": occs}, source
 
 
 def _labels(layout):
@@ -183,10 +232,12 @@ def run(repo, index_path, layers=None, clone_count=24, seed=0, log=None):
         for v in VARIANTS:
             clone_path = "src/bench_clones/clone_%03d_%s.ts" % (i, v)
             new_name = name if v == "copy" else name + "_clone"
+            clone_doc, clone_lines = _make_clone(docs[di], oi, clone_path, v, repo)
             planted.append({
                 "variant": v, "original": (path, name),
                 "clone": (clone_path, new_name),
-                "doc": _make_clone(docs[di], oi, clone_path, v == "rename"),
+                "doc": clone_doc,
+                "sources": {clone_path: clone_lines},
             })
 
     report = {
@@ -198,7 +249,7 @@ def run(repo, index_path, layers=None, clone_count=24, seed=0, log=None):
     for res in resolved:
         # 基线：原始语料（不给克隆）上的组数与诊断
         t0 = time.time()
-        base_out = res.algo.run(ListDataset(docs, kept), res.params) or {}
+        base_out = res.algo.run(ListDataset(docs, kept, repo=repo), res.params) or {}
         base_seconds = time.time() - t0
         base_groups = contract.normalize_groups(base_out.get("groups"), where=res.label)
 
@@ -207,7 +258,8 @@ def run(repo, index_path, layers=None, clone_count=24, seed=0, log=None):
         for p in planted:
             v = p["variant"]
             by_variant[v]["total"] += 1
-            ds = ListDataset(list(docs) + [p["doc"]], kept)
+            ds = ListDataset(list(docs) + [p["doc"]], kept, repo=repo,
+                             sources=p["sources"])
             t0 = time.time()
             out = res.algo.run(ds, res.params) or {}
             total_seconds += time.time() - t0

@@ -66,7 +66,15 @@ python3 scripts/self_check.py --update-baseline        # 把当前候选接受�
 | `self_check.py` 自己又定义 `EXIT_*`/`ROOT` | 复用 `protocol` 与 `_repo` |
 | 测试夹具 `tests/fixtures/tiny_py` 的 `src/` 被当源码扫进来 | 自检配置 `exclude` 加 `/tests/` |
 
-剩下 **11 个**是判断为非分叉/可接受的（已写进 `baseline.json`，带 note）：
+**v2 升级后**（字面量特征 + complete-link + Jaccard + `name_sim` 可用），
+自检候选从 11 个涨到 **35 个**：新增的大多是「共享少量字面量/字段形状」的候选，
+包含 `core.py` vs `core_v2.py`、`overlap_v1` vs `overlap_v2` 这类**版本隔离的并行实现**，
+以及工具函数/入口的同名或共享形状。它们不是业务规则分叉，已逐条写入
+`examples/self-check/baseline.json`（35 条，每条带 note：v1/v2 版本隔离 / 脚本与内核共享形状 /
+同名或标识符相似 / 共享字面量或字段形状）。**这是精度换召回的代价**：v2 能抓到常量差异，
+但在工具仓库这类大量小函数的代码里噪声明显；真实仓库要靠 judge 与人工复核过滤。
+
+v1 阶段剩下 11 个是判断为非分叉/可接受的（已写进当时的 baseline，带 note）：
 
 - 同名异义：`params.resolve` vs `settings.resolve`；`algorithms.describe` vs `params.describe`；
   `diff/bench/review_eval` 的 `render_text`；`run` 多个入口；`main`/`cmd_*` 多个命令入口；

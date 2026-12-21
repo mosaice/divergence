@@ -67,7 +67,7 @@ class BundleTest(unittest.TestCase):
     def test_truncation_notes(self):
         p = _bparams(context=0, member_lines=2, max_members=1)
         text = bundle.render(self.repo, self._cand(), p)
-        self.assertIn("（共 3 个成员，下面只列前 1 个）", text)
+        self.assertIn("（共 3 个成员，下面只列前 1 个；未列出：", text)
         self.assertIn("片段截断", text)
 
     def test_missing_source_is_noted(self):

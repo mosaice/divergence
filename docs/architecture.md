@@ -214,6 +214,8 @@ cli ─┬─ pipeline ─┬─ adapters ── indexfile
 | 清除人工结论为空、缺 versions 不可比 | `tests/test_store_diff.py` |
 | bench 标签过滤（孤儿/过期）与夹具基线 | `tests/test_bench.py` |
 | 离线 demo 全链路（scan → canned judge → 快照 → 报告）与示例 bench 基线 | `tests/test_demo.py` |
+| v2 字面量特征 / complete-link / 同文件开关 / merge 分层截断 / Jaccard / 分数归一化 / `name_sim` | `tests/test_algorithms.py`（`FieldsetV2Test`、`MergeV2Test`） |
+| bench 五种变异族（copy / rename / rename_fields / const_change / rename_fields_const） | `tests/test_bench.py`、`tests/test_demo.py` |
 | 自检脚本（基线/更新/缺工具跳过）与 Python 夹具/档案 | `tests/test_self_check.py`、`tests/test_py_fixture.py`、`tests/test_profiles.py` |
 
 行为类不变量（状态、stale、key 身份、key 稳定、diff 判定、校验窗口、bench）在

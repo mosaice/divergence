@@ -135,7 +135,7 @@ def run_scan(repo, cfg, layout, log, *, index=None, adapter=None, layers=None,
         path = os.path.join(layout.layers_dir, name)
         if os.path.isdir(path) and name not in expected_dirs:
             shutil.rmtree(path, ignore_errors=True)    # 算法选择变了的旧层目录
-    data = Dataset(layout.scip_json, cfg.kept)
+    data = Dataset(layout.scip_json, cfg.kept, repo=repo)
     groups_in = []
     layer_sec = {}
     layer_meta = []
