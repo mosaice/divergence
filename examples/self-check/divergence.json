@@ -1,0 +1,24 @@
+{
+  "adapter": {
+    "name": "scip-python"
+  },
+  "index": {
+    "profile": "py",
+    "include": [
+      "src/",
+      "scripts/"
+    ],
+    "exclude": [
+      "\\\\.test\\\\.",
+      "\\\\.spec\\\\.",
+      "/__tests__/",
+      "/e2e/",
+      "\\\\.generated\\\\.",
+      "\\\\.d\\\\.ts$",
+      "/node_modules/",
+      "/dist/",
+      "\\\\.test-support\\\\.",
+      "/tests/"
+    ]
+  }
+}

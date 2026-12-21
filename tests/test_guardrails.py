@@ -160,7 +160,8 @@ class GuardrailMutationTest(unittest.TestCase):
 class WorkflowFilesTest(unittest.TestCase):
     def test_gate_files_exist_and_are_executable(self):
         rels = ["scripts/ci.sh", "scripts/gate.py", "scripts/ai_review.py",
-                "scripts/review_eval.py", ".githooks/pre-commit", ".githooks/pre-push"]
+                "scripts/review_eval.py", "scripts/self_check.py",
+                ".githooks/pre-commit", ".githooks/pre-push"]
         for rel in rels:
             path = os.path.join(ROOT, rel)
             self.assertTrue(os.path.isfile(path), "缺文件：" + rel)
@@ -186,6 +187,7 @@ class WorkflowFilesTest(unittest.TestCase):
             gate = fh.read()
         self.assertIn('"discover"', gate)
         self.assertIn("tests.test_architecture", gate)
+        self.assertIn("scripts/self_check.py", gate)
 
     def test_pre_push_blocks_main(self):
         hook = os.path.join(ROOT, ".githooks", "pre-push")

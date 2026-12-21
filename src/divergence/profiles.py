@@ -7,7 +7,7 @@ SCIP 的符号描述符语法（`/` 命名空间、`#` 类型成员、`.` term�
 1. **类型声明的识别**（`typedecl` 要用：某一行源码是不是 interface/class/enum/type）；
 2. **成员签名的结束位置**（从定义行扫到函数体 `{` / 箭头 `=>` / 声明 `;` 之前）。
 
-这两件事由档案提供。内置只有 `ts`（覆盖 TS/JS 语法）。换语言、没有对应档案时：
+这两件事由档案提供。内置 `ts`（TS/JS）与 `py`（Python）。换语言、没有对应档案时：
 - 可关掉类型定义一节：`bundle.types: false`；
 - 或在这里加一个档案并配置 `index.profile`，核心代码一行不改。
 """
@@ -51,10 +51,10 @@ class TsProfile(Profile):
     def scan_signature(self, lines, start, end):
         last = min(end - 1, len(lines) - 1)
         i = max(0, start)
+        depth_p = depth_b = depth_c = 0          # 括号深度跨行延续
         while i <= last:
             line = lines[i]
             j = 0
-            depth_p = depth_b = depth_c = 0
             while j < len(line):
                 ch = line[j]
                 if ch in "'\"`":
@@ -99,8 +99,62 @@ class TsProfile(Profile):
         return last, len(lines[last])
 
 
+class PyProfile(Profile):
+    """Python：`class Name` 是类型声明；成员签名止于行尾深度 0 的 `:`。"""
+    name = "py"
+    _CLASS_RE = re.compile(r"^\s*class\s+([A-Za-z_]\w*)")
+
+    def type_decl(self, text):
+        m = self._CLASS_RE.match(text or "")
+        if not m:
+            return None, None
+        return "class", m.group(1)
+
+    def scan_signature(self, lines, start, end):
+        last = min(end - 1, len(lines) - 1)
+        i = max(0, start)
+        depth_p = depth_b = depth_c = 0          # 括号深度跨行延续
+        while i <= last:
+            line = lines[i]
+            j = 0
+            while j < len(line):
+                ch = line[j]
+                if ch in "'\"":
+                    quote = ch
+                    j += 1
+                    while j < len(line):
+                        if line[j] == "\\":
+                            j += 2
+                            continue
+                        if line[j] == quote:
+                            j += 1
+                            break
+                        j += 1
+                    continue
+                if ch == "#":
+                    break
+                if ch == "(":
+                    depth_p += 1
+                elif ch == ")":
+                    depth_p = max(0, depth_p - 1)
+                elif ch == "[":
+                    depth_b += 1
+                elif ch == "]":
+                    depth_b = max(0, depth_b - 1)
+                elif ch == "{":
+                    depth_c += 1
+                elif ch == "}":
+                    depth_c = max(0, depth_c - 1)
+                elif ch == ":" and depth_p == 0 and depth_b == 0 and depth_c == 0:
+                    return i, j
+                j += 1
+            i += 1
+        return last, len(lines[last])
+
+
 PROFILES = {
     TsProfile.name: TsProfile(),
+    PyProfile.name: PyProfile(),
 }
 
 

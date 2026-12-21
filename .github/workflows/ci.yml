@@ -32,3 +32,26 @@ jobs:
           else
             python3 scripts/gate.py --force deep
           fi
+
+  self-check:
+    # 自检（dogfood）：scip-python 索引本仓库 → dv scan → 与 examples/self-check/baseline.json 对比
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install scip-python (via pnpm) + scip CLI
+        run: |
+          npm install -g pnpm@12.30.1
+          TC="$RUNNER_TEMP/tc"
+          mkdir -p "$TC/node" "$TC/bin"
+          printf '{"private":true}\n' > "$TC/node/package.json"
+          (cd "$TC/node" && pnpm add @sourcegraph/scip-python@0.6.8)
+          curl -fsSL https://github.com/sourcegraph/scip/releases/download/v0.10.0/scip-linux-amd64.tar.gz \
+            | tar xz -C "$TC/bin"
+          "$TC/bin/scip" --version
+      - name: Self-check (scip-python)
+        env:
+          DIVERGENCE_TOOLCHAIN: ${{ runner.temp }}/tc
+        run: python3 scripts/self_check.py --quiet

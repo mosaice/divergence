@@ -106,7 +106,7 @@ class CliTest(unittest.TestCase):
 
         p = dv(self.repo, "adapters", "--json")
         names = [r["name"] for r in json.loads(p.stdout)]
-        self.assertEqual(names, ["prebuilt", "scip-typescript"])
+        self.assertEqual(names, ["prebuilt", "scip-python", "scip-typescript"])
         p = dv(self.repo, "adapters")
         self.assertIn("prebuilt", p.stdout)
 

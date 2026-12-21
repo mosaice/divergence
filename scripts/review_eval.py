@@ -26,8 +26,8 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ai_review as ar  # noqa: E402
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.dirname(HERE)
+from _repo import HERE, ROOT  # noqa: E402
+
 DEFAULT_CASES = os.path.join(HERE, "review_eval_cases.jsonl")
 
 

@@ -41,3 +41,12 @@ EXIT_FINDINGS = 1
 EXIT_USAGE = 2
 EXIT_MISSING = 3
 EXIT_JUDGE_FAIL = 4
+
+
+def count_states(forks):
+    """按五态计数（缺省归「未判断」）；只保留出现过的状态，顺序固定。"""
+    raw = {}
+    for f in forks or ():
+        state = f.get("state") or STATUS_UNJUDGED
+        raw[state] = raw.get(state, 0) + 1
+    return {k: raw.get(k, 0) for k in STATUSES if raw.get(k, 0)}

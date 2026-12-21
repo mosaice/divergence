@@ -74,7 +74,7 @@ AI can now generate plausible code faster than humans can review it. The failure
 - **Humans can always override**: `dv verdict <cid|key>` is keyed by the stable `key`, shows up in the next snapshot, and wins over the model.
 - **Built to evolve**: algorithms and merge are registered by `name@version` with `impl_sha` fingerprints; a parameter or version change is visible in the comparability check of `dv diff` — no silent mixing of different standards.
 
-More: [architecture](docs/architecture.md) · [algorithm contract, versions, bench](docs/algorithm.md) · [judge protocol](docs/protocol/30-judge.md) · [agent rules](AGENTS.md) · [quality gates](docs/workflow.md)
+More: [architecture](docs/architecture.md) · [algorithm contract, versions, bench](docs/algorithm.md) · [judge protocol](docs/protocol/30-judge.md) · [agent rules](AGENTS.md) · [quality gates](docs/workflow.md) · [Python self-check](docs/self-check.md)
 
 ## Limitations
 
@@ -88,7 +88,8 @@ More: [architecture](docs/architecture.md) · [algorithm contract, versions, ben
 ## Quality gates (all free, zero dependencies)
 
 - **pre-commit hook**: compile staged files + architecture fitness + guardrail mutation tests + invariant numbering (~1 s).
-- **`sh scripts/ci.sh`**: tiered gate (`fast` / `full` / `deep`) by changed paths; `deep` runs all tests, CLI smoke, bench smoke.
+- **`sh scripts/ci.sh`**: tiered gate (`fast` / `full` / `deep`) by changed paths; `deep` runs all tests, CLI smoke, bench smoke, and the Python self-check when its tools are available.
+- **Python self-check** (`python3 scripts/self_check.py`): `scip-python` indexes this repo, scans for candidates and compares against a baseline — runs in CI (`self-check` job) and in `deep` gate. See [`docs/self-check.md`](docs/self-check.md).
 - **CI (GitHub Actions)**: same entry point on Python 3.9 / 3.12 / 3.13; optional AI review on PRs (shadow mode).
 - **Rules have one source**: `AGENTS.md` + `docs/architecture.md` + `tests/test_architecture.py` (with mutation tests proving each rule fires).
 

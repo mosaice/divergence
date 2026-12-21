@@ -76,7 +76,7 @@ AI 生成代码的速度已经超过人能逐行审核的速度。它带来的�
 - **人永远能覆盖**：`dv verdict <cid|key>` 按稳定 `key` 归属，进入下一期快照，优先于 AI。
 - **为演进设计**：算法与 merge 按 `name@version` 注册并带 `impl_sha` 指纹；版本/参数一变，`dv diff` 的可比性检查就会明说——不会悄悄混用两套标准。
 
-更多：[架构与约束](docs/architecture.md) · [算法契约/版本/bench](docs/algorithm.md) · [判断协议](docs/protocol/30-judge.md) · [agent 规则](AGENTS.md) · [质量门禁](docs/workflow.md)
+更多：[架构与约束](docs/architecture.md) · [算法契约/版本/bench](docs/algorithm.md) · [判断协议](docs/protocol/30-judge.md) · [agent 规则](AGENTS.md) · [质量门禁](docs/workflow.md) · [Python 自检](docs/self-check.md)
 
 ## 局限
 
@@ -90,7 +90,8 @@ AI 生成代码的速度已经超过人能逐行审核的速度。它带来的�
 ## 质量门禁（全部免费、零依赖）
 
 - **pre-commit hook**：暂存 `.py` 编译 + 架构 fitness + 护栏 mutation + 不变量编号校验（约 1 秒）。
-- **`sh scripts/ci.sh`**：按改动路径自动分级（`fast` / `full` / `deep`）；`deep` 跑全部单测、CLI smoke、bench smoke。
+- **`sh scripts/ci.sh`**：按改动路径自动分级（`fast` / `full` / `deep`）；`deep` 跑全部单测、CLI smoke、bench smoke，工具可用时还会跑 Python 自检。
+- **Python 自检**（`python3 scripts/self_check.py`）：用 `scip-python` 索引本仓库→找候选→与基线对比；由 CI 的 `self-check` job 与 `deep` 层执行，见 [`docs/self-check.md`](docs/self-check.md)。
 - **CI（GitHub Actions）**：Python 3.9 / 3.12 / 3.13 跑同一入口；PR 可选 AI review（shadow）。
 - **规则唯一来源**：`AGENTS.md` + `docs/architecture.md` + `tests/test_architecture.py`（有 mutation 测试证明每条规则真会红）。
 

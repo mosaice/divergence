@@ -4,6 +4,7 @@ import shutil
 import stat
 import tempfile
 import unittest
+from unittest import mock
 
 from tests.helpers import SRC, copy_tiny  # noqa: F401
 
@@ -25,7 +26,7 @@ exit 0
 
 SCIP_SCRIPT = """#!/bin/sh
 if [ "$1" = "--version" ]; then echo "scip v0.10.0"; exit 0; fi
-echo '{"metadata":{"version":2},"documents":[]}'
+echo '{"metadata":{"version":2},"documents":[{"relative_path":"a.ts","occurrences":[]}]}'
 exit 0
 """
 
@@ -39,7 +40,7 @@ def _write_exec(path, text):
 
 class RegistryTest(unittest.TestCase):
     def test_names_and_unknown(self):
-        self.assertEqual(adapters.names(), ["prebuilt", "scip-typescript"])
+        self.assertEqual(adapters.names(), ["prebuilt", "scip-python", "scip-typescript"])
         a = adapters.get("prebuilt")
         self.assertIsInstance(a, adapters.Adapter)
         with self.assertRaises(adapters.AdapterError) as ctx:
@@ -116,13 +117,15 @@ class ScipTypeScriptTest(unittest.TestCase):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     def test_unavailable_without_toolchain(self):
-        ok, reason = adapters.get("scip-typescript").available(Config())
+        with mock.patch.dict(os.environ, {"PATH": ""}):
+            ok, reason = adapters.get("scip-typescript").available(Config())
         self.assertFalse(ok)
         self.assertIn("scip-typescript", reason)
 
     def test_missing_one_tool_reports_it(self):
         os.remove(os.path.join(self.tc, "bin/scip"))
-        ok, reason = adapters.get("scip-typescript").available(self.cfg)
+        with mock.patch.dict(os.environ, {"PATH": ""}):
+            ok, reason = adapters.get("scip-typescript").available(self.cfg)
         self.assertFalse(ok)
         self.assertIn("bin/scip", reason)
 
@@ -166,6 +169,93 @@ class ScipTypeScriptTest(unittest.TestCase):
         with self.assertRaises(adapters.AdapterError) as ctx:
             adapters.get("scip-typescript").build(self.repo, self.out, self.cfg, QUIET)
         self.assertIn("没有产出", str(ctx.exception))
+
+
+PY_SCRIPT = """#!/bin/sh
+if [ "$1" = "--version" ]; then echo "scip-python 0.6.8"; exit 0; fi
+echo "$@" >> "%(record)s"
+out=""
+while [ $# -gt 0 ]; do
+  if [ "$1" = "--output" ]; then out="$2"; shift; fi
+  shift
+done
+printf 'SCIP' > "$out"
+exit 0
+"""
+
+
+class ScipPythonTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="dv_scip_py_")
+        self.repo = copy_tiny(os.path.join(self.tmp, "repo"))
+        self.tc = os.path.join(self.tmp, "tc")
+        self.record = os.path.join(self.tmp, "args.txt")
+        _write_exec(os.path.join(self.tc, "node/node_modules/.bin/scip-python"),
+                    PY_SCRIPT % {"record": self.record})
+        _write_exec(os.path.join(self.tc, "bin/scip"), SCIP_SCRIPT)
+        self.cfg = Config({"adapter": {"toolchain": self.tc, "name": "scip-python"}})
+        self.out = os.path.join(self.tmp, "out")
+        os.makedirs(self.out)
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_unavailable_without_tools(self):
+        with mock.patch.dict(os.environ, {"PATH": ""}):
+            ok, reason = adapters.get("scip-python").available(Config())
+        self.assertFalse(ok)
+        self.assertIn("scip-python", reason)
+        self.assertIn("pnpm add -g @sourcegraph/scip-python", reason)
+
+    def test_missing_one_tool_reports_it(self):
+        os.remove(os.path.join(self.tc, "bin/scip"))
+        with mock.patch.dict(os.environ, {"PATH": ""}):
+            ok, reason = adapters.get("scip-python").available(self.cfg)
+        self.assertFalse(ok)
+        self.assertIn("bin/scip", reason)
+        self.assertNotIn("scip-python（", reason)
+
+    def test_available_and_version(self):
+        a = adapters.get("scip-python")
+        self.assertEqual(a.available(self.cfg), (True, ""))
+        ver = a.version(self.cfg)
+        self.assertIn("0.6.8", ver)
+        self.assertIn("v0.10.0", ver)
+
+    def test_build_runs_indexer_and_export(self):
+        a = adapters.get("scip-python")
+        meta = a.build(self.repo, self.out, self.cfg, QUIET)
+        self.assertEqual(meta["adapter"], "scip-python")
+        self.assertIn("0.6.8", meta["adapter_version"])
+        self.assertTrue(os.path.exists(os.path.join(self.out, "scip.json")))
+        self.assertTrue(os.path.exists(os.path.join(self.out, "index.scip")))
+        with open(self.record, encoding="utf-8") as fh:
+            args = fh.read()
+        self.assertIn("index", args)
+        self.assertIn("--project-name", args)
+        self.assertIn(os.path.basename(self.repo), args)
+        self.assertIn("--output", args)
+
+    def test_indexer_failure_is_adapter_error(self):
+        _write_exec(os.path.join(self.tc, "node/node_modules/.bin/scip-python"),
+                    "#!/bin/sh\necho 'boom' >&2\nexit 3\n")
+        with self.assertRaises(adapters.AdapterError) as ctx:
+            adapters.get("scip-python").build(self.repo, self.out, self.cfg, QUIET)
+        self.assertIn("退出码 3", str(ctx.exception))
+
+    def test_missing_index_file_is_adapter_error(self):
+        _write_exec(os.path.join(self.tc, "node/node_modules/.bin/scip-python"),
+                    "#!/bin/sh\nexit 0\n")
+        with self.assertRaises(adapters.AdapterError) as ctx:
+            adapters.get("scip-python").build(self.repo, self.out, self.cfg, QUIET)
+        self.assertIn("没有产出", str(ctx.exception))
+
+    def test_empty_index_is_rejected(self):
+        _write_exec(os.path.join(self.tc, "bin/scip"),
+                    "#!/bin/sh\necho '{\"documents\": []}'\nexit 0\n")
+        with self.assertRaises(adapters.AdapterError) as ctx:
+            adapters.get("scip-python").build(self.repo, self.out, self.cfg, QUIET)
+        self.assertIn("没有任何 documents", str(ctx.exception))
 
 
 if __name__ == "__main__":

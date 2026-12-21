@@ -15,7 +15,7 @@ PKG = os.path.join(SRC, PKG_NAME)
 
 # ---- 分层（数字越小越底层；只允许依赖同层或更低层）----
 KERNEL = {"protocol", "model", "layout", "config", "log", "indexfile",
-          "jsonio", "langs", "params", "scipdesc"}
+          "jsonio", "langs", "params", "scipdesc", "files"}
 PRODUCERS = {"profiles", "adapters", "algorithms", "dataset", "typedecl"}
 STAGES = {"bundle", "judge", "store", "diff", "render", "settings", "bench"}
 ORCH = {"pipeline", "cli", "doctor", "demo", "__main__"}
@@ -368,6 +368,7 @@ class DocsTest(unittest.TestCase):
         "AGENTS.md",
         "docs/architecture.md",
         "docs/algorithm.md",
+        "docs/self-check.md",
         "docs/protocol/00-pipeline.md",
         "docs/protocol/10-index.md",
         "docs/protocol/20-bundle.md",
@@ -383,12 +384,13 @@ class DocsTest(unittest.TestCase):
         with open(os.path.join(ROOT, "README.md"), encoding="utf-8") as fh:
             readme = fh.read()
         for needle in ("docs/architecture.md", "docs/algorithm.md", "AGENTS.md",
-                       "docs/protocol/30-judge.md", "README.zh-CN.md", "LICENSE"):
+                       "docs/protocol/30-judge.md", "README.zh-CN.md", "LICENSE",
+                       "docs/self-check.md"):
             self.assertIn(needle, readme)
         with open(os.path.join(ROOT, "README.zh-CN.md"), encoding="utf-8") as fh:
             zh = fh.read()
         for needle in ("README.md", "docs/architecture.md", "docs/algorithm.md",
-                       "AGENTS.md", "LICENSE"):
+                       "AGENTS.md", "LICENSE", "docs/self-check.md"):
             self.assertIn(needle, zh)
 
 

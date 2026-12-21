@@ -22,8 +22,10 @@ import re
 import subprocess
 import sys
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SRC = os.path.join(ROOT, "src")
+_SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+if _SCRIPT_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPT_DIR)
+from _repo import ROOT, SRC  # noqa: E402
 
 HIGH_RISK = (
     "src/divergence/protocol.py",
@@ -47,10 +49,12 @@ HIGH_RISK = (
     "scripts/gate.py",
     "scripts/ai_review.py",
     "scripts/review_eval.py",
+    "scripts/self_check.py",
+    "scripts/_repo.py",
 )
 DOC_ONLY = re.compile(r"^(?:docs/|.*\.md$)")
 TIERS = ("fast", "full", "deep")
-_RANK = {"fast": 0, "full": 1, "deep": 2}
+_TIER_RANK = {"fast": 0, "full": 1, "deep": 2}
 
 
 def _env():
@@ -123,6 +127,8 @@ def run_deep(py):
          [py, "-m", "divergence", "bench", "--index",
           "tests/fixtures/tiny/index.json", "--quiet", "--json"], env=env,
          quiet_stdout=True)
+    _run("self-check（scip-python 自检；工具缺失时跳过）",
+         [py, "scripts/self_check.py", "--quiet", "--allow-missing"], env=env)
     if env.get("AI_REVIEW_BASE_URL") and env.get("AI_REVIEW_MODEL"):
         _run("reviewer 回归集（review_eval）",
              [py, "scripts/review_eval.py", "--json"], env=env)
@@ -148,9 +154,9 @@ def main(argv=None):
         print("  - %s" % reason)
 
     run_fast(py)
-    if _RANK[tier] >= _RANK["full"]:
+    if _TIER_RANK[tier] >= _TIER_RANK["full"]:
         run_full(py)
-    if _RANK[tier] >= _RANK["deep"]:
+    if _TIER_RANK[tier] >= _TIER_RANK["deep"]:
         run_deep(py)
     print("gate: OK (%s)" % tier)
     return 0
