@@ -70,7 +70,8 @@ python3 scripts/self_check.py --update-baseline        # 把当前候选接受�
 自检候选从 11 个涨到 **35 个**：新增的大多是「共享少量字面量/字段形状」的候选，
 包含 `core.py` vs `core_v2.py`、`overlap_v1` vs `overlap_v2` 这类**版本隔离的并行实现**，
 以及工具函数/入口的同名或共享形状。它们不是业务规则分叉，已逐条写入
-`examples/self-check/baseline.json`（35 条，每条带 note：v1/v2 版本隔离 / 脚本与内核共享形状 /
+`examples/self-check/baseline.json`（36 条，含 1 条 CI/Linux 上出现的平台差异候选，
+每条带 note：v1/v2 版本隔离 / 脚本与内核共享形状 /
 同名或标识符相似 / 共享字面量或字段形状）。**这是精度换召回的代价**：v2 能抓到常量差异，
 但在工具仓库这类大量小函数的代码里噪声明显；真实仓库要靠 judge 与人工复核过滤。
 

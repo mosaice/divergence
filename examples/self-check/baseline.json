@@ -140,6 +140,14 @@
    ],
    "note": "共享字面量/字段形状：自检基线接受，非业务规则分叉"
   },
+  "8b25e6bc5e92c946": {
+   "members": [
+    "scripts/self_check.py:51-173:main",
+    "src/divergence/diff.py:169-174:has_action",
+    "src/divergence/diff.py:177-220:render_text"
+   ],
+   "note": "CI/Linux 平台差异导致的共享字面量/字段形状组（self_check.main 与 diff 助手）；非业务规则分叉"
+  },
   "93e0f6df92db80f8": {
    "members": [
     "src/divergence/cli.py:149-201:cmd_judge",
