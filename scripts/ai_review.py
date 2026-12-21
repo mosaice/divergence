@@ -34,14 +34,16 @@ import time
 import urllib.error
 import urllib.request
 
-EXIT_OK = 0
-EXIT_BLOCKING = 1
-EXIT_USAGE = 2
-EXIT_MISSING = 3
-EXIT_REVIEW_FAIL = 4
+import _repo  # noqa: E402  把 scripts/ 与 src/ 放进 sys.path
+from _repo import ROOT  # noqa: E402
 
-SEVERITIES = ("blocking", "should-fix", "nit")
-_RANK = {"blocking": 0, "should-fix": 1, "nit": 2}
+# 退出码/严重度取自协议唯一来源（protocol.py）；此处只起别名以对应 review 语义
+from divergence.protocol import (EXIT_FINDINGS as EXIT_BLOCKING,  # noqa: E402
+                                 EXIT_JUDGE_FAIL as EXIT_REVIEW_FAIL,
+                                 EXIT_MISSING, EXIT_OK, EXIT_USAGE)
+# review 发现的级别与 judge 判断枚举不同（blocking/should-fix/nit vs high/medium/low）
+FINDING_SEVERITIES = ("blocking", "should-fix", "nit")
+_SEVERITY_RANK = {"blocking": 0, "should-fix": 1, "nit": 2}
 GUIDELINE_FILES = ("AGENTS.md", "docs/architecture.md")
 
 _SECRET_PATTERNS = (
@@ -186,7 +188,7 @@ def parse_findings(text):
         except (TypeError, ValueError):
             dropped += 1
             continue
-        if sev not in SEVERITIES or not msg:
+        if sev not in FINDING_SEVERITIES or not msg:
             dropped += 1
             continue
         line = item.get("line")
@@ -203,7 +205,8 @@ def parse_findings(text):
 
 def filter_findings(findings, min_confidence, max_findings):
     kept = [f for f in findings if f["confidence"] >= min_confidence]
-    kept.sort(key=lambda f: (_RANK[f["severity"]], -f["confidence"], f["file"], f["line"] or 0))
+    kept.sort(key=lambda f: (_SEVERITY_RANK[f["severity"]], -f["confidence"],
+                              f["file"], f["line"] or 0))
     return kept[:max_findings]
 
 

@@ -7,7 +7,6 @@
 """
 import os
 import shutil
-import subprocess
 import tempfile
 
 from . import config as config_mod
@@ -38,12 +37,11 @@ def examples_dir():
     raise DemoError("找不到 examples/shop：请在仓库根目录运行，或用 DIVERGENCE_EXAMPLES 指向它")
 
 
-def _git(repo, *args):
-    proc = subprocess.run(["git", "-C", repo] + list(args), stdout=subprocess.PIPE,
-                          stderr=subprocess.PIPE, universal_newlines=True)
-    if proc.returncode != 0:
-        raise DemoError("git %s 失败：%s" % (" ".join(args), proc.stderr.strip()))
-    return proc.stdout
+def _git_or_fail(repo, *args):
+    rc, out, err = store.git(repo, *args)
+    if rc != 0:
+        raise DemoError("git %s 失败：%s" % (" ".join(args), err.strip()))
+    return out
 
 
 def run(workdir=None, log=None):
@@ -60,11 +58,11 @@ def run(workdir=None, log=None):
         shutil.copyfile(os.path.join(src, "scip.json"), os.path.join(work, "scip.json"))
         with open(os.path.join(work, ".gitignore"), "w", encoding="utf-8") as fh:
             fh.write(WORKDIR_NAME + "/\n")
-        _git(work, "init", "-q")
-        _git(work, "config", "user.email", "demo@example.invalid")
-        _git(work, "config", "user.name", "dv demo")
-        _git(work, "add", "-A")
-        _git(work, "commit", "-qm", "demo: shop example")
+        _git_or_fail(work, "init", "-q")
+        _git_or_fail(work, "config", "user.email", "demo@example.invalid")
+        _git_or_fail(work, "config", "user.name", "dv demo")
+        _git_or_fail(work, "add", "-A")
+        _git_or_fail(work, "commit", "-qm", "demo: shop example")
 
         cfg = config_mod.Config()
         layout = layout_mod.Layout(work)

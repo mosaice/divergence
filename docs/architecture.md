@@ -26,7 +26,7 @@
 
 | 层 | 模块 | 职责 |
 |---|---|---|
-| **L0 内核** | `protocol` `params` `scipdesc` `model` `layout` `config` `log` `indexfile` `jsonio` `langs` | 协议版本/标准常量、参数 Spec、SCIP 描述符语法、成员地址与稳定 key、目录布局、配置、日志、索引读取、JSON 读写、围栏语言名。**不依赖任何内部模块** |
+| **L0 内核** | `protocol` `params` `scipdesc` `model` `layout` `config` `log` `indexfile` `jsonio` `langs` `files` | 协议版本/标准常量、参数 Spec、SCIP 描述符语法、成员地址与稳定 key、目录布局、配置、日志、索引读取、JSON 读写、围栏语言名。**不依赖任何内部模块** |
 | **L1 产出** | `algorithms/*` `dataset` `profiles` `adapters/*` `typedecl` | 候选算法（可多版本）、算法输入 `Dataset`、语言档案、索引适配器、类型定义一节 |
 | **L2 阶段** | `bundle` `judge` `store` `diff` `render` `settings` `bench` | 材料包、判断协议与编排、快照/汇总、两期对比、渲染、配置→生效设置、基准 |
 | **L3 编排** | `pipeline` `cli` `doctor` `demo` `__main__` | 串阶段、参数解析与输出、退出码、环境自检、离线 demo |
@@ -70,7 +70,7 @@ cli ─┬─ pipeline ─┬─ adapters ── indexfile
 | `model.py` | 成员串 `文件:起-止:名字` 解析/格式化、稳定 `key`、重叠率、`cid` |
 | `layout.py` | `.divergence/` 下所有路径的唯一拼装处（含按 key 命名的材料包/判断路径） |
 | `config.py` | `DEFAULTS` 唯一来源（**只含选择/口径/运营项，不含算法参数默认值**）、加载、`kept(path)`、`with_overrides` |
-| `jsonio.py` / `indexfile.py` / `langs.py` / `log.py` | JSON(L) 读写 / SCIP 读取（ijson 可选回退）/ 围栏语言 / stderr 日志 |
+| `jsonio.py` / `indexfile.py` / `langs.py` / `log.py` / `files.py` | JSON(L) 读写 / SCIP 读取（ijson 可选回退）/ 围栏语言 / stderr 日志 / 源码按行读取 |
 | `dataset.py` | 算法输入：`Dataset(scip_json, kept)`、`ListDataset(docs, kept)` |
 | `algorithms/__init__.py` | 版本化注册表：`name@version`、resolve、`impl_sha`、`describe` |
 | `algorithms/contract.py` | 输出格式合同：`normalize_group(s)`、`validate_candidate(s)` |
@@ -214,6 +214,7 @@ cli ─┬─ pipeline ─┬─ adapters ── indexfile
 | 清除人工结论为空、缺 versions 不可比 | `tests/test_store_diff.py` |
 | bench 标签过滤（孤儿/过期）与夹具基线 | `tests/test_bench.py` |
 | 离线 demo 全链路（scan → canned judge → 快照 → 报告）与示例 bench 基线 | `tests/test_demo.py` |
+| 自检脚本（基线/更新/缺工具跳过）与 Python 夹具/档案 | `tests/test_self_check.py`、`tests/test_py_fixture.py`、`tests/test_profiles.py` |
 
 行为类不变量（状态、stale、key 身份、key 稳定、diff 判定、校验窗口、bench）在
 `tests/test_judge.py`、`tests/test_store_diff.py`、`tests/test_algorithms.py`、`tests/test_bench.py`、

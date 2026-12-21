@@ -41,15 +41,17 @@ sh scripts/ci.sh                      # 自动分级跑 L1（与 CI 同一入口
 |---|---|---|
 | `fast` | 只改文档（`docs/`、`*.md`） | `compileall` + 架构 fitness + 护栏自测 + 规则编号一致性 |
 | `full` | 默认（常规改动 / 判断不了改动范围） | fast + `unittest discover` 全部单测 + `dv --help` smoke |
-| `deep` | 改到高风险路径（`protocol.py` `config.py` `store.py` `settings.py` `pipeline.py` `cli.py` `bundle.py` `diff.py` `render.py` `profiles.py` `adapters/` `judge/` `algorithms/`，以及规则/护栏/门禁自身：`tests/test_architecture.py` `tests/test_guardrails.py` `tests/test_invariants.py` `tests/test_review_tooling.py` `scripts/gate.py` `scripts/ai_review.py` `scripts/review_eval.py`） | full + `dv bench` 离线 smoke（+ 配了 AI review 端点时跑 `review_eval.py`） |
+| `deep` | 改到高风险路径（`protocol.py` `config.py` `store.py` `settings.py` `pipeline.py` `cli.py` `bundle.py` `diff.py` `render.py` `profiles.py` `adapters/` `judge/` `algorithms/`，以及规则/护栏/门禁自身：`tests/test_architecture.py` `tests/test_guardrails.py` `tests/test_invariants.py` `tests/test_review_tooling.py` `scripts/gate.py` `scripts/ai_review.py` `scripts/review_eval.py` `scripts/self_check.py` `scripts/_repo.py`） | full + `dv bench` 离线 smoke + `self_check.py`（工具缺失时跳过：`--allow-missing`）+ 配了 AI review 端点时 `review_eval.py` |
 
 ```bash
 python3 scripts/gate.py --changed-from origin/main   # 自动判断（默认 --changed-from HEAD）
 python3 scripts/gate.py --force deep                 # 手动跑满
 ```
 
-CI（`.github/workflows/ci.yml`）在 Python 3.9 / 3.12 / 3.13 上分别跑：PR 按 `origin/<base>`
-自动分级；push 强制 `deep`。
+CI（`.github/workflows/ci.yml`）有两个 job：
+- `gate`：Python 3.9 / 3.12 / 3.13 矩阵，PR 按 `origin/<base>` 自动分级；push 强制 `deep`；
+- `self-check`：通过 pnpm 安装 `@sourcegraph/scip-python@0.6.8` + 下载 `scip` v0.10.0，
+  跑 `python3 scripts/self_check.py --quiet`（与 `examples/self-check/baseline.json` 对比）。
 
 ### L2 `scripts/ai_review.py`（AI 语义层，免费）
 只做 LLM 擅长的语义层（架构符合性、意图、重复实现、边界/错误处理），不重复 CI 已兜底的

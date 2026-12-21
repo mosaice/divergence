@@ -8,46 +8,15 @@
 `<toolchain>/bin/scip`，找不到则退回 PATH（pnpm 全局安装默认就在 PATH 上）。
 """
 import os
-import shutil
 import subprocess
 import time
 
-from . import Adapter, AdapterError, check_scip, register, run_tool, write_meta
+from . import (Adapter, AdapterError, check_scip, node_env, register, run_tool,
+               toolchain_bins, write_meta)
 
-
-def _find(cfg, name, rel):
-    root = cfg.toolchain
-    if root:
-        path = os.path.join(root, rel)
-        if os.path.exists(path):
-            return path
-    return shutil.which(name) or ""
-
-
-class _Tool(object):
-    def __init__(self, cfg):
-        self.cfg = cfg
-        self.scip_python = _find(cfg, "scip-python",
-                                 os.path.join("node", "node_modules", ".bin",
-                                              "scip-python"))
-        self.scip = _find(cfg, "scip", os.path.join("bin", "scip"))
-
-    def missing(self):
-        out = []
-        if not self.scip_python:
-            out.append("scip-python（pnpm add -g @sourcegraph/scip-python）")
-        if not self.scip:
-            out.append("scip（GitHub release 的 scip 二进制）")
-        return out
-
-    def env(self):
-        env = self.cfg.env()
-        node_opts = env.get("NODE_OPTIONS", "")
-        if "max-old-space-size" not in node_opts:
-            heap = self.cfg.get("adapter.node_heap_mb") or 8192
-            env["NODE_OPTIONS"] = (node_opts + " " if node_opts else "") + \
-                "--max-old-space-size=%d" % int(heap)
-        return env
+_PY_INDEXER = "scip-python"
+_PY_REL = os.path.join("node", "node_modules", ".bin", "scip-python")
+_PY_HINT = "scip-python（pnpm add -g @sourcegraph/scip-python）"
 
 
 @register
@@ -56,7 +25,7 @@ class ScipPython(Adapter):
     help = "SCIP 索引（Python）：scip-python index → scip print --json；需要 scip-python 与 scip"
 
     def available(self, cfg):
-        missing = _Tool(cfg).missing()
+        _idx, _scip, missing = toolchain_bins(cfg, _PY_INDEXER, _PY_REL, _PY_HINT)
         if missing:
             return False, ("缺工具：%s（装到 PATH，或配 adapter.toolchain："
                            "<tc>/node/node_modules/.bin/scip-python 与 <tc>/bin/scip）"
@@ -64,12 +33,12 @@ class ScipPython(Adapter):
         return True, ""
 
     def version(self, cfg):
-        tool = _Tool(cfg)
+        idx, scip, _missing = toolchain_bins(cfg, _PY_INDEXER, _PY_REL, _PY_HINT)
         parts = []
-        for key, cmd in (("scip-python", [tool.scip_python, "--version"]),
-                         ("scip", [tool.scip, "--version"])):
+        for key, cmd in ((_PY_INDEXER, [idx, "--version"]),
+                         ("scip", [scip, "--version"])):
             try:
-                out = subprocess.run(cmd, env=tool.env(), stdout=subprocess.PIPE,
+                out = subprocess.run(cmd, env=node_env(cfg), stdout=subprocess.PIPE,
                                      stderr=subprocess.STDOUT, timeout=30).stdout
                 lines = out.decode("utf-8", "replace").strip().splitlines()
                 parts.append("%s=%s" % (key, lines[-1].strip() if lines else "?"))
@@ -78,19 +47,19 @@ class ScipPython(Adapter):
         return "; ".join(parts)
 
     def build(self, repo, out_dir, cfg, log):
-        tool = _Tool(cfg)
-        missing = tool.missing()
+        idx, scip, missing = toolchain_bins(cfg, _PY_INDEXER, _PY_REL, _PY_HINT)
         if missing:
             raise AdapterError("缺工具：%s" % "、".join(missing))
         t0 = time.time()
         scip_file = os.path.join(out_dir, "index.scip")
-        cmd = [tool.scip_python, "index", "--output", scip_file,
+        cmd = [idx, "index", "--output", scip_file,
                "--project-name", os.path.basename(os.path.abspath(repo))]
-        run_tool(cmd, repo, tool.env(), log, timeout=7200)
+        env = node_env(cfg)
+        run_tool(cmd, repo, env, log, timeout=7200)
         if not os.path.exists(scip_file):
             raise AdapterError("scip-python 没有产出 %s" % scip_file)
         scip_json = os.path.join(out_dir, "scip.json")
-        run_tool([tool.scip, "print", "--json", scip_file], repo, tool.env(), log,
+        run_tool([scip, "print", "--json", scip_file], repo, env, log,
                  timeout=3600, stdout_path=scip_json)
         check_scip(scip_json)
         meta = {

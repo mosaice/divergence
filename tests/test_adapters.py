@@ -117,13 +117,15 @@ class ScipTypeScriptTest(unittest.TestCase):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     def test_unavailable_without_toolchain(self):
-        ok, reason = adapters.get("scip-typescript").available(Config())
+        with mock.patch.dict(os.environ, {"PATH": ""}):
+            ok, reason = adapters.get("scip-typescript").available(Config())
         self.assertFalse(ok)
         self.assertIn("scip-typescript", reason)
 
     def test_missing_one_tool_reports_it(self):
         os.remove(os.path.join(self.tc, "bin/scip"))
-        ok, reason = adapters.get("scip-typescript").available(self.cfg)
+        with mock.patch.dict(os.environ, {"PATH": ""}):
+            ok, reason = adapters.get("scip-typescript").available(self.cfg)
         self.assertFalse(ok)
         self.assertIn("bin/scip", reason)
 
@@ -207,7 +209,8 @@ class ScipPythonTest(unittest.TestCase):
 
     def test_missing_one_tool_reports_it(self):
         os.remove(os.path.join(self.tc, "bin/scip"))
-        ok, reason = adapters.get("scip-python").available(self.cfg)
+        with mock.patch.dict(os.environ, {"PATH": ""}):
+            ok, reason = adapters.get("scip-python").available(self.cfg)
         self.assertFalse(ok)
         self.assertIn("bin/scip", reason)
         self.assertNotIn("scip-python（", reason)

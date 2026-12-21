@@ -13,7 +13,7 @@
 """
 from .model import member_key, overlap_ratio
 from .params import Spec
-from .protocol import STATUS_ACTION, STATUS_UNJUDGED, STATUSES
+from .protocol import STATUS_ACTION, STATUS_UNJUDGED, STATUSES, count_states
 
 PARAMS = {
     "match_overlap_min": Spec(float, 0.5, min=0.0, max=1.0,
@@ -149,8 +149,8 @@ def diff_forks(forks_a, forks_b, match_overlap_min=0.5):
         label = "%s→%s" % (sa, sb)
         transitions[label] = transitions.get(label, 0) + 1
 
-    counts_a = _state_counts(forks_a)
-    counts_b = _state_counts(forks_b)
+    counts_a = count_states(forks_a)
+    counts_b = count_states(forks_b)
     return {
         "match_overlap_min": match_overlap_min,
         "counts_a": counts_a,
@@ -164,14 +164,6 @@ def diff_forks(forks_a, forks_b, match_overlap_min=0.5):
         "vanished": [_brief(f) for f in vanished],
         "transitions": transitions,
     }
-
-
-def _state_counts(forks):
-    out = {}
-    for f in forks:
-        state = f.get("state") or STATUS_UNJUDGED
-        out[state] = out.get(state, 0) + 1
-    return {k: out.get(k, 0) for k in STATUSES if out.get(k, 0)}
 
 
 def has_action(result):

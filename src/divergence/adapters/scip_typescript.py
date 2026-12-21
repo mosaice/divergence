@@ -1,50 +1,18 @@
 """适配器：scip-typescript（TS / JS）。
 
-需要工具链目录里有：
-
-    <toolchain>/node/node_modules/.bin/scip-typescript
-    <toolchain>/bin/scip
+工具：<toolchain>/node/node_modules/.bin/scip-typescript 与 <toolchain>/bin/scip；
+找不到则退回 PATH。
 """
 import os
 import subprocess
 import time
 
-from . import Adapter, AdapterError, register, write_meta, run_tool
+from . import (Adapter, AdapterError, node_env, register, run_tool,
+               toolchain_bins, write_meta)
 
-
-
-def _which(cfg, rel):
-    root = cfg.toolchain
-    if not root:
-        return ""
-    path = os.path.join(root, rel)
-    return path if os.path.exists(path) else ""
-
-
-class _Tool(object):
-    """找到并调用工具链里的可执行文件。"""
-
-    def __init__(self, cfg):
-        self.cfg = cfg
-        self.scip_ts = _which(cfg, os.path.join("node", "node_modules", ".bin", "scip-typescript"))
-        self.scip = _which(cfg, os.path.join("bin", "scip"))
-
-    def missing(self):
-        out = []
-        if not self.scip_ts:
-            out.append("<toolchain>/node/node_modules/.bin/scip-typescript")
-        if not self.scip:
-            out.append("<toolchain>/bin/scip")
-        return out
-
-    def run_cmd(self, cmd, cwd, log, timeout, stdout_path=None):
-        env = self.cfg.env()
-        node_opts = env.get("NODE_OPTIONS", "")
-        if "max-old-space-size" not in node_opts:
-            heap = self.cfg.get("adapter.node_heap_mb") or 8192
-            env["NODE_OPTIONS"] = (node_opts + " " if node_opts else "") + \
-                "--max-old-space-size=%d" % int(heap)
-        run_tool(cmd, cwd, env, log, timeout, stdout_path=stdout_path)
+_TS_INDEXER = "scip-typescript"
+_TS_REL = os.path.join("node", "node_modules", ".bin", "scip-typescript")
+_TS_HINT = "<toolchain>/node/node_modules/.bin/scip-typescript"
 
 
 @register
@@ -53,19 +21,19 @@ class ScipTypeScript(Adapter):
     help = "SCIP 索引（TS/JS）：scip-typescript index → scip print --json；需要工具链目录"
 
     def available(self, cfg):
-        missing = _Tool(cfg).missing()
+        _idx, _scip, missing = toolchain_bins(cfg, _TS_INDEXER, _TS_REL, _TS_HINT)
         if missing:
-            return False, "缺工具：%s（配 adapter.toolchain 或设 DIVERGENCE_TOOLCHAIN）" \
-                % ", ".join(missing)
+            return False, ("缺工具：%s（配 adapter.toolchain 或设 DIVERGENCE_TOOLCHAIN）"
+                           % ", ".join(missing))
         return True, ""
 
     def version(self, cfg):
-        tool = _Tool(cfg)
+        idx, scip, _missing = toolchain_bins(cfg, _TS_INDEXER, _TS_REL, _TS_HINT)
         parts = []
-        for key, cmd in (("scip-typescript", [tool.scip_ts, "--version"]),
-                         ("scip", [tool.scip, "--version"])):
+        for key, cmd in ((_TS_INDEXER, [idx, "--version"]),
+                         ("scip", [scip, "--version"])):
             try:
-                out = subprocess.run(cmd, env=cfg.env(), stdout=subprocess.PIPE,
+                out = subprocess.run(cmd, env=node_env(cfg), stdout=subprocess.PIPE,
                                      stderr=subprocess.STDOUT, timeout=30).stdout
                 text = out.decode("utf-8", "replace").strip().splitlines()
                 parts.append("%s=%s" % (key, text[-1].strip() if text else "?"))
@@ -74,21 +42,21 @@ class ScipTypeScript(Adapter):
         return "; ".join(parts)
 
     def build(self, repo, out_dir, cfg, log):
-        tool = _Tool(cfg)
-        missing = tool.missing()
+        idx, scip, missing = toolchain_bins(cfg, _TS_INDEXER, _TS_REL, _TS_HINT)
         if missing:
             raise AdapterError("缺工具：%s" % ", ".join(missing))
         t0 = time.time()
         scip_file = os.path.join(out_dir, "index.scip")
-        cmd = [tool.scip_ts, "index", "--output", scip_file]
+        cmd = [idx, "index", "--output", scip_file]
         if os.path.exists(os.path.join(repo, "pnpm-workspace.yaml")):
             cmd.append("--pnpm-workspaces")
-        tool.run_cmd(cmd, repo, log, timeout=7200)
+        env = node_env(cfg)
+        run_tool(cmd, repo, env, log, timeout=7200)
         if not os.path.exists(scip_file):
             raise AdapterError("scip-typescript 没有产出 %s" % scip_file)
         scip_json = os.path.join(out_dir, "scip.json")
-        tool.run_cmd([tool.scip, "print", "--json", scip_file], repo, log,
-                     timeout=3600, stdout_path=scip_json)
+        run_tool([scip, "print", "--json", scip_file], repo, env, log,
+                 timeout=3600, stdout_path=scip_json)
         meta = {
             "adapter": self.name,
             "adapter_version": self.version(cfg),

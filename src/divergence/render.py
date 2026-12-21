@@ -1,21 +1,13 @@
 """报告渲染：同一份快照 -> text / md / json。"""
 import json
 
-from .protocol import STATUS_UNJUDGED, STATUSES
+from .protocol import STATUS_UNJUDGED, STATUSES, count_states
 
 STATUS_ORDER = {s: i for i, s in enumerate(STATUSES)}
 
 
 def _order(fork):
     return (STATUS_ORDER.get(fork.get("state"), 9), fork.get("key") or "")
-
-
-def _counts(forks):
-    out = {}
-    for f in forks:
-        s = f.get("state") or STATUS_UNJUDGED
-        out[s] = out.get(s, 0) + 1
-    return {k: out.get(k, 0) for k in STATUSES if out.get(k, 0)}
 
 
 def _entry_lines(fork, indent="  "):
@@ -47,7 +39,7 @@ def snapshot_text(snapshot, forks):
     if meta.get("commit_short"):
         lines.append("提交 %s  %s" % (meta["commit_short"], meta.get("commit_subject") or ""))
     lines.append("适配器 %s  %s" % (meta.get("adapter") or "-", meta.get("adapter_version") or ""))
-    counts = _counts(forks)
+    counts = count_states(forks)
     lines.append("候选 %d：%s" % (len(forks), " / ".join("%s %d" % (k, v) for k, v in counts.items())))
     ordered = sorted(forks, key=_order)
     for status in STATUSES:
@@ -72,7 +64,7 @@ def snapshot_md(snapshot, forks):
     if meta.get("commit_short"):
         lines.append("- 提交：`%s` %s" % (meta["commit_short"], meta.get("commit_subject") or ""))
     lines.append("- 适配器：`%s` %s" % (meta.get("adapter") or "-", meta.get("adapter_version") or ""))
-    counts = _counts(forks)
+    counts = count_states(forks)
     lines.append("- 候选：%d（%s）" % (len(forks), " / ".join("%s %d" % (k, v) for k, v in counts.items())))
     lines.append("- 口径指纹：`%s`" % (meta.get("fingerprint") or ""))
     ordered = sorted(forks, key=_order)

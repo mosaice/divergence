@@ -15,7 +15,7 @@ PKG = os.path.join(SRC, PKG_NAME)
 
 # ---- 分层（数字越小越底层；只允许依赖同层或更低层）----
 KERNEL = {"protocol", "model", "layout", "config", "log", "indexfile",
-          "jsonio", "langs", "params", "scipdesc"}
+          "jsonio", "langs", "params", "scipdesc", "files"}
 PRODUCERS = {"profiles", "adapters", "algorithms", "dataset", "typedecl"}
 STAGES = {"bundle", "judge", "store", "diff", "render", "settings", "bench"}
 ORCH = {"pipeline", "cli", "doctor", "demo", "__main__"}

@@ -90,7 +90,8 @@ AI 生成代码的速度已经超过人能逐行审核的速度。它带来的�
 ## 质量门禁（全部免费、零依赖）
 
 - **pre-commit hook**：暂存 `.py` 编译 + 架构 fitness + 护栏 mutation + 不变量编号校验（约 1 秒）。
-- **`sh scripts/ci.sh`**：按改动路径自动分级（`fast` / `full` / `deep`）；`deep` 跑全部单测、CLI smoke、bench smoke。
+- **`sh scripts/ci.sh`**：按改动路径自动分级（`fast` / `full` / `deep`）；`deep` 跑全部单测、CLI smoke、bench smoke，工具可用时还会跑 Python 自检。
+- **Python 自检**（`python3 scripts/self_check.py`）：用 `scip-python` 索引本仓库→找候选→与基线对比；由 CI 的 `self-check` job 与 `deep` 层执行，见 [`docs/self-check.md`](docs/self-check.md)。
 - **CI（GitHub Actions）**：Python 3.9 / 3.12 / 3.13 跑同一入口；PR 可选 AI review（shadow）。
 - **规则唯一来源**：`AGENTS.md` + `docs/architecture.md` + `tests/test_architecture.py`（有 mutation 测试证明每条规则真会红）。
 

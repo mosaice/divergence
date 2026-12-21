@@ -1,71 +1,106 @@
-# 用 `scip-python` 自检本仓库（Python dogfood）
+# Python 自检（dogfood）：`scripts/self_check.py`
 
-`divergence` 自己也是 Python 代码：用 `scip-python` 索引本仓库，再用 `dv scan` 找
-「同一条规则被多处各写一份」的候选——既是 dogfood，也是**第二语言**（非 TS）的验证。
+`divergence` 自己也是 Python 代码：用 `scip-python` 索引本仓库 → 跑候选扫描 → 与基线
+对比。它同时是**第二语言验证**（非 TS）与**可进 CI/hook 的自检门禁**。
 
 ## 1. 安装工具（pnpm）
 
 ```bash
-pnpm add -g @sourcegraph/scip-python            # 索引器：提供 scip-python
-# scip CLI（把 index.scip 导出成 JSON）：从 github.com/sourcegraph/scip releases 取
-# 例如 macOS arm64：scip-darwin-arm64.tar.gz，解压出 scip 放到 PATH（或 <toolchain>/bin/scip）
+pnpm add -g @sourcegraph/scip-python            # 索引器：提供 scip-python（本机验证 0.6.8）
+# scip CLI（把 index.scip 导出成 JSON）：github.com/sourcegraph/scip releases 的二进制
+# 例如 macOS arm64: scip-darwin-arm64.tar.gz，解压出 scip 放到 PATH（或 <toolchain>/bin/scip；本机验证 v0.10.0）
 ```
 
-`dv doctor --config examples/self-check/divergence.json` 会检查两个工具是否就绪；
-也可以把两者放进工具链目录，用 `adapter.toolchain` 指定：
-`<toolchain>/node/node_modules/.bin/scip-python` + `<toolchain>/bin/scip`。
+也可以把两者放进工具链目录：`adapter.toolchain` 指向 `<tc>`，约定
+`<tc>/node/node_modules/.bin/scip-python` 与 `<tc>/bin/scip`（找不到时退回 PATH）。
+`dv doctor --config examples/self-check/divergence.json` 会检查工具与配置。
 
-## 2. 扫描
-
-仓库根的 `examples/self-check/divergence.json` 已经写好口径：
-
-```json
-{
-  "adapter": {"name": "scip-python"},
-  "index": {"profile": "py"}
-}
-```
+## 2. 跑自检
 
 ```bash
-dv doctor --config examples/self-check/divergence.json    # 工具链检查
-dv scan  --config examples/self-check/divergence.json     # 索引 → 候选 → 材料包
-dv layers                                                 # 算法与默认参数
+python3 scripts/self_check.py                 # 建索引 → scan → 与基线对比
+python3 scripts/self_check.py --json          # 机器可读输出
+python3 scripts/self_check.py --index path/scip.json   # 用现成 SCIP JSON（不建索引/不要求工具）
+python3 scripts/self_check.py --allow-missing # 缺 scip-python/scip 时跳过（exit 0；gate/CI 用）
+python3 scripts/self_check.py --update-baseline        # 把当前候选接受为新基线
 ```
 
-- `index.include` 默认 `["src/", "scripts/"]`，已覆盖本仓库的 `src/divergence/` 与 `scripts/`；
-  `tests/` 不参与。
-- `index.profile: "py"` 让 `typedecl` 的类型定义一节按 Python 语法识别（`class Row:` +
-  签名止于深度 0 的 `:`）；没有 Python 档案时也可以 `bundle: {"types": false}` 关掉该节。
-- 不想走适配器：把 `scip-python index --output index.scip` 与 `scip print --json index.scip > scip.json`
-  手动跑完，用 `dv scan --index scip.json --config …`（`prebuilt` 适配器）一样能扫。
+- 配置：`examples/self-check/divergence.json`（`adapter.name: scip-python`、`index.profile: py`、
+  `include: ["src/", "scripts/"]`、`exclude` 追加 `/tests/` 避免把夹具算进来）。
+- 退出码：`0` 通过（或 `--allow-missing` 跳过）/ `1` 出现基线之外的新候选 /
+  `2` 用法或配置错 / `3` 缺工具。
+- **基线**：`examples/self-check/baseline.json` = `{"accept": {"<key>": {"members": [...], "note": "…"}}}`。
+  `key` 只由成员「文件:名字」集合决定（行号/顺序无关），所以改一行代码不会让基线失效；
+  只有**成员集合变化**（新增/删除/改名）才触发「新候选 / 消失」。
+- 规则：本次候选必须 ⊆ 基线。出现**新候选**时：先看是不是真问题（是就修代码）；
+  确认是误报/可接受后 `--update-baseline` 并在提交说明里写原因。消失的候选只报告，不失败。
 
-## 3. 预期看到什么
+## 3. 挂在门禁上
 
-候选是两个确定性算法的并集（高召回，不是结论）：
+- **`scripts/gate.py` 的 `deep` 层**：自动跑 `scripts/self_check.py --quiet --allow-missing`
+  （本机没装 scip-python/scip 时打印跳过，不影响其它检查）。
+- **GitHub Actions `.github/workflows/ci.yml` 的 `self-check` job**：用 pnpm 安装
+  `@sourcegraph/scip-python@0.6.8` + 下载 `scip` v0.10.0，然后执行
+  `python3 scripts/self_check.py --quiet`（与 `gate` 矩阵分开，失败即红）。
+- **本地手动**：改到 `src/`、`scripts/` 且本机有工具时，合并前跑一次
+  `python3 scripts/self_check.py`（或直接 `python3 scripts/gate.py --force deep`）。
+- `pre-commit` 仍只跑秒级确定性检查（不建 scip-python 索引），避免拖慢每次提交。
 
-- `samename`：跨文件同名的顶层定义（函数 / 类 / 模块级常量），例如本仓库里
-  重复出现的工具函数（`_git`、`_read_lines`、`render_text`）或同名常量（`EXIT_OK`、`ROOT`、`PARAMS`）；
-- `fieldset`：读同一批稀有字段/属性的跨文件函数（`Class#attr.` 这种属性访问），
-  例如 `diff._state_counts` / `render._counts` 这类算同一件事的助手。
+## 4. 本仓库自检做了什么（结果与处理）
 
-同名但语义不同的组（如 `describe`、`resolve`、`get`）会出现在候选里，交给 `dv judge`
-（或人工 `dv verdict`）用 `shared-shape` / `unrelated` 过滤；想固化就去 `dv snapshot` / `dv report`。
+初始扫描得到 22 个候选，其中**真的重复**在本次自检里已修掉：
 
-## 4. 与 scip-python 的兼容性
+| 自检发现 | 处理 |
+|---|---|
+| `_git` 在 `scripts/ai_review.py` 与 `src/divergence/demo.py` 各一份 | demo 改用 `store.git`（`_git_or_fail`） |
+| `_read_lines` 在 `bundle.py` 与 `typedecl.py` 各一份 | 抽内核 `files.read_lines`（L0，新增模块） |
+| `diff._state_counts` 与 `render._counts` 逻辑相同 | 抽 `protocol.count_states` |
+| `EXIT_*` 常量在 `scripts/ai_review.py` 与 `protocol.py` 重复 | `ai_review` 直接 import `divergence.protocol` 常量别名 |
+| `SEVERITIES` 同名异义（review 级别 vs judge 严重度） | 改名 `FINDING_SEVERITIES` |
+| `_RANK` 在 `ai_review` 与 `gate` 重复 | 改名 `_SEVERITY_RANK` / `_TIER_RANK` |
+| `ROOT`/`HERE`/`_SRC` 在多个脚本各算一份 | 抽 `scripts/_repo.py` 共用 |
+| 两个适配器各有 `_Tool`、`_bins`、`_missing`、`_INDEXER/_REL/_HINT` | 抽 `find_tool` / `node_env` / `toolchain_bins`；常量带适配器前缀 |
+| `self_check.py` 自己又定义 `EXIT_*`/`ROOT` | 复用 `protocol` 与 `_repo` |
+| 测试夹具 `tests/fixtures/tiny_py` 的 `src/` 被当源码扫进来 | 自检配置 `exclude` 加 `/tests/` |
 
-- scip-python 的符号形如 `scip-python python <pkg> <ver> \`src.divergence.cli\`/die().`
-  与 `.../Config#get().`、`.../Config#raw.`；`scipdesc` 的 SCIP 描述符规则直接适用：
-  函数/方法（`().`）是定义单元、`Class#attr.` 是特征、`Class#` 是类型、模块符号
-  `.../__init__:` 被跳过。
-- `typedecl` 的 Python 档案识别 `class Name`，签名扫描止于深度 0 的 `:`（括号/方括号/
-  花括号/字符串/注释里的 `:` 不算）。
-- 已知边界：只按名字识别 `class`，没有 Python 的 type alias 特判；未安装项目依赖时
-  scip-python 对外部包的解析可能不完整，但不影响本工具在仓库内代码上的候选算法；
-  自检候选多数是重复工具函数/常量，是否需要处理由判断（judge / 人）决定。
+剩下 **11 个**是判断为非分叉/可接受的（已写进 `baseline.json`，带 note）：
 
-## 5. 自动化测试覆盖（不依赖真装 scip-python）
+- 同名异义：`params.resolve` vs `settings.resolve`；`algorithms.describe` vs `params.describe`；
+  `diff/bench/review_eval` 的 `render_text`；`run` 多个入口；`main`/`cmd_*` 多个命令入口；
+- 并行 API 约定：`adapters`/`algorithms`/`profiles` 都有 `names`/`get`；两个独立注册表都叫 `REGISTRY`；
+  `bundle`/`diff` 各有 `PARAMS`；
+- fieldset shared-shape：`cmd_verdict`/`validate`、`state_of`/`collect`（只是共享字段访问形状）。
 
-- `tests/test_adapters.py`：`scip-python` 适配器的可用性 / 版本 / build / 失败路径（假工具链脚本）；
-- `tests/test_py_fixture.py` + `tests/fixtures/tiny_py/`：scip-python 形状的 `prebuilt` 索引 +
-  `index.profile: "py"` → 候选 + 类型定义一节；
-- `tests/test_profiles.py`：`PyProfile` 的 `class` 识别与多行签名扫描。
+> 注意：基线 key 随成员集合变化；上面「已修」列表对应的是当时的候选，现在它们已不在基线上。
+
+## 5. 语言差异与产物一致性
+
+SCIP 统一的是**符号/引用语法**（描述符、range、roles），不是语言语义。差异被限制在两处，
+产物 schema 完全一致（candidates / bundle / judge / snapshot 同一套 `protocol.VERSIONS`）：
+
+| 差异点 | 归属 | 说明 |
+|---|---|---|
+| 索引器 | `adapters/*` | `scip-typescript`（TS/JS）与 `scip-python`（Python）都产出同一 SCIP JSON；`prebuilt` 喂任何现成 JSON |
+| 类型声明识别 + 成员签名扫描 | `profiles.py` | `ts`（`interface/type/enum/class`，签名止于 `{`/`=>`/`;`）与 `py`（`class Name`，签名止于深度 0 的 `:`）；未知语言可 `bundle.types: false` |
+| 索引内容差异 | 上游 indexer | Python 类型节只在成员签名引用仓库类、或读到的字段能归属到类时出现；本仓库多数函数没有类型注解 → 类型节常为空是正常的（`tests/fixtures/tiny_py` 验证了 `class Row` 会被带入） |
+
+所以「Python 和 TS 产物差异」只在类型节内容的多少（取决于源码注解与 indexer 覆盖），
+候选/材料包/判断/快照的格式与算法完全相同；`tests/test_py_fixture.py` 用 scip-python 形状的
+夹具断言了同 schema 产物 + 类型节。
+
+## 6. 兼容性与边界
+
+- scip-python 描述符：`.../die().`、`.../Class#method().`、`.../Class#attr.`、`.../__init__:`
+  与 `scipdesc` 兼容（模块符号被跳过；字段不算定义单元、只作特征）。
+- Python 档案只按名字识别 `class`，没有 type alias 特判；签名扫描按行处理单/双引号与 `#`
+  注释，签名里的三引号字符串属极端未支持情况。
+- 未安装项目依赖时 scip-python 对外部包的解析可能不全，不影响仓库内代码的候选算法。
+- CI 的 `self-check` job 依赖下载 `scip` release；与 `gate` 矩阵 job 分开，下载失败只红该 job。
+
+## 7. 自动化测试覆盖（不依赖真装 scip-python）
+
+- `tests/test_adapters.py`：`scip-python` 适配器（假工具链脚本：可用性/版本/build/失败/空索引）；
+- `tests/test_profiles.py`：`PyProfile`（`class` 识别、多行签名、括号/字符串/注释内冒号）；
+- `tests/test_py_fixture.py` + `tests/fixtures/tiny_py/`：scip-python 形状 `prebuilt` 索引 +
+  `index.profile: "py"` → 候选 + `class Row` 类型节；
+- `tests/test_self_check.py`：基线更新/通过/新增失败、消失报告、缺工具跳过、坏配置。

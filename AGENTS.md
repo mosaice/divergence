@@ -84,7 +84,9 @@ PYTHONPATH=src python3 -m unittest discover -s tests -t .     # 必须全绿
 
 ```bash
 sh scripts/ci.sh                    # 自动分级（fast/full/deep），本地与 CI 同一入口
-python3 scripts/gate.py --force deep  # 改到高风险路径/发版前手动跑满（含 bench smoke）
+python3 scripts/gate.py --force deep  # 改到高风险路径/发版前手动跑满（含 bench smoke、自检）
+python3 scripts/self_check.py       # 改到被扫描路径时：基线外的新候选要么修代码，
+                                    # 要么确认后在提交里说明并 --update-baseline
 ```
 
 本地启用 hook：`git config core.hooksPath .githooks`（pre-commit 拦截 + pre-push 禁推 main；

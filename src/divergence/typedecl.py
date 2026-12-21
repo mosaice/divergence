@@ -17,6 +17,7 @@ occurrence（避免把几百万个 occurrence 全放内存）。
 import os
 
 from . import indexfile, profiles
+from .files import read_lines as _read_lines_raw
 from .langs import fence_lang
 from .scipdesc import field_owners, range_lines, type_name
 
@@ -40,16 +41,12 @@ def _span(rng):
     return s0 + 1, max(s0, e0) + 1
 
 
-def _read_lines(repo, path, cache):
+def _cached_lines(repo, path, cache):
     if path in cache:
         return cache[path]
     if len(cache) >= _FILE_CACHE_MAX:
         cache.clear()
-    try:
-        with open(os.path.join(repo, path), encoding="utf-8", errors="replace") as fh:
-            lines = fh.read().splitlines()
-    except OSError:
-        lines = None
+    lines = _read_lines_raw(repo, path)
     cache[path] = lines
     return lines
 
@@ -75,7 +72,7 @@ def _index_defs(repo, iter_docs, keep, profile, log=None):
             tried.add(sym)
             rng = o.get("enclosing_range") or o.get("range")
             span = _span(rng)
-            lines = _read_lines(repo, path, cache)
+            lines = _cached_lines(repo, path, cache)
             if not span or not lines or span[0] > len(lines):
                 continue
             kind, decl_name = profile.type_decl(lines[span[0] - 1])
@@ -130,7 +127,7 @@ class TypeIndex(object):
         self._cache = {}
 
     def lines(self, path):
-        return _read_lines(self.repo, path, self._cache)
+        return _cached_lines(self.repo, path, self._cache)
 
     def refs_in(self, path, lo, hi):
         out = set()

@@ -8,6 +8,7 @@ import hashlib
 import os
 
 from . import typedecl
+from .files import read_lines
 from .langs import fence_lang
 from .model import parse_member
 from .params import Spec
@@ -20,14 +21,6 @@ PARAMS = {
     "types": Spec(bool, True, doc="末尾是否带类型定义一节"),
     "limit": Spec(int, 0, min=0, doc="只给前 N 个候选写材料包（0=全部）"),
 }
-
-
-def _read_lines(repo, path):
-    try:
-        with open(os.path.join(repo, path), encoding="utf-8", errors="replace") as fh:
-            return fh.read().splitlines()
-    except OSError:
-        return None
 
 
 def body_range(start, end, line_count):
@@ -83,7 +76,7 @@ def render(repo, cand, params, type_index=None):
     for i, member in enumerate(shown, 1):
         path, start, end, name = parse_member(member)
         block = ["## %d/%d `%s:%d-%d`:%s" % (i, len(members), path, start, end, name)]
-        lines = _read_lines(repo, path)
+        lines = read_lines(repo, path)
         if lines is None:
             block.extend(["（读不到源码）", ""])
             blocks.append(block)

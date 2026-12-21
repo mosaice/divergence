@@ -13,6 +13,7 @@
 """
 import json
 import os
+import shutil
 import subprocess
 
 from .. import indexfile
@@ -79,6 +80,39 @@ def check_scip(path):
     if first is None:
         raise AdapterError("索引里没有任何 documents：%s" % path)
     return first
+
+
+def find_tool(cfg, name, rel):
+    """先查工具链目录里的相对路径，再退回 PATH。"""
+    root = cfg.toolchain
+    if root:
+        path = os.path.join(root, rel)
+        if os.path.exists(path):
+            return path
+    return shutil.which(name) or ""
+
+
+def toolchain_bins(cfg, indexer, indexer_rel, indexer_hint):
+    """索引器 + scip 两个可执行文件：(indexer_path, scip_path, missing_list)。"""
+    idx = find_tool(cfg, indexer, indexer_rel)
+    scip = find_tool(cfg, "scip", os.path.join("bin", "scip"))
+    missing = []
+    if not idx:
+        missing.append(indexer_hint)
+    if not scip:
+        missing.append("scip（GitHub release 的 scip 二进制；放 <toolchain>/bin/scip 或 PATH）")
+    return idx, scip, missing
+
+
+def node_env(cfg):
+    """Node 系工具（scip-typescript / scip-python）的环境：默认加大堆上限。"""
+    env = cfg.env()
+    node_opts = env.get("NODE_OPTIONS", "")
+    if "max-old-space-size" not in node_opts:
+        heap = cfg.get("adapter.node_heap_mb") or 8192
+        env["NODE_OPTIONS"] = (node_opts + " " if node_opts else "") + \
+            "--max-old-space-size=%d" % int(heap)
+    return env
 
 
 def run_tool(cmd, cwd, env, log, timeout, stdout_path=None):

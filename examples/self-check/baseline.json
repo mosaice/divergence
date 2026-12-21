@@ -1,0 +1,91 @@
+{
+ "accept": {
+  "03f3096694555d72": {
+   "members": [
+    "src/divergence/cli.py:204-232:cmd_verdict",
+    "src/divergence/judge/__init__.py:70-141:validate"
+   ],
+   "note": "fieldset shared-shape：cmd_verdict 与 validate 只是都读部分字段，语义无关"
+  },
+  "13ce87cefaa5cc22": {
+   "members": [
+    "src/divergence/params.py:63-80:resolve",
+    "src/divergence/settings.py:113-153:resolve"
+   ],
+   "note": "同名不同语义：params.resolve（参数字典）vs settings.resolve（配置→设置）"
+  },
+  "50531219616fe6b3": {
+   "members": [
+    "scripts/review_eval.py:88-101:render_text",
+    "src/divergence/bench.py:245-261:render_text",
+    "src/divergence/diff.py:177-220:render_text"
+   ],
+   "note": "同名不同语义：diff/bench/review_eval 三个 render_text 各渲染不同对象"
+  },
+  "5cf39642536898f3": {
+   "members": [
+    "src/divergence/adapters/__init__.py:21-21:REGISTRY",
+    "src/divergence/algorithms/__init__.py:38-38:REGISTRY"
+   ],
+   "note": "两个独立注册表（adapters / algorithms）都叫 REGISTRY，约定同名不合并"
+  },
+  "7a8f4f652fd0e6df": {
+   "members": [
+    "src/divergence/bundle.py:16-16:PARAMS",
+    "src/divergence/diff.py:18-18:PARAMS"
+   ],
+   "note": "bundle/diff 各有自己的 PARAMS（Spec 表），参数命名约定，非重复实现"
+  },
+  "8e3abaf870233756": {
+   "members": [
+    "src/divergence/algorithms/fieldset/core.py:288-375:run",
+    "src/divergence/bench.py:151-242:run",
+    "src/divergence/demo.py:47-103:run",
+    "src/divergence/judge/run.py:76-125:run"
+   ],
+   "note": "多个 run 入口（fieldset core / bench / demo / judge.run）语义各不相同"
+  },
+  "bb740a56ed80f546": {
+   "members": [
+    "src/divergence/judge/__init__.py:144-164:state_of",
+    "src/divergence/store.py:267-297:collect"
+   ],
+   "note": "fieldset shared-shape：state_of 与 collect 共享字段访问形状，非同一规则"
+  },
+  "c68ed81770b5a580": {
+   "members": [
+    "src/divergence/adapters/__init__.py:29-30:names",
+    "src/divergence/algorithms/__init__.py:96-97:names",
+    "src/divergence/profiles.py:161-162:names"
+   ],
+   "note": "并行注册表 API（adapters/algorithms/profiles 都有 names）"
+  },
+  "c7fea671643eb6ba": {
+   "members": [
+    "src/divergence/algorithms/__init__.py:158-172:describe",
+    "src/divergence/params.py:89-90:describe"
+   ],
+   "note": "同名不同语义：algorithms.describe 与 params.describe"
+  },
+  "dad93c30c6fc870c": {
+   "members": [
+    "scripts/ai_review.py:275-360:main",
+    "scripts/review_eval.py:104-143:main",
+    "scripts/self_check.py:47-135:main",
+    "src/divergence/cli.py:149-201:cmd_judge",
+    "src/divergence/cli.py:251-282:cmd_diff",
+    "scripts/gate.py:137-160:main",
+    "src/divergence/cli.py:545-555:main"
+   ],
+   "note": "入口函数都叫 main/cmd_*，分别处理不同命令"
+  },
+  "fe4d8df2003f2373": {
+   "members": [
+    "src/divergence/adapters/__init__.py:33-36:get",
+    "src/divergence/algorithms/__init__.py:100-114:get",
+    "src/divergence/profiles.py:165-170:get"
+   ],
+   "note": "并行注册表 API（adapters/algorithms/profiles 都有 get）"
+  }
+ }
+}
