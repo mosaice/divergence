@@ -9,7 +9,9 @@
   python3 scripts/self_check.py --json
 
 基线：examples/self-check/baseline.json  {"accept": {"<key>": {"members": [...], "note": "..."}}}
-规则：本次候选的 key 必须全部在基线里（**没有新增候选**）；消失的只报告；新增的退出 1。
+规则：本次候选必须能配到基线（key 相同，或成员「文件:名字」重叠 ≥ 0.5 记为「成员变化」，
+与 `dv diff` 同一口径——避免 indexer/平台差异造成假新候选）；**没有新增候选**才通过，
+消失的只报告；新增的退出 1。
 新候选先看一遍：确实是问题就修代码；误报/可接受就确认后 `--update-baseline`。
 退出码：0 通过（或 --allow-missing 且工具缺失）/ 1 出现新候选 / 2 用法或配置错 / 3 缺工具。
 """
@@ -23,8 +25,10 @@ from _repo import ROOT  # noqa: E402
 
 from divergence import adapters, config as config_mod, pipeline, store  # noqa: E402
 from divergence.jsonio import load_json, write_json  # noqa: E402
+from divergence.diff import PARAMS as DIFF_PARAMS  # noqa: E402
 from divergence.layout import Layout  # noqa: E402
 from divergence.log import Logger  # noqa: E402
+from divergence.model import member_key, overlap_ratio  # noqa: E402
 from divergence.protocol import (EXIT_FINDINGS, EXIT_MISSING, EXIT_OK,  # noqa: E402
                                  EXIT_USAGE)
 
@@ -96,10 +100,18 @@ def main(argv=None):
 
     current = {c["key"]: {"members": c.get("members") or []} for c in cands}
     baseline = _read_baseline(baseline_path)
+    overlap_min = DIFF_PARAMS["match_overlap_min"].default
     if args.update_baseline:
         accepted = {}
         for key in sorted(current):
             note = (baseline.get(key) or {}).get("note", "")
+            if not note:
+                ck = {member_key(m) for m in current[key]["members"]}
+                for bk, bv in baseline.items():
+                    if overlap_ratio(ck, {member_key(m) for m in (bv.get("members") or [])}) \
+                            >= overlap_min:
+                        note = bv.get("note", "") or note
+                        break
             accepted[key] = {"members": current[key]["members"]}
             if note:
                 accepted[key]["note"] = note
@@ -108,12 +120,33 @@ def main(argv=None):
             print("self_check: 基线已更新 %s（%d 个候选）" % (baseline_path, len(accepted)))
         return EXIT_OK
 
-    new_keys = sorted(k for k in current if k not in baseline)
-    gone_keys = sorted(k for k in baseline if k not in current)
-    unchanged = len(current) - len(new_keys)
+    # 配对：key 完全相同 → 基线内；否则按成员「文件:名字」重叠 ≥ 阈值视为「成员变化」
+    #（与 dv diff 同一口径：indexer / 平台导致的成员集合小差异不应当成新候选）。
+    matched = {k for k in current if k in baseline}
+    unmatched = sorted(k for k in current if k not in matched)
+    free_baseline = {k: v for k, v in baseline.items() if k not in matched}
+    changed = []
+    for k in list(unmatched):
+        ck = {member_key(m) for m in current[k]["members"]}
+        best = None
+        for bk, bv in free_baseline.items():
+            r = overlap_ratio(ck, {member_key(m) for m in (bv.get("members") or [])})
+            if r >= overlap_min and (best is None or r > best[1]):
+                best = (bk, r)
+        if best is not None:
+            changed.append({"key": k, "baseline_key": best[0],
+                            "overlap": round(best[1], 3),
+                            "members": current[k]["members"]})
+            matched.add(k)
+            free_baseline.pop(best[0], None)
+            unmatched.remove(k)
+    new_keys = unmatched
+    gone_keys = sorted(free_baseline)
+    unchanged = len(current) - len(new_keys) - len(changed)
     report = {
         "repo": repo, "baseline": baseline_path,
         "candidates": len(current), "unchanged": unchanged,
+        "changed": changed,
         "new": [{"key": k, "members": current[k]["members"]} for k in new_keys],
         "removed": [{"key": k, "members": (baseline.get(k) or {}).get("members") or []}
                     for k in gone_keys],
@@ -123,8 +156,12 @@ def main(argv=None):
         sys.stdout.write(json.dumps(report, ensure_ascii=False, indent=1, sort_keys=True) + "\n")
     elif not args.quiet or new_keys:
         # quiet 只在成功时静默；有新增候选时仍打印明细（否则 CI 日志里看不到为什么失败）
-        print("self_check: 候选 %d 个（基线内 %d，新增 %d，消失 %d）"
-              % (len(current), unchanged, len(new_keys), len(gone_keys)))
+        print("self_check: 候选 %d 个（基线内 %d，成员变化 %d，新增 %d，消失 %d）"
+              % (len(current), unchanged, len(changed), len(new_keys), len(gone_keys)))
+        for item in changed:
+            print("  [成员变化] %s ~ 基线 %s（重叠 %.0f%%） %s"
+                  % (item["key"], item["baseline_key"], item["overlap"] * 100,
+                     "; ".join(item["members"][:4])))
         for item in report["new"]:
             print("  [新候选] %s  %s" % (item["key"], "; ".join(item["members"][:4])))
         for item in report["removed"]:

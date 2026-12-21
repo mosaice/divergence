@@ -65,6 +65,25 @@ class SelfCheckTest(unittest.TestCase):
         self.assertIn("新候选", p.stdout)
         self.assertIn("--update-baseline", p.stdout)
 
+    def test_member_change_with_same_members_is_not_new(self):
+        """基线 key 不同但成员重叠 ≥0.5（如不同平台/索引器）→ 记成员变化，不算新候选。"""
+        self._run("--update-baseline")
+        with open(self.baseline, encoding="utf-8") as fh:
+            doc = json.load(fh)
+        accept = doc["accept"]
+        old_key, old_val = list(accept.items())[0]
+        # 换成不同 key 但成员完全一样（模拟 key 漂移）
+        accept = {"0000000000000000": {"members": old_val["members"]}}
+        with open(self.baseline, "w", encoding="utf-8") as fh:
+            json.dump({"accept": accept}, fh)
+        p = self._run("--json")
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        out = json.loads(p.stdout)
+        self.assertEqual(out["new"], [])
+        self.assertEqual(len(out["changed"]), 1)
+        self.assertEqual(out["changed"][0]["baseline_key"], "0000000000000000")
+        self.assertEqual(out["unchanged"], 0)
+
     def test_removed_candidate_is_reported_not_failure(self):
         self._run("--update-baseline")
         with open(self.baseline, encoding="utf-8") as fh:
