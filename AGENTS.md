@@ -15,7 +15,7 @@ PYTHONPATH=src python3 -m unittest discover -s tests -t .     # 必须全绿
 
 ## 分层与模块（详见 docs/architecture.md）
 
-- L0 内核：`protocol params scipdesc model layout config log indexfile jsonio langs`
+- L0 内核：`protocol params scipdesc model layout config log indexfile jsonio langs files`
 - L1 产出：`algorithms/* dataset profiles adapters/* typedecl`
 - L2 阶段：`bundle judge store diff render settings bench`
 - L3 编排：`pipeline cli doctor __main__`
