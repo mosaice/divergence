@@ -13,10 +13,10 @@
    模型只给判断，状态永远由脚本算。
 2. **协议可替换**：每个阶段读写 `.divergence/` 下的文件；换索引器、换模型、换报告
    格式都不牵动别的阶段。
-3. **算法独立、可多版本**：候选算法是纯函数模块，按 `name@version` 注册与选择，
-   输出同格式、过同一合同（`algorithms/contract.py`）。
+3. **算法独立、带行为版本**：候选算法是纯函数模块，按 `name@version` 标识与选择，
+   输出同格式、过同一合同（`algorithms/contract.py`）；**只注册当前版本实现**。
 4. **演进优先、不背兼容包袱**：数据带命名版本（`protocol.VERSIONS`），算法带行为版本
-   与实现指纹；不写旧格式迁移代码，结构变了就升版本、旧快照不再混算。
+   与实现指纹；不写旧格式迁移代码、不保留旧算法实现，结构/行为变了就升版本、旧数据不再混算。
 5. **可复核**：任何结论都能追到「哪份材料包（`bundle_sha`）+ 哪个算法@版本 + 哪个模型/哪个人」。
 6. **小而稳**：Python ≥ 3.9，零必需依赖；**对 agent 友好**：单一来源、显式入口、可执行约束。
 
@@ -71,12 +71,13 @@ cli ─┬─ pipeline ─┬─ adapters ── indexfile
 | `layout.py` | `.divergence/` 下所有路径的唯一拼装处（含按 key 命名的材料包/判断路径） |
 | `config.py` | `DEFAULTS` 唯一来源（**只含选择/口径/运营项，不含算法参数默认值**）、加载、`kept(path)`、`with_overrides` |
 | `jsonio.py` / `indexfile.py` / `langs.py` / `log.py` / `files.py` | JSON(L) 读写 / SCIP 读取（ijson 可选回退）/ 围栏语言 / stderr 日志 / 源码按行读取 |
-| `dataset.py` | 算法输入：`Dataset(scip_json, kept)`、`ListDataset(docs, kept)` |
+| `dataset.py` | 算法输入：`Dataset(scip_json, kept, repo=None)`、`ListDataset(docs, kept, repo=None, sources=None)`（含只读源码行 `lines(path)`） |
 | `algorithms/__init__.py` | 版本化注册表：`name@version`、resolve、`impl_sha`、`describe` |
 | `algorithms/contract.py` | 输出格式合同：`normalize_group(s)`、`validate_candidate(s)` |
 | `algorithms/samename/v1.py` | 同名顶层定义层 |
-| `algorithms/fieldset/core.py` + `v1.py` | 同字段层：`extract / score_pairs / cluster` 三段纯函数 + 参数与注册 |
-| `algorithms/merge/overlap_v1.py` | merge：跨层重叠合并、成员并集截断、排序、`cid/key`、`sources` |
+| `algorithms/fieldset/core.py` + `v2.py` | 同字段 + 字面量层：`extract / extract_literals / build_features / score_pairs / cluster` + 参数与注册 |
+| `algorithms/merge/overlap_v2.py` | merge：Jaccard 跨层合并、分层保覆盖截断（报告省略成员）、来源内分数归一化、排序、`cid/key`、`sources` |
+| `algorithms/name_sim/v1.py` | 标识符 token containment 相似层（改名线索，opt-in，不进默认 layers） |
 | `profiles.py` | 语言档案：类型声明识别 + 签名扫描（核心唯一允许语言语法的地方；内置 `ts` / `py`） |
 | `adapters/*` | 索引产出：`scip-typescript`、`scip-python`、`prebuilt`（共享 `run_tool` 跑外部命令） |
 | `typedecl.py` | 材料包末尾「类型定义」一节（口径由 profile 决定） |
@@ -98,7 +99,7 @@ cli ─┬─ pipeline ─┬─ adapters ── indexfile
 
 | 类 | 例子 | 唯一位置 | 可配置 | 进 fingerprint |
 |---|---|---|---|---|
-| **协议版本** | `VERSIONS = {candidates:2, bundle:1, judge:1, snapshot:2}` | `protocol.py` | ❌ | `versions.candidates` 进 |
+| **协议版本** | `VERSIONS = {candidates:2, bundle:2, judge:1, snapshot:2}` | `protocol.py` | ❌ | `versions.candidates` 进 |
 | **协议标准（冻结）** | `GROUP_MIN_MEMBERS=2`、`MIN_EVIDENCE=2`、`MAX_TITLE=25`、枚举、五态、退出码 | `protocol.py` | ❌ | 通过 schema 版本体现 |
 | **算法默认参数** | `fieldset.min_shared=2`、`overlap.cross_layer_overlap_min=0.5`、`max_members=30` | 拥有者的 `PARAMS`（`algorithms/*`、`bundle.PARAMS`、`diff.PARAMS`） | ✅ 配置覆盖（`layers[].params` / `merge.params` / `bundle`）；`diff` 也可 CLI 覆盖 | ✅ 生效值进 |
 | **协议/口径选择** | `layers`、`merge`、`index.include/exclude/profile` | `config.DEFAULTS` | ✅ | ✅ 进 |
@@ -151,7 +152,7 @@ cli ─┬─ pipeline ─┬─ adapters ── indexfile
 
 ## 6. 运行时组织（真实写法）
 
-`dv scan` 在**一个进程里顺序**跑：适配器 → 各候选算法（按配置顺序，可多版本）→ merge 算法
+`dv scan` 在**一个进程里顺序**跑：适配器 → 各候选算法（按配置顺序）→ merge 算法
 → 材料包。每个算法返回的 `diagnostics` / `artifacts` 落 `20-layers/<name>@<版本>/`；
 `diagnostics.json` 也落 `20-layers/merge-<name>@<版本>/`。`work/meta.json` 记
 `versions / algorithms[{name,version,params,impl_sha}] / fingerprint / bundle / index / timings`。
@@ -166,8 +167,8 @@ cli ─┬─ pipeline ─┬─ adapters ── indexfile
 
 | 需求 | 入口 | 不要动 |
 |---|---|---|
-| 算法新版本（行为变了） | `algorithms/<name>/v<N>.py`（`@register_layer`/`@register_merge`，写 `VERSION`/`PARAMS`/`SOURCES`）+ `algorithms/__init__.py` 末尾 import + `docs/algorithm.md` 参数表 | 旧版本文件、merge、bundle、judge、store |
-| 新算法（新层/新 merge） | 新目录 `algorithms/<name>/v1.py` + 注册 import | `pipeline`/`settings`/`contract` 都不用改 |
+| 算法行为升级 | 新建 `algorithms/<name>/v<N>.py`（写 `VERSION`/`PARAMS`/`SOURCES`）→ 删除旧版本文件与注册 import → 在 `algorithms/__init__.py` 只 import 新版本 + 更新 `docs/algorithm.md` 参数表（**不保留旧版本共存/兼容**） | merge、bundle、judge、store |
+| 新算法（新层/新 merge） | 新目录 `algorithms/<name>/v1.py` + 注册 import（或 `merge/<name>_v1.py`） | `pipeline`/`settings`/`contract` 都不用改 |
 | 调默认参数 / 加参数 | 拥有者 `PARAMS` 里的 `Spec`（默认值唯一处）；配置只写覆盖 | 不要在 `config.DEFAULTS` 写算法默认值；不要在 `run()` 里写 `params.get(k, 字面量)` |
 | 新语言 / 索引器 | `adapters/<名>.py`（`@register`）+ `index.include/exclude` + 必要时 `profiles.py` 档案 | 算法、bundle、judge、store |
 | 新模型服务 | 兼容 OpenAI `/chat/completions` 只改配置；否则改 `judge/provider.complete()` | validate、state_of、快照 |
@@ -214,7 +215,7 @@ cli ─┬─ pipeline ─┬─ adapters ── indexfile
 | 清除人工结论为空、缺 versions 不可比 | `tests/test_store_diff.py` |
 | bench 标签过滤（孤儿/过期）与夹具基线 | `tests/test_bench.py` |
 | 离线 demo 全链路（scan → canned judge → 快照 → 报告）与示例 bench 基线 | `tests/test_demo.py` |
-| v2 字面量特征 / complete-link / 同文件开关 / merge 分层截断 / Jaccard / 分数归一化 / `name_sim` | `tests/test_algorithms.py`（`FieldsetV2Test`、`MergeV2Test`） |
+| 字面量特征 / complete-link / 同文件配对 / merge 分层截断 / Jaccard / 分数归一化 / `name_sim` | `tests/test_algorithms.py`（`FieldsetV2Test`、`MergeV2Test`、`LiteralTokensTest`） |
 | bench 五种变异族（copy / rename / rename_fields / const_change / rename_fields_const） | `tests/test_bench.py`、`tests/test_demo.py` |
 | 自检脚本（基线/更新/缺工具跳过）与 Python 夹具/档案 | `tests/test_self_check.py`、`tests/test_py_fixture.py`、`tests/test_profiles.py` |
 

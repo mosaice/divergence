@@ -31,7 +31,7 @@ DEFAULTS = {
         # 语言档案（类型声明识别 + 签名扫描，见 profiles.py）
         "profile": "ts",
     },
-    # 不写 version 默认取该 name 的最高版本；要固定就写 "version": N
+    # 不写 version 取该 name 的当前版本；要显式记录行为版本就写 "version": N
     "layers": [
         {"name": "samename"},
         {"name": "fieldset"},

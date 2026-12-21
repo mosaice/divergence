@@ -114,10 +114,10 @@ class BenchTest(unittest.TestCase):
         with open(os.path.join(self.repo, "divergence.json"), "w", encoding="utf-8") as fh:
             json.dump({"layers": [{"name": "fieldset",
                                    "params": {"min_shared": 5}}]}, fh)
-        p = self._bench("--json", "--layers", "fieldset@1")
+        p = self._bench("--json", "--layers", "fieldset@2")
         self.assertEqual(p.returncode, 0, p.stderr)
         report = json.loads(p.stdout)
-        self.assertEqual(report["recall"]["fieldset@1"]["overall"], 0.0)
+        self.assertEqual(report["recall"]["fieldset@2"]["overall"], 0.0)
 
     def test_errors(self):
         p = dv(self.repo, "bench", "--index", "nope.json", "--quiet")

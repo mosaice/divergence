@@ -1,7 +1,7 @@
-"""同字段 + 字面量层 @v2（v1 保持不变，可用 version=1 选回）。"""
+"""同字段 + 字面量层：共享稀有字段 / 符号 / 字面量的定义单元聚类。"""
 from ...params import Spec
 from .. import register_layer
-from . import core_v2
+from . import core
 
 _BASE = {
     "min_shared": Spec(int, 2, min=1, doc="两个单元至少共享几个稀有特征才配成对"),
@@ -10,8 +10,6 @@ _BASE = {
     "df_floor": Spec(int, 8, min=1, doc="df 阈值下限（小仓库用）"),
     "top": Spec(int, 2000, min=1, doc="参与分组的最高分对数"),
     "max_group": Spec(int, 30, min=2, doc="合并后组大小上限，超过不再合并"),
-    "use_literals": Spec(bool, True, doc="把源码里的数字/字符串字面量当作特征"),
-    "pair_same_file": Spec(bool, False, doc="允许同一文件内的两个定义单元配对"),
 }
 
 
@@ -21,7 +19,7 @@ class FieldsetV2(object):
     VERSION = 2
     TITLE = "多个函数读写同一批稀有字段/字面量"
     PARAMS = _BASE
-    SOURCES = ("core_v2.py",)
+    SOURCES = ("core.py",)
 
     def run(self, data, params):
-        return core_v2.run(data.documents, data.kept, params, lines=data.lines)
+        return core.run(data.documents, data.kept, params, lines=data.lines)

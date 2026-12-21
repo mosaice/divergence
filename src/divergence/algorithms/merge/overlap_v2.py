@@ -1,9 +1,7 @@
-"""merge @v2：跨层重叠合并 + 分层保覆盖截断 + Jaccard 阈值 + 分数归一化。
+"""merge：跨层重叠合并 + 分层保覆盖截断 + Jaccard 阈值 + 分数归一化。
 
-与 v1 的差异（v1 保留在 overlap_v1.py，可用 version=1 选回）：
-
-- 跨层重叠默认用 **Jaccard**（`|交|/|并|`），避免一个小组被大组按 `交/min` 吞并；
-- 成员并集超上限时**按来源分层轮转保留**（每个来源的成员都有份），并把被省略成员的
+- 跨层重叠用 **Jaccard**（`|交|/|并|`），避免小组被大组吞并；
+- 成员并集超上限时按来源分层轮转保留（每个来源的成员都有份），并把被省略成员的
   `文件:行:名字` 写进 evidence 与 `extra.omitted`，不让 judge 在不知情下判断；
 - 排序用「每个来源内部的分数归一化」而不是直接比较不同算法不同尺度的原始分：
   组数 ≥5 用百分位；组数 <5 与绝对分各半；单组直接用绝对分（避免恒 1.0 误排序）。
@@ -17,22 +15,16 @@ from .. import register_merge
 
 _DEFAULTS = {
     "cross_layer_overlap_min": Spec(float, 0.5, min=0.0, max=1.0,
-                                    doc="不同来源的组至少重叠多少才并成一批"),
+                                    doc="不同来源的组至少重叠多少（Jaccard）才并成一批"),
     "max_members": Spec(int, 30, min=2, doc="候选成员并集上限"),
-    "overlap_mode": Spec(str, "jaccard", choices=("jaccard", "min"),
-                         doc="jaccard=|交|/|并|（默认）；min=|交|/min(两侧成员数)（v1 口径）"),
-    "truncate_policy": Spec(str, "balanced", choices=("balanced", "layer_hits"),
-                            doc="balanced=按来源轮转保覆盖；layer_hits=v1 口径（命中层数优先）"),
 }
 
 
-def _ratio(a, b, mode):
+def _ratio(a, b):
     inter = len(a & b)
     if not inter:
         return 0.0
-    if mode == "jaccard":
-        return inter / float(len(a | b))
-    return inter / float(min(len(a), len(b)))
+    return inter / float(len(a | b))
 
 
 _MIN_GROUPS_FOR_PERCENTILE = 5
@@ -107,7 +99,7 @@ class MergeOverlapV2(object):
                 a, b = items[i], items[j]
                 if a["source"] == b["source"]:
                     continue
-                ratio = _ratio(a["keys"], b["keys"], params["overlap_mode"])
+                ratio = _ratio(a["keys"], b["keys"])
                 if ratio >= params["cross_layer_overlap_min"]:
                     union(i, j)
 
@@ -145,32 +137,22 @@ class MergeOverlapV2(object):
             if len(union_members) > params["max_members"]:
                 truncated_n += 1
                 all_members = list(union_members)
-                if params["truncate_policy"] == "balanced":
-                    buckets = [list(c["members"]) for c in cluster]
-                    picked = []
-                    row = 0
-                    while len(picked) < params["max_members"] and any(buckets):
-                        for b in buckets:
-                            if row < len(b):
-                                picked.append(b[row])
-                            if len(picked) >= params["max_members"]:
-                                break
-                        row += 1
-                    union_members = list(dict.fromkeys(picked))
-                    for m in all_members:           # 去重导致不足时补齐
-                        if len(union_members) >= params["max_members"]:
+                buckets = [list(c["members"]) for c in cluster]
+                picked = []
+                row = 0
+                while len(picked) < params["max_members"] and any(buckets):
+                    for b in buckets:
+                        if row < len(b):
+                            picked.append(b[row])
+                        if len(picked) >= params["max_members"]:
                             break
-                        if m not in union_members:
-                            union_members.append(m)
-                else:                                # v1 口径：命中来源数优先
-                    hits = defaultdict(set)
-                    for c in cluster:
-                        for m in c["members"]:
-                            hits[member_key(m)].add((c["source"]["name"],
-                                                     c["source"]["version"]))
-                    union_members = sorted(all_members,
-                                           key=lambda m: -len(hits[member_key(m)]))[
-                        :params["max_members"]]
+                    row += 1
+                union_members = list(dict.fromkeys(picked))
+                for m in all_members:               # 去重导致不足时补齐
+                    if len(union_members) >= params["max_members"]:
+                        break
+                    if m not in union_members:
+                        union_members.append(m)
                 omitted = [m for m in all_members if m not in union_members]
                 note = "成员并集截断:%d->%d;省略:%s" % (
                     len(all_members), len(union_members), ",".join(omitted[:50]))
@@ -205,6 +187,5 @@ class MergeOverlapV2(object):
         return {
             "candidates": out,
             "diagnostics": {"groups_in": len(items), "candidates": len(out),
-                            "truncated": truncated_n,
-                            "overlap_mode": params["overlap_mode"]},
+                            "truncated": truncated_n},
         }

@@ -66,24 +66,22 @@ python3 scripts/self_check.py --update-baseline        # 把当前候选接受�
 | `self_check.py` 自己又定义 `EXIT_*`/`ROOT` | 复用 `protocol` 与 `_repo` |
 | 测试夹具 `tests/fixtures/tiny_py` 的 `src/` 被当源码扫进来 | 自检配置 `exclude` 加 `/tests/` |
 
-**v2 升级后**（字面量特征 + complete-link + Jaccard + `name_sim` 可用），
-自检候选从 11 个涨到 **35 个**：新增的大多是「共享少量字面量/字段形状」的候选，
-包含 `core.py` vs `core_v2.py`、`overlap_v1` vs `overlap_v2` 这类**版本隔离的并行实现**，
-以及工具函数/入口的同名或共享形状。它们不是业务规则分叉，已逐条写入
-`examples/self-check/baseline.json`（36 条，含 1 条 CI/Linux 上出现的平台差异候选，
-每条带 note：v1/v2 版本隔离 / 脚本与内核共享形状 /
-同名或标识符相似 / 共享字面量或字段形状）。**这是精度换召回的代价**：v2 能抓到常量差异，
-但在工具仓库这类大量小函数的代码里噪声明显；真实仓库要靠 judge 与人工复核过滤。
+**当前基线（40 个候选）**：算法升级为「字面量特征 + complete-link + 同文件配对 +
+Jaccard 合并 + 分层截断 + 分数归一化」后，候选从 11 个涨到 **40 个**：
+除了同名异义/并行 API，还多了大量「同文件函数共享字面量/字段形状」与
+「脚本/入口共享形状」的候选（例如 `contract.normalize_group/validate_*`、
+`scipdesc.desc_of/split_sym`、`gate.run_fast/run_full`、多个 `run` 入口）。
+它们不是业务规则分叉，已逐条写入 `examples/self-check/baseline.json`（40 条，带 note）：
 
-v1 阶段剩下 11 个是判断为非分叉/可接受的（已写进当时的 baseline，带 note）：
+- 跨模块共享形状/同名：25 条（同名异义、并行 API、`REGISTRY`/`PARAMS`、`render_text` 等）；
+- 同文件函数共享字面量/字段形状：7 条（如 `scipdesc`、`typedecl`、`cli` 内两个助手）；
+- 脚本内部共享形状：5 条（`ai_review.py`、`gate.py`、`review_eval.py` 内部）；
+- 算法实现内部共享形状：3 条（`contract.py` 校验函数、`fieldset/core.py` 内部阶段）。
 
-- 同名异义：`params.resolve` vs `settings.resolve`；`algorithms.describe` vs `params.describe`；
-  `diff/bench/review_eval` 的 `render_text`；`run` 多个入口；`main`/`cmd_*` 多个命令入口；
-- 并行 API 约定：`adapters`/`algorithms`/`profiles` 都有 `names`/`get`；两个独立注册表都叫 `REGISTRY`；
-  `bundle`/`diff` 各有 `PARAMS`；
-- fieldset shared-shape：`cmd_verdict`/`validate`、`state_of`/`collect`（只是共享字段访问形状）。
-
-> 注意：基线 key 随成员集合变化；上面「已修」列表对应的是当时的候选，现在它们已不在基线上。
+**这是精度换召回的代价**：字面量特征与同文件配对能抓到常量差异、也能发现同文件
+复制的规则，但在工具仓库这类大量小函数的代码里噪声明显（自检 40 条全部是接受的
+误报/共享形状）；真实仓库要靠 judge 与人工复核过滤。基线 key 随成员集合变化；
+上面「已修」列表对应的是当时的候选，现在它们已不在基线上。
 
 ## 5. 语言差异与产物一致性
 

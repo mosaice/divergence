@@ -17,7 +17,7 @@ forks.json.gz   这期所有候选条目（含 AI 判断与人工结论）
 
 ```json
 {
- "versions": {"candidates": 2, "bundle": 1, "judge": 1, "snapshot": 2},
+ "versions": {"candidates": 2, "bundle": 2, "judge": 1, "snapshot": 2},
  "name": "20261220-933eaa169e",
  "commit": "<sha>", "commit_short": "933eaa169e",
  "branch": "main", "commit_date": "…", "commit_subject": "…",
@@ -25,12 +25,12 @@ forks.json.gz   这期所有候选条目（含 AI 判断与人工结论）
  "adapter": "scip-typescript", "adapter_version": "…",
  "algorithms": {
    "layers": [{"name": "samename", "version": 1, "params": {"min_files": 2}, "impl_sha": "…"},
-              {"name": "fieldset", "version": 1, "params": {"top": 2000, "…": "…"}, "impl_sha": "…"}],
-   "merge": {"name": "overlap", "version": 1,
+              {"name": "fieldset", "version": 2, "params": {"top": 2000, "…": "…"}, "impl_sha": "…"}],
+   "merge": {"name": "overlap", "version": 2,
              "params": {"cross_layer_overlap_min": 0.5, "max_members": 30}, "impl_sha": "…"}
  },
  "fingerprint": "61fefb81d13c",
- "bundle": {"context": 15, "member_lines": 120, "max_members": 8, "max_lines": 900,
+ "bundle": {"context": 15, "member_lines": 120, "max_members": 16, "max_lines": 900,
             "types": true, "limit": 0},
  "index": {"include": ["src/"], "exclude": ["…"], "profile": "ts"},
  "counts": {"要处理": 1, "未判断": 2}, "total": 3, "stale": 0,
@@ -49,7 +49,7 @@ forks.json.gz   这期所有候选条目（含 AI 判断与人工结论）
  "key": "933eaa169efe2ff0",
  "cid": "c001",
  "layers": ["fieldset", "samename"],
- "sources": [{"kind": "layer", "name": "fieldset", "version": 1,
+ "sources": [{"kind": "layer", "name": "fieldset", "version": 2,
               "score": 1.0, "evidence": "fields:heightTwips,heightRule"},
              {"kind": "layer", "name": "samename", "version": 1,
               "score": 0.6667, "evidence": "name:rowHeightPx;files:3"}],

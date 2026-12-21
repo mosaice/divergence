@@ -93,7 +93,7 @@ def _new_literal(lines):
     数值归一化/递增复用字面量层的 `bump_number`，保证与算法口径一致。
     """
     import re as _re
-    from .algorithms.fieldset.core_v2 import bump_number
+    from .algorithms.fieldset.core import bump_number
     num = _re.compile(
         r"(?<![\w.])(0[xX][0-9a-fA-F_]+|\d[\d_]*(?:\.\d+)?(?:[eE][+-]?\d+)?)")
     for i, line in enumerate(lines):

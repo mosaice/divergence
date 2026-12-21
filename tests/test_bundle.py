@@ -33,7 +33,7 @@ class BundleTest(unittest.TestCase):
         return {
             "cid": cid, "key": key, "layers": ["fieldset", "samename"],
             "sources": [
-                {"kind": "layer", "name": "fieldset", "version": 1, "score": 1.0,
+                {"kind": "layer", "name": "fieldset", "version": 2, "score": 1.0,
                  "evidence": "fields:heightTwips,heightRule"},
                 {"kind": "layer", "name": "samename", "version": 1, "score": 0.6667,
                  "evidence": "name:rowHeightPx;files:3"},
@@ -48,7 +48,7 @@ class BundleTest(unittest.TestCase):
         text = bundle.render(self.repo, self._cand(), _bparams())
         self.assertIn("# 分叉候选 0123456789abcdef", text)
         self.assertIn("- key: 0123456789abcdef", text)
-        self.assertIn("- layers: fieldset@1, samename@1", text)
+        self.assertIn("- layers: fieldset@2, samename@1", text)
         self.assertIn("## 1/3 `src/panel.ts:3-7`:rowHeightPx", text)
         self.assertIn("3>export function rowHeightPx", text)
         self.assertIn("    1|import type", text)

@@ -4,8 +4,8 @@
 文件名 `<key>.md`，内容不依赖 cid（cid 只是展示位置号），所以换算法/换顺序重排 cid
 不会让已有的判断无谓失效——材料没变，`bundle_sha` 就不变。
 
-v2（`VERSIONS["bundle"] == 2`）：成员超上限时**列出被省略成员的 `文件:行:名字`**，
-不让 judge 在不知情下判断；默认 `max_members` 由 8 提到 16。
+成员超上限时**列出被省略成员的 `文件:行:名字`**，不让 judge 在不知情下判断
+（`VERSIONS["bundle"] == 2`；默认 `max_members=16`）。
 """
 import hashlib
 import os
@@ -19,7 +19,7 @@ from .params import Spec
 PARAMS = {
     "context": Spec(int, 15, min=0, doc="成员本体前后各带几行上下文"),
     "member_lines": Spec(int, 120, min=1, doc="每个成员本体最多显示几行"),
-    "max_members": Spec(int, 16, min=1, doc="最多列几个成员（v2：截断时列出被省略者）"),
+    "max_members": Spec(int, 16, min=1, doc="最多列几个成员（超出时列出被省略者）"),
     "max_lines": Spec(int, 900, min=10, doc="整包上限（不含类型定义一节）"),
     "types": Spec(bool, True, doc="末尾是否带类型定义一节"),
     "limit": Spec(int, 0, min=0, doc="只给前 N 个候选写材料包（0=全部）"),
