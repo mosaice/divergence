@@ -17,13 +17,6 @@ from decimal import Decimal, InvalidOperation
 
 from ...scipdesc import (is_feature_desc, is_unit_desc, range_lines, short_name, split_sym)
 
-_COMMON_LITERALS = frozenset({
-    "0", "1", "true", "false", "null", "undefined", "none", "",
-})
-_NUM_RE = re.compile(r"\d+(?:\.\d+)?")
-_MAX_UNIT_LINES = 400
-
-
 def _is_def(o):
     return bool((o.get("symbol_roles") or 0) & 1)
 
@@ -117,7 +110,6 @@ _NUM_RE = re.compile(
     r"0[xX][0-9a-fA-F_]+|0[bB][01_]+|0[oO][0-7_]+|\d[\d_]*(?:\.\d+)?(?:[eE][+-]?\d+)?")
 _MAX_UNIT_LINES = 400
 _REGEX_PREV = set("=(:,[!&|?{};+-*%<>~^")
-_IDENT_START = set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_$")
 _SIGN_KEYWORDS = frozenset({"return", "case", "yield", "throw", "in", "of", "new"})
 
 
