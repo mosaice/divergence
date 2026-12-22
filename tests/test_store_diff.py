@@ -8,12 +8,13 @@ import unittest
 from tests.helpers import SRC, commit, copy_tiny, dv, make_index  # noqa: F401
 
 from divergence import diff as diff_mod
+from divergence.judge import provider as judge_provider
 from divergence import protocol, store
 from divergence.jsonio import load_jsonl, write_json, write_jsonl
 from divergence.layout import Layout
 
 
-def _good_verdict(key, cid, bundle_sha):
+def _good_verdict(key, cid, bundle_sha, prompt_sha=None):
     return {
         "verdict": "fork", "consistent": "no", "severity": "high",
         "confidence": "high", "title": "行高取整不一致",
@@ -26,7 +27,8 @@ def _good_verdict(key, cid, bundle_sha):
         "evidence": ["src/rules.ts:4 读 heightTwips", "src/panel.ts:4 读 heightTwips"],
         "extra_reads": 0,
         "key": key, "cid": cid, "bundle_sha": bundle_sha,
-        "model": "stub", "judged_at": "2026-01-01T00:00:00Z",
+        "model": "stub", "prompt_sha": prompt_sha or judge_provider.prompt_sha(),
+        "judged_at": "2026-01-01T00:00:00Z",
     }
 
 
@@ -85,6 +87,43 @@ class StoreDiffTest(unittest.TestCase):
             forks = json.load(fh)
         self.assertEqual(forks[0]["key"], self._cand()["key"])
         self.assertIn("sources", forks[0])
+
+    def test_snapshot_meta_records_judge_model_prompt_and_prompt_stale(self):
+        self._scan()
+        cand = self._cand()
+        hashes = store.read_bundles_hashes(self.lay)
+        write_json(self.lay.verdict_path(cand["key"]),
+                   _good_verdict(cand["key"], cand["cid"], hashes[cand["key"]]))
+        out = self._snapshot()
+        meta = out["meta"]
+        self.assertEqual(meta["versions"]["snapshot"], 3)
+        self.assertEqual(meta["versions"]["judge"], 2)
+        self.assertEqual(meta["judge"]["prompt_sha"], judge_provider.prompt_sha())
+        self.assertEqual(meta["judge"]["models"], ["stub"])
+        self.assertEqual(meta["judge"]["prompt_shas"], [judge_provider.prompt_sha()])
+        self.assertEqual(meta["judge"]["judged"], 1)
+        forks = store.collect(self.lay)
+        self.assertEqual(forks[0]["ai"]["model"], "stub")
+        self.assertEqual(forks[0]["ai"]["prompt_sha"], judge_provider.prompt_sha())
+        # 旧 prompt 的判定 -> stale
+        write_json(self.lay.verdict_path(cand["key"]),
+                   _good_verdict(cand["key"], cand["cid"], hashes[cand["key"]],
+                                 prompt_sha="0" * 40))
+        forks = store.collect(self.lay)
+        self.assertTrue(forks[0]["stale"])
+        self.assertEqual(forks[0]["state"], "未判断")
+
+    def test_diff_warns_on_prompt_or_model_change(self):
+        # 用两个仅 judge 审计字段不同的 meta 验证 warning（候选仍可比）
+        self._scan()
+        meta = self._snapshot()["meta"]
+        other = dict(meta)
+        other["judge"] = dict(meta.get("judge") or {},
+                              prompt_sha="0" * 40, models=["other"])
+        ok, notes = diff_mod.comparability(meta, other)
+        self.assertTrue(ok)
+        self.assertTrue(any("prompt_sha" in n for n in notes))
+        self.assertTrue(any("model" in n for n in notes))
 
     def test_resolve_snapshot_order_and_errors(self):
         self._scan()

@@ -75,6 +75,15 @@ def comparability(meta_a, meta_b):
     if (meta_a.get("adapter_version") or "") != (meta_b.get("adapter_version") or ""):
         warnings.append("adapter 版本不同（%s vs %s）"
                         % (meta_a.get("adapter_version"), meta_b.get("adapter_version")))
+    ja = meta_a.get("judge") or {}
+    jb = meta_b.get("judge") or {}
+    if (ja.get("prompt_sha") or "") != (jb.get("prompt_sha") or ""):
+        warnings.append("judge prompt_sha 不同（%s vs %s）：候选可比，但 AI 判定来自不同冻结 prompt"
+                        % (ja.get("prompt_sha") or "-", jb.get("prompt_sha") or "-"))
+    if sorted(ja.get("models") or []) != sorted(jb.get("models") or []):
+        warnings.append("judge model 不同（%s vs %s）：候选可比，AI 判定不可直接比较"
+                        % (",".join(ja.get("models") or []) or "-",
+                           ",".join(jb.get("models") or []) or "-"))
     # 去重保序
     seen = set()
     notes = []

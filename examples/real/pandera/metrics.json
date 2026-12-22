@@ -52,82 +52,74 @@
   "sample": 50
  },
  "eval": {
+  "action_ratio": 0.0,
   "by_layers": {
    "both": {
-    "labeled": 25,
-    "positive": 0,
-    "precision": 0.0
+    "labeled": 7,
+    "positive": 2,
+    "precision": 0.2857
    },
    "fieldset-only": {
-    "labeled": 75,
-    "positive": 0,
-    "precision": 0.0
-   },
-   "samename-only": {
-    "labeled": 20,
-    "positive": 0,
-    "precision": 0.0
+    "labeled": 9,
+    "positive": 2,
+    "precision": 0.2222
    }
   },
   "by_origin": {
-   "ai": {
-    "labeled": 87,
+   "independent-double": {
+    "labeled": 6,
     "positive": 0,
     "rate": 0.0
    },
-   "human": {
-    "labeled": 33,
-    "positive": 0,
-    "rate": 0.0
+   "independent-top10": {
+    "labeled": 10,
+    "positive": 4,
+    "rate": 0.4
    }
   },
   "by_same_file": {
    "cross_file": {
-    "labeled": 97,
-    "positive": 0,
-    "precision": 0.0
+    "labeled": 15,
+    "positive": 4,
+    "precision": 0.2667
    },
    "same_file": {
-    "labeled": 23,
+    "labeled": 1,
     "positive": 0,
     "precision": 0.0
    }
   },
   "by_score": {
-   "0.5-0.8": {
-    "labeled": 39,
-    "positive": 0,
-    "precision": 0.0
-   },
    "<0.5": {
-    "labeled": 28,
+    "labeled": 2,
     "positive": 0,
     "precision": 0.0
    },
    ">=0.8": {
-    "labeled": 53,
-    "positive": 0,
-    "precision": 0.0
+    "labeled": 14,
+    "positive": 4,
+    "precision": 0.2857
    }
   },
   "by_size": {
    "2-3": {
-    "labeled": 43,
-    "positive": 0,
-    "precision": 0.0
+    "labeled": 5,
+    "positive": 1,
+    "precision": 0.2
    },
    "4-6": {
-    "labeled": 50,
-    "positive": 0,
-    "precision": 0.0
+    "labeled": 7,
+    "positive": 2,
+    "precision": 0.2857
    },
    "7+": {
-    "labeled": 27,
-    "positive": 0,
-    "precision": 0.0
+    "labeled": 4,
+    "positive": 1,
+    "precision": 0.25
    }
   },
-  "labeled": 120,
+  "labeled": 16,
+  "labels_outside_snapshot": 0,
   "override": {
    "ai_fork": 0,
    "by_layers": {},
@@ -142,25 +134,26 @@
    {
     "k": 10,
     "labeled": 10,
-    "positive": 0,
-    "precision": 0.0,
-    "precision_strict": 0.0
+    "positive": 4,
+    "precision": 0.4,
+    "precision_strict": 0.4
    },
    {
     "k": 25,
-    "labeled": 25,
-    "positive": 0,
-    "precision": 0.0,
-    "precision_strict": 0.0
+    "labeled": 11,
+    "positive": 4,
+    "precision": 0.3636,
+    "precision_strict": 0.16
    },
    {
     "k": 50,
-    "labeled": 50,
-    "positive": 0,
-    "precision": 0.0,
-    "precision_strict": 0.0
+    "labeled": 13,
+    "positive": 4,
+    "precision": 0.3077,
+    "precision_strict": 0.08
    }
   ],
+  "stale": 0,
   "states": {
    "一致": 0,
    "待复核": 0,
@@ -168,8 +161,51 @@
    "要处理": 0,
    "非分叉": 0
   },
+  "strata": {
+   "both|<0.5|2-3|cross_file": {
+    "labeled": 1,
+    "positive": 0,
+    "precision": 0.0
+   },
+   "both|>=0.8|4-6|cross_file": {
+    "labeled": 3,
+    "positive": 1,
+    "precision": 0.3333
+   },
+   "both|>=0.8|7+|cross_file": {
+    "labeled": 3,
+    "positive": 1,
+    "precision": 0.3333
+   },
+   "fieldset-only|<0.5|2-3|cross_file": {
+    "labeled": 1,
+    "positive": 0,
+    "precision": 0.0
+   },
+   "fieldset-only|>=0.8|2-3|cross_file": {
+    "labeled": 3,
+    "positive": 1,
+    "precision": 0.3333
+   },
+   "fieldset-only|>=0.8|4-6|cross_file": {
+    "labeled": 3,
+    "positive": 1,
+    "precision": 0.3333
+   },
+   "fieldset-only|>=0.8|4-6|same_file": {
+    "labeled": 1,
+    "positive": 0,
+    "precision": 0.0
+   },
+   "fieldset-only|>=0.8|7+|cross_file": {
+    "labeled": 1,
+    "positive": 0,
+    "precision": 0.0
+   }
+  },
   "total": 489,
-  "unjudged_ratio": 1.0
+  "unjudged_ratio": 1.0,
+  "unlabeled": 473
  },
  "repo": "pandera",
  "scan": {
@@ -318,6 +354,23 @@
   },
   "samples": 8,
   "seconds": 4.87
+ },
+ "top10_double": {
+  "agreement": {
+   "agree": 50,
+   "agree_rate": 0.8333,
+   "common": 60,
+   "kappa": 0.7453
+  },
+  "coverage": 1.0,
+  "labeled": 10,
+  "labels": {
+   "consistent": 5,
+   "inconsistent": 4,
+   "not_fork": 1
+  },
+  "positive": 4,
+  "precision": 0.4
  },
  "tuning_candidates": {
   "base_min2": 489,

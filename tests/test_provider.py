@@ -91,6 +91,21 @@ class CompleteTest(unittest.TestCase):
         text = provider.system_prompt()
         self.assertIn("verdict", text)
         self.assertIn("extra_reads", text)
+        self.assertIn("R-A 组边界", text)
+        self.assertIn("R-B inconsistent 边界", text)
+        self.assertIn("R-C 同规则 vs 并行实现", text)
+
+    def test_prompt_sha_and_usage_meta(self):
+        sha = provider.prompt_sha()
+        self.assertEqual(len(sha), 40)
+        self.assertEqual(sha, provider.prompt_sha())
+        reply = {"choices": [{"message": {"content": "{}"}}],
+                 "usage": {"prompt_tokens": 10, "completion_tokens": 2, "total_tokens": 12}}
+        with mock.patch("divergence.judge.provider.urllib.request.urlopen",
+                        return_value=_Resp(json.dumps(reply).encode("utf-8"))):
+            text, usage = provider.complete_meta("http://x/v1", "k", "m", "s", "u")
+        self.assertEqual(text, "{}")
+        self.assertEqual(usage["total_tokens"], 12)
 
 
 if __name__ == "__main__":

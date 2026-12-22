@@ -94,3 +94,21 @@
   ≥阈值才合并），修复组污染链式合并；`fieldset@4` 不变；219 tests（+1 组污染测试）OK；自检 74/74。
 - 历史基准（overlap@5）：found 11/20，recall@10 0.10、@25 0.25、@50 0.25，median 55；
   c075 rank 75，仍未进 top-10（目标未达，如实记录）。
+
+### 止损收口：top-10 独立双标 + judge 审计/prompt_sha + 校准骨架 + 文档
+- 6 仓 top-10 共 60 条由两个互不通气独立 pi 会话按含 R-A/R-B/R-C 的 `RULES.md` 完整双标
+  （`examples/real/consistency/top10/`）：一致 50/60=83.33%，kappa 0.7453；仲裁后
+  inconsistent 13 / consistent 21 / not_fork 26；覆盖率 60/60=100%；
+  **正式 precision@10 = 13/60 = 21.67%**（95% Wilson CI 13.12%–33.62%）。
+- 各仓 `labels.jsonl` 并入 top-10 独立标签（重标冲突 pandera c005 以本轮双标为准），
+  `eval.json` 与 `metrics.json["eval"]`/`top10_double` 重算；`precision10.jsonl` 改为 labels 口径。
+- 旧 0/720 单 agent 标签继续 legacy；README/README.zh-CN 顶部改为止损口径：
+  候选队列 + 人工复核账本；列 6 仓候选数/耗时、top-10 precision、独立双标 1/50（c075 rank75）、
+  历史基准 recall@10=0.10/median55、judge 未验证（缺端点）与三条未验证项。
+- judge prompt 写入 R-A/R-B/R-C 并冻结；`judge@2` 落盘 `prompt_sha`，快照 `meta.judge` 记录
+  prompt_sha/models/judged，条目 `ai` 保留 model/prompt_sha/judged_at；`prompt_sha` 不进入扫描
+  fingerprint，但绑定 AI 判定 stale，并在 `diff.comparability` 对 prompt/model 不同给 warning；
+  `snapshot` 协议 2→3、`judge` 协议 1→2，文档同步。
+- 新增 `scripts/judge_calib.py` + `examples/real/consistency/judge_calib/`（106 条 manifest +
+  无端点占位 report，明写 judge 未验证缺端点）；新增 provider usage/prompt_sha、snapshot 审计、
+  stale prompt、diff warning、judge_calib 与真实评估产物测试。

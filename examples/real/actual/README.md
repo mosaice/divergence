@@ -2,9 +2,9 @@
 
 - 语言/许可/stars：TypeScript / MIT / 30982
 - 源码规模：1906 文件 / 278,690 行；规则密度：budget/envelope/currency/limit（kw 2,248）
-- 扫描配置：`index.include=packages/`，排除 `.test./.spec./__tests__/e2e/dist/build/docs`；默认算法 `samename@1` + `fieldset@4` + `merge overlap@4`。
-- 数据：`commits.json`、`labels.jsonl`（120 条分层样本）、`eval.json`、`synthetic.json`、`metrics.json`。
-- **结论**：新评分后 top-50 精度仍 **0/50**，但 **top-100 含 1 条已确认真实正样本**（c075 `getSyncError`，rank 75/1024，见 `real-case-c075.md`）；独立双标另发现旧 labels 误标 5 条 consistent 与 4 条 consistent 漏标，0/720 不能当可信基线。
+- 扫描配置：`index.include=packages/`，排除 `.test./.spec./__tests__/e2e/dist/build/docs`；默认算法 `samename@1` + `fieldset@4` + `merge overlap@5`。
+- 数据：`commits.json`、`labels.jsonl`（独立双标 50 子集 + top-10 双标，共 18 条）、`labels_legacy.jsonl`（旧 120 条分层样本，已降级 legacy）、`eval.json`、`synthetic.json`、`metrics.json`。
+- **结论（止损口径）**：top-10 独立双标（60 条全量跨 6 仓）中 actual 为 **4/10 inconsistent**（正式 precision@10 21.67% 的一部分）；旧 top-50 0/50 与 120 条分层 0 样本是 legacy 单 agent 标签，已不作可信基线。c075 `getSyncError`（rank 75/1024，见 `real-case-c075.md`）在 top-100 内但未进 top-10；独立双标 50 样本 1/50 inconsistent 即 c075。
 
 ## 排序修复后的四个数
 
@@ -12,17 +12,16 @@
 |---|---|
 | 候选数（分层） | 共 **1024**；`fieldset` 513、`fieldset+samename` 31、`samename` 480；截断 1 |
 | 耗时 / 峰值内存 | 总 **12.64s**（索引 8.95s，layers {'fieldset@4': 1.21, 'samename@1': 0.72}）；最大 RSS **1052.6 MB**（pipeline peak 776.1 MB） |
-| top-50 精度 | **0/50 = 0.0%**（P@10/25/50 均 0；分层 120 条也 0 正样本） |
+| top-10 独立双标 | **4/10 = 40%**（6 仓合计 13/60 = 21.67%，95% Wilson 上界 33.62%；labels 覆盖 60/60=100%） |
 | top-50 score 分布 | **29 个不同取值** 0.7253–0.9285，饱和 1.0 **0**；samename-only **0**；同文件 **0** |
 
-## 分层抽样（120 条/仓，agent 保守 triage）
+## 标签与评估（legacy 降级 + 独立双标 top-10）
 
-- 按层：`both` 0/27；`fieldset-only` 0/76；`samename-only` 0/17
-- 按 score/size/same_file 分桶见 `metrics.json` / `eval.json`；全部 0 正样本。
-- 双标一致性（50 条跨仓样本，规则化两遍 + 仲裁，详见 `examples/real/consistency/report.json`）：
-  一致 **44/50**（88.0%），
-  Cohen's kappa **0.359**；分歧 6 条已按规则仲裁；
-  这是规则化两遍，不是独立人工双盲。
+- 旧 120 条分层样本（0/120）已降级 `labels_legacy.jsonl`，不再作可信基线。
+- 当前 `labels.jsonl`：独立双标 50 样本（含 c075）中 actual 8 条 + top-10 双标 10 条（去重后 18 条）；
+  `eval.json` / `metrics.json["eval"]` 已按新 labels 重算（precision@10 = 4/10，覆盖率 10/10）。
+- `examples/real/consistency/top10/`：两个独立 pi 会话双标（非 human double-blind）+ 仲裁；
+  6 仓一致率 50/60=83.33%、kappa 0.7453。
 
 ## 半合成 ground truth（真实重复组注入；8 单元×3 变体=24/仓）
 

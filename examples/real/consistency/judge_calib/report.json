@@ -1,0 +1,36 @@
+{
+ "agreement": {
+  "agree": 0,
+  "agree_rate": null,
+  "common": 0,
+  "kappa": null
+ },
+ "avg_sec": null,
+ "c075": null,
+ "confusion": {},
+ "elapsed_sec": 0.0,
+ "endpoint_configured": false,
+ "errors": [],
+ "judged": 0,
+ "manifest": {
+  "labels": {
+   "consistent": 28,
+   "inconsistent": 14,
+   "not_fork": 64
+  },
+  "total": 106
+ },
+ "missing_bundles": [],
+ "model": "",
+ "prompt_sha": "2c2b6a46d7615a024ce3af66b75393b36278a127",
+ "reason": "judge 未验证（缺端点）",
+ "rows": [],
+ "tokens": {
+  "completion": 0,
+  "prompt": 0,
+  "total": 0
+ },
+ "validate_pass_rate": null,
+ "validate_passed": 0,
+ "verified": false
+}

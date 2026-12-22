@@ -16,7 +16,8 @@
   待判：批量时跳过并报数；`--only` 指向它会报用法错（退出码 2）。
 - 落盘：`50-judge/<key>.json`，在模型回复基础上加：
   `key`、`cid`（展示用）、`bundle_sha`（当前 `bundles.json[key]`）、`model`、
-  `versions: {"judge": VERSIONS["judge"]}`、`judged_at`。**按稳定 `key` 命名，不按 `cid`。**
+  `prompt_sha`（冻结 `prompt.md` 的 sha1 40 hex）、
+  `versions: {"judge": VERSIONS["judge"]}`（v2）、`judged_at`。**按稳定 `key` 命名，不按 `cid`。**
 
 配置（全部是运营旋钮，不进口径指纹）：`judge.endpoint`（或 `--endpoint`）、
 `judge.model`（或 `--model`）、`judge.api_key_env`（默认 `OPENAI_API_KEY`；密钥只从环境变量读）、
@@ -24,6 +25,15 @@
 证据校验窗口的 `context` 来自生效的 `bundle` 参数（与生成材料包时同一个值）。
 
 > 模型只读材料包：`extra_reads` 必须为 `0`。材料包里没有的事实不要猜。
+
+## 冻结 prompt 与 R-A/R-B/R-C
+
+`src/divergence/judge/prompt.md` 全文是 system prompt；其 sha1 记作 `prompt_sha`。
+prompt 已冻结，改动必须同步 `VERSIONS["judge"]` / `VERSIONS["snapshot"]` 与文档，并让旧判断失效：
+- prompt 内含与 eval 同口径的三条仲裁规则：
+  - **R-A 组边界**：≥2 成员实现同规则即可对子集判 fork；无关多出的成员是组污染 mixed；
+  - **R-B inconsistent 边界**：同输入结果/分支/条件/错误码不同 = inconsistent；仅错误文案/日志不同 = consistent；
+  - **R-C 同规则 vs 并行实现**：per-type/per-provider 同类实现规则相同 = 同规则；按类型本就不同 = not_fork。
 
 ## 输出字段与口径
 
@@ -77,13 +87,14 @@
 （人只确认是 `fork`、没确认一致性 → 待复核，不回退到 AI 的 `consistent`）。
 人工判成别的，说明 AI 判错；快照里 `ai` 与 `human` 都保留。
 
-## 判断与材料包的绑定（stale）
+## 判断与材料包 / prompt 的绑定（stale）
 
-`50-judge/<key>.json` 带 `key` 与 `bundle_sha`（= 生成它时材料包的 sha1）。
-生成 `states.json`、`judged.jsonl` 与快照时，若 `key` 或 `bundle_sha` 不等于当前值
-（源码、参数或材料包参数变过），这份 AI 判断视为**过期**：条目记 `stale: true`、`ai` 记空，
+`50-judge/<key>.json` 带 `key`、`bundle_sha`（生成时材料包的 sha1）与 `prompt_sha`
+（生成时冻结 prompt 的 sha1）。生成 `states.json`、`judged.jsonl` 与快照时，若 `key`、
+`bundle_sha` 或 `prompt_sha` 任一不等于当前值（源码/参数/材料包变过，或 prompt 改过），
+这份 AI 判断视为**过期**：条目记 `stale: true`、`ai` 记空，
 `state` 退回人工结论或「未判断」。重跑 `dv judge` 即重新判断。
-判断按 `key` 归属，所以换算法版本 / 重排 `cid` 不影响仍新鲜（`bundle_sha` 相同）的判断。
+判断按 `key` 归属，所以换算法版本 / 重排 `cid` 不影响仍新鲜（`bundle_sha` + `prompt_sha` 相同）的判断。
 
 ## 人工结论：`feedback.jsonl`
 
@@ -108,6 +119,10 @@
 | 缺 endpoint/model、用法错 | 2 |
 | 调模型失败，或重试后仍不合规（至少一组） | 4 |
 
-## 还没做的
+## 校准脚本与未验证状态
 
+- `scripts/judge_calib.py`：在独立双标 50 + c075 + 6 仓 top-10 上核对 judge，
+  输出 `model` / `prompt_sha` / token / 耗时 / `validate` 通过率 / 混淆矩阵 / 一致率 / c075 判定。
+- 本机无 `OPENAI_API_KEY` 与可用端点：脚本只落占位报告并写明 `judge 未验证（缺端点）`，
+  未假装跑过模型；有端点时 `--endpoint/--model/--out` 运行即可。
 - 判断模型的选择（bench）：多模型在同一批材料上的对比不在当前范围内；用配置/`--model` 指定。

@@ -39,3 +39,13 @@
 - `diff_points` 只写同一种输入下两边各算出什么；算不出具体值就写"抛错"/"返回 undefined"。
 - 所有 `文件:行` 的行号必须落在材料包显示的范围内。
 - `evidence` 至少 2 项。
+
+## 仲裁规则（与 eval 标注同口径，冻结版本见 prompt_sha）
+
+- **R-A 组边界**：组内存在 ≥2 个成员实现同一条规则，就可以把该子集判为 `fork`
+  （`consistent` 只看该子集）；多出来的无关成员是组污染（mixed），不能因为污染成员把整组
+  算同规则，也不能因为污染把该子集否掉。`fact`/`impact` 要说明子集与污染成员。
+- **R-B inconsistent 边界**：同输入下结果/分支/条件/错误码（code）不同 → `fork` 且
+  `consistent: "no"`；只有错误文案/日志措辞不同 → `fork` 且 `consistent: "yes"`。
+- **R-C 同规则 vs 并行实现**：per-type/per-provider/per-entity 的同类实现，若规则内容相同
+  （同条件/同阈值）→ 同规则；若参数/规则按类型本来就不同 → `unrelated` 或 `shared-shape`。

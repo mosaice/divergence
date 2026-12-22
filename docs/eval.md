@@ -103,7 +103,7 @@ same logic/copy-paste 等）找「同一修复跨多处相似实现」的提交�
 
 ## 6. 历史修复基准与噪声归类
 - 历史基准：`examples/real/historical/README.md`（N=20，由 `scripts/historical_bench.py` 在 parent 源码重扫；recall@10/25/50、median、逐条漏召回）。
-- 当前结果未达目标（recall@10 0.10、median 55），根因与调排序尝试见该 README；precision@10 见 `precision10.jsonl`（0/60 命中已知历史修复对）。
+- 当前结果未达目标（recall@10 0.10、median 55），根因与调排序尝试见该 README；历史基准只报 recall，precision@10 改由 labels 口径计算（见第 8 节：60/60 覆盖，13/60=21.67%）。
 - 自检噪声逐条归类：`examples/self-check/classification.md`（74 条，无确认同规则不同行为）。
 - 一致性报告含混淆矩阵与 raw agreement（88%）；独立人类双标未完成（本机无第二个认证标注者），当前为规则化两遍，标记 unverified。
 
@@ -122,3 +122,17 @@ same logic/copy-paste 等）找「同一修复跨多处相似实现」的提交�
 - **R-C 同规则 vs 并行实现**：per-type/per-provider/per-entity 同类实现，规则内容相同
   （同条件/同阈值）→ 同规则；参数/规则按类型本就不同 → not_fork。
 - 唯一确认 inconsistent：`actual c075`（`examples/real/actual/real-case-c075.md`），top-100 内（rank 75）。
+
+
+## 8. 6 仓 top-10 独立双标（正式 precision@10）
+
+- 材料：`examples/real/consistency/top10/`（sample/RULES/worker-a/worker-b/adjudicated）；
+  两个独立 pi 会话（Orca workers，非 human double-blind），60/60 条全部标注；一致 50/60=83.33%，
+  Cohen's kappa=0.7453；仲裁后 inconsistent 13 / consistent 21 / not_fork 26。
+- 覆盖率：6 仓 top-10 共 60 条，有独立双标标签 **60/60 = 100%**。
+- 正式 precision@10：**13/60 = 21.67%**（95% Wilson CI 13.12%–33.62%，上界 33.62%）；
+  每仓：saleor 2/10、oscar 1/10、pandera 4/10、actual 4/10、keystone 1/10、refine 1/10。
+- 冲突重标 1 条：pandera c005（旧 independent50 not_fork；top10 双标均 inconsistent，
+  按本轮覆盖）。旧单 agent 0/720 标签已名 `labels_legacy.jsonl`，不再用作精度基线。
+- 各仓 `labels.jsonl` 已并入 top-10 标签，`eval.json` / `metrics.json` 已按新 labels 重算；
+  历史基准仍只报 recall（recall@10=0.10、median=55，目标未达）。

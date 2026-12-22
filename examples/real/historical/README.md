@@ -51,12 +51,13 @@
   纳入特征（当前 fieldset 只看仓内已定义符号+字面量），并限制候选配对规模后再调排序；本轮不改口径、不改默认阈值。
 
 ## precision@10（只能由 labels.jsonl 算，历史基准只报 recall）
-- 之前用「HEAD top-10 是否匹配历史修复函数」算 0/60 的口径是错的，已废弃；历史修复在 HEAD 已修好，本就不该命中。
-- 现 `precision10.jsonl` 按 labels 口径重生成：6 仓当前 top-10（60 条）中，独立双标 `labels.jsonl`
-  已覆盖的条目标注为其标签，其余为 unlabeled；已覆盖 4 条，其中 inconsistent 0 条（c075 在 rank75，不在 top-10），
-  因此标签口径 top-10 precision = 0/4（0%），unlabeled 56 条。旧 0/720 基线已降级为 legacy。
-- 历史基准只用于 recall（当前 fieldset@4+overlap@5 组污染修复后：found 11/20，recall@10 0.10、@25 0.25、
-  @50 0.25，median 55；目标未达）。
+- 之前用「HEAD top-10 是否匹配历史修复函数」算 0/60 的口径已废弃；历史修复在 HEAD 已修好，本就不该命中。
+- 正式数字来自 6 仓 top-10 独立双标（60 条全部双标 + 仲裁，见 `examples/real/consistency/top10/`）：
+  **labels 覆盖 60/60 = 100%，inconsistent 13/60，precision@10 = 21.67%**
+  （95% Wilson 区间 13.12%–33.62%，上界 33.62%）；`precision10.jsonl` 为逐条标签。
+- 每仓 top-10：saleor 2/10、oscar 1/10、pandera 4/10、actual 4/10、keystone 1/10、refine 1/10。
+- 历史基准（`results.json`）只报 recall：fieldset@4+overlap@5 found 11/20，recall@10=0.10、
+  @25=0.25、@50=0.25、median=55；目标 recall@10≥0.5/median≤30 未达，已止损记录。
 ## 复现
 ```bash
 python3 scripts/historical_bench.py prepare --cases examples/real/historical/cases.json

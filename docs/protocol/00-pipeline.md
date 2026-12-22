@@ -45,7 +45,7 @@
 
 ```json
 {
- "versions": {"candidates": 2, "bundle": 2, "judge": 1, "snapshot": 2},
+ "versions": {"candidates": 2, "bundle": 2, "judge": 2, "snapshot": 3},
  "repo": "...", "commit": "<sha>", "branch": "main",
  "adapter": "scip-typescript", "adapter_version": "…",
  "algorithms": {
@@ -69,7 +69,8 @@
 `fingerprint` 由 `settings.resolve` 计算，只含影响结果身份的部分：`versions.candidates`、
 算法（layers + merge）的 `name/version/params/impl_sha`、`index.{include,exclude,profile}`、
 bundle 的 `context/member_lines/max_members/max_lines/types`。**不含** `adapter.*`、`judge.*`、
-`bundle.limit`（运营旋钮）。
+`bundle.limit`（运营旋钮）。judge 的冻结 `prompt_sha` 也不进扫描 fingerprint；它记录在
+verdict / 快照 `meta.judge` 并绑定 AI 判断 stale 与 `diff` 的 judge 可比性 warning。
 
 ## 候选：`candidates.jsonl`（阶段 3 的输出，`VERSIONS["candidates"] == 2`）
 

@@ -1,7 +1,10 @@
-# 真实仓库验证（负结果 + 排序修复 + 评估升级）
+# 真实仓库验证（止损收口：候选队列 + 人工复核账本）
 
 > **结论（重要）**：新评分（`fieldset@4` 符号/字面量分离 + `overlap@4` 证据强度排序）在 6 个真实仓库
-> 重跑，**top-50 标注精度仍为 0/300（0%）**；每仓 120 条分层抽样也未确认原生 `inconsistent`。
+> 重跑后旧单 agent 标签 top-50 0/300 已降级 legacy（不再作可信基线）。新的 6 仓 top-10 独立双标
+> （60/60 覆盖）正式 precision@10 = **13/60 = 21.67%**（95% Wilson CI 13.12%–33.62%）；
+> 独立 50 样本 1/50 inconsistent（actual c075 rank 75/1024）；历史基准 recall@10=0.10、median=55 未达目标；
+> judge 未验证（缺端点）。定位：候选队列 + 人工复核账本。
 > **不能宣称高精度**。半合成注入（真实重复组）聚合 recall@10 为 copy 0.729 / const 0.646 /
 > branch 0.729（const/branch 达 ≥0.60 目标；copy 0.729 未达 0.80 目标，错误分析：copy 1 条
 > not_candidate、12 条 ranked_low；recall@25 0.938、recall@50 0.958）；真实历史修复案例
@@ -58,3 +61,16 @@
 - 方法局限：规则化两遍不是独立人工双标；署名 AI 提交是下界；历史/注入案例不能替代原生
   inconsistent；参数 `min_shared=2→3/4` 仅给候选数变化（如 saleor 854→601/410），无
   precision/recall 收益证明，未改默认值。
+
+
+## 正式 precision@10（止损收口）
+
+- 6 仓当前 top-10（共 60 条）已由两个独立 pi 会话按含 R-A/R-B/R-C 的 `RULES.md` 完整双标并仲裁：
+  `examples/real/consistency/top10/`；一致率 50/60=83.33%、kappa 0.7453；仲裁后
+  **13 inconsistent / 21 consistent / 26 not_fork**。
+- 覆盖率 100%（60/60）；正式 **precision@10 = 13/60 = 21.67%**（95% Wilson CI 13.12%–33.62%，
+  上界 33.62%）。各仓 top-10: saleor 2/10、oscar 1/10、pandera 4/10、actual 4/10、
+  keystone 1/10、refine 1/10。
+- 旧单 agent labels 的 0/720（含 top-50 0/300）已降级 `labels_legacy.jsonl`，不再作为可信负结果基线；
+  独立双标是非 human 的 agent 标注，仍需人工复核。历史修复基准只报 recall（recall@10=0.10，
+  median=55，目标未达）。

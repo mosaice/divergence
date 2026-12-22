@@ -2,6 +2,7 @@
 
 只负责发请求和取回文本；格式校验、状态、落盘由 judge 与 CLI 管。
 """
+import hashlib
 import json
 import os
 import urllib.error
@@ -19,6 +20,11 @@ def system_prompt():
         return fh.read()
 
 
+def prompt_sha():
+    """冻结 prompt 的审计指纹（sha1 40 hex）：prompt 改了 → 旧 AI 判断 stale。"""
+    return hashlib.sha1(system_prompt().encode("utf-8")).hexdigest()
+
+
 def _url(endpoint):
     base = (endpoint or "").rstrip("/")
     if not base:
@@ -28,8 +34,8 @@ def _url(endpoint):
     return base + "/chat/completions"
 
 
-def complete(endpoint, api_key, model, system, user, timeout=120):
-    """发一次请求，返回回复正文。"""
+def complete_meta(endpoint, api_key, model, system, user, timeout=120):
+    """发一次请求，返回 (回复正文, usage)；usage 缺省为空 dict。"""
     if not model:
         raise ProviderError("没有配置 judge.model（或 --model）")
     payload = {
@@ -59,6 +65,15 @@ def complete(endpoint, api_key, model, system, user, timeout=120):
         raise ProviderError("连不上 %s：%s" % (endpoint, exc))
     try:
         doc = json.loads(raw)
-        return doc["choices"][0]["message"]["content"]
+        content = doc["choices"][0]["message"]["content"]
     except (ValueError, KeyError, IndexError, TypeError):
         raise ProviderError("回复不是 chat/completions 格式：%s" % raw[:300])
+    usage = doc.get("usage")
+    if not isinstance(usage, dict):
+        usage = {}
+    return content, usage
+
+
+def complete(endpoint, api_key, model, system, user, timeout=120):
+    """发一次请求，返回回复正文（兼容旧调用）。"""
+    return complete_meta(endpoint, api_key, model, system, user, timeout=timeout)[0]

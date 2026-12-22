@@ -1,12 +1,22 @@
 # divergence
 
-> **验证状态（重要）**：符号/字面量分离的新评分默认算法（`fieldset@4` + `overlap@5`）在 6 个
-> 真实仓库（`examples/real/`）上重跑：top-50 标注精度仍 **0/300（0%）**，每仓 120 条分层抽样
-> 也未确认到原生 `inconsistent` 正样本。**不能宣称高精度**。半合成注入（真实重复组）三变体
-> recall@10 为 copy 0.729 / const 0.646 / branch 0.729（const/branch 达标，copy 未达 0.80；见 `examples/real/README.md`）；真实历史修复案例见
-> `examples/real/actual/historical-case.md`（能召回但排名 217/1024）。`examples/edge` 只证明
-> 能力边界；`examples/real/` 是负结果/噪声报告。`dv demo`（examples/shop）是已确认分叉的完整
-> 链路（scan → 材料包 → canned 判断 → 报告里的文件:行与差异）；v1 兼容已按 owner 要求删除，无回退。
+> **止损点状态（2026-12）**：`divergence` 的定位是**候选队列 + 人工复核账本**，不再标榜 top-N 自动发现器。
+> 6 个真实仓库（`examples/real/`，`fieldset@4` + `overlap@5`）结果：saleor 854 候选 / 49.89s、
+> oscar 605 / 7.76s、pandera 489 / 13.05s、actual 1024 / 12.64s、keystone 236 / 65.81s、
+> refine 500 / 79.39s（含索引的全量扫描）。**正式 top-10 precision = 13/60 = 21.67%**
+> （6 仓 top-10 共 60 条，两个互不通气 pi 会话独立双标 + 仲裁，标签覆盖率 **60/60 = 100%**；
+> 95% Wilson CI 13.12%–33.62%，上界 33.62%；分仓：saleor 2/10、oscar 1/10、pandera 4/10、
+> actual 4/10、keystone 1/10、refine 1/10）。独立双标 50 条样本发现 **1/50 inconsistent**
+> （`actual c075 getSyncError`，rank **75/1024**，未进 top-10）。历史修复基准（N=20）：found 11/20，
+> **recall@10 = 0.10**，recall@25/50 = 0.25，median rank 55（目标 ≥0.5 / ≤30 未达）。
+> **judge 未验证（缺端点）**：冻结 prompt（R-A/R-B/R-C）与 `prompt_sha` 已落入 verdict/快照，
+> 校准脚本与占位报告已就位，但未调用真实模型；不能宣称高精度。旧单 agent 标签（0/720、
+> top-50 0/300）已降级为 legacy，不再作为可信基线。
+>
+> **未验证项**：(1) `fieldset` top-2000 配对截断未验证；(2) 独立双标是两个 agent 会话，
+> **不是 human double-blind**；(3) c075 仍未进 top-10。`examples/edge` 只证明能力边界；
+> `examples/real/` 是可复现评估数据；`dv demo`（examples/shop）是离线已确认分叉完整链路
+> （scan → 材料包 → canned 判断 → 报告）。v1 兼容已按 owner 要求删除，无回退。
 
 **找出同一条业务规则被多处各写一份的地方——在副本已经分道之前。**
 
