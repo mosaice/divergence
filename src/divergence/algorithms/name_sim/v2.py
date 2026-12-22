@@ -1,9 +1,7 @@
-"""标识符相似度层 @v1：按顶层名字的 token 集合找「改名线索」。
+"""标识符相似度层 @v2：按顶层名字的 token 集合找「改名线索」。
 
-只吃 SCIP 符号（不读源码），抓 `cartTax` vs `checkoutTax`（0.5）、`rowHeightPx` vs
-`panelHeightPx`（0.667）这类共享词根的改名；相似度用 **containment**（`|交|/min(|A|,|B|)`），
-默认阈值 0.5，这两个 docstring 例子都能进。默认**不进默认 layers**（误报偏多，需人工/bench
-确认后再启用）。
+v2 改动：增加 `max_token_df` 上限，跳过高频通用词，避免大仓库 O(N²) 配对爆炸。
+默认**不进默认 layers**（误报偏多，需人工/bench 确认后再启用）。
 """
 import re
 from collections import defaultdict
@@ -24,9 +22,9 @@ def _tokens(name):
 
 
 @register_layer
-class NameSimV1(object):
+class NameSimV2(object):
     NAME = "name_sim"
-    VERSION = 1
+    VERSION = 2
     ORDER = 3
     TITLE = "标识符 token 相似（改名线索）"
     PARAMS = {
@@ -34,6 +32,7 @@ class NameSimV1(object):
                           doc="两个名字 token 集合的最小 containment（|交|/min(|A|,|B|)）"),
         "min_shared_tokens": Spec(int, 1, min=1, doc="至少共享几个 token"),
         "min_name_len": Spec(int, 4, min=2, doc="名字短于该长度不参与"),
+        "max_token_df": Spec(int, 100, min=2, doc="高频 token 上限（跳过出现过多的通用词）"),
         "max_group": Spec(int, 10, min=2, doc="连通组大小上限"),
         "top_pairs": Spec(int, 500, min=1, doc="最多保留多少对"),
     }
@@ -65,11 +64,18 @@ class NameSimV1(object):
         for i, u in enumerate(units):
             for tok in u["tokens"]:
                 by_token[tok].append(i)
+        max_df = params["max_token_df"]
         pairs = {}
+        dropped_tokens = 0
         for _tok, idxs in by_token.items():
-            for a in idxs:
-                for b in idxs:
-                    if a >= b or units[a]["path"] == units[b]["path"]:
+            if len(idxs) > max_df:
+                dropped_tokens += 1
+                continue
+            for i in range(len(idxs) - 1):
+                a = idxs[i]
+                for j in range(i + 1, len(idxs)):
+                    b = idxs[j]
+                    if (a, b) in pairs or units[a]["path"] == units[b]["path"]:
                         continue
                     shared = units[a]["tokens"] & units[b]["tokens"]
                     if len(shared) < params["min_shared_tokens"]:
@@ -119,4 +125,6 @@ class NameSimV1(object):
         res.sort(key=lambda g: (-g["score"], -len(g["members"]), g["members"]))
         return {"groups": res, "diagnostics": {"units": len(units),
                                                "pairs": len(ranked),
-                                               "groups": len(res)}, "artifacts": {}}
+                                               "groups": len(res),
+                                               "dropped_common_tokens": dropped_tokens},
+                "artifacts": {}}

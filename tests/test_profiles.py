@@ -87,6 +87,14 @@ class TsProfileTest(unittest.TestCase):
         r, c = self.p.scan_signature(lines3, 0, 1)
         self.assertEqual(lines3[r][c], ";")
 
+    def test_scan_signature_skips_multiline_comment_and_template(self):
+        lines = ["function f(/* ", "  a: number {", "*/) {", "  return 1;", "}"]
+        r, c = self.p.scan_signature(lines, 0, len(lines))
+        self.assertEqual((r, c), (2, 4))
+        lines2 = ["function f(a = `hello", "{world}`) {", "  return 1;", "}"]
+        r2, c2 = self.p.scan_signature(lines2, 0, len(lines2))
+        self.assertEqual((r2, c2), (1, 10))
+
 
 class PyProfileTest(unittest.TestCase):
     def setUp(self):
@@ -124,6 +132,11 @@ class PyProfileTest(unittest.TestCase):
         lines = ["def broken("]
         r, c = self.p.scan_signature(lines, 0, 1)
         self.assertEqual((r, c), (0, len(lines[0])))
+
+    def test_scan_signature_skips_multiline_triple_quote(self):
+        lines = ['def f(a="""', '):', '"""):', "    pass"]
+        r, c = self.p.scan_signature(lines, 0, len(lines))
+        self.assertEqual((r, c), (2, 4))
 
 
 if __name__ == "__main__":

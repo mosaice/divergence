@@ -8,13 +8,17 @@
 
 改这里的规则 = 改协议：同步 `protocol.VERSIONS` 与 docs/protocol/*.md。
 """
-from ..model import parse_member
+import math
+import re
+
+from ..model import member_key, parse_member
 from ..protocol import GROUP_MIN_MEMBERS
 
 CANDIDATE_KEYS = {"cid", "key", "layers", "sources", "score", "size",
                   "evidence", "members", "extra"}
 SOURCE_KEYS = {"kind", "name", "version", "score", "evidence", "extra"}
 GROUP_KEYS = {"members", "score", "evidence", "extra"}
+_MEMBER_RE = re.compile(r"^(.+):(\d+)(?:-(\d+))?:(.+)$")
 
 
 class ContractError(Exception):
@@ -22,7 +26,7 @@ class ContractError(Exception):
 
 
 def _is_number(v):
-    return isinstance(v, (int, float)) and not isinstance(v, bool)
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
 
 
 def normalize_group(group, where="group"):
@@ -38,7 +42,7 @@ def normalize_group(group, where="group"):
     members = []
     seen = set()
     for m in raw:
-        if not isinstance(m, str) or ":" not in m:
+        if not isinstance(m, str) or ":" not in m or not _MEMBER_RE.match(m):
             raise ContractError("%s.members 里有非法成员串：%r" % (where, m))
         path, start, end, name = parse_member(m)
         if not path or not name or start < 1 or end < start:
@@ -127,6 +131,8 @@ def validate_candidate(cand, where="candidate"):
     members = cand["members"]
     if not isinstance(members, list) or len(members) < GROUP_MIN_MEMBERS:
         raise ContractError("%s.members 至少 %d 个" % (where, GROUP_MIN_MEMBERS))
+    if len({member_key(m) for m in members}) < GROUP_MIN_MEMBERS:
+        raise ContractError("%s.members 去重后至少 %d 个不同成员" % (where, GROUP_MIN_MEMBERS))
     if cand["size"] != len(members):
         raise ContractError("%s.size 与 members 数不一致" % where)
     if not _is_number(cand["score"]):

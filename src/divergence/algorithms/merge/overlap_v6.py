@@ -1,22 +1,17 @@
-"""merge @v5：跨层重叠合并 + 分层保覆盖截断 + Jaccard 阈值 + 证据强度排序。
+"""merge @v6：跨层重叠合并 + 分层保覆盖截断（按 member_key 去重）+ Jaccard 阈值 + 证据强度排序。
 
 - 跨层重叠用 **Jaccard**（`|交|/|并|`），避免小组被大组吞并；
 - 合并用 **complete-link**（cluster 级）：只有当两个 cluster 里任意两条来源组都互相
   Jaccard ≥ 阈值时才合并，避免 A~B、B~C 把无关的 A/C 串进同一组（组污染）；
-- 成员并集超上限时按来源分层轮转保留（每个来源的成员都有份），并把被省略成员的
-  `文件:行:名字` 写进 evidence 与 `extra.omitted`，不让 judge 在不知情下判断；
-- 排序按**证据强度**：evidence tier（fieldset∩samename > fieldset > 其它；
-  仅 samename 的组降后）→ 跨文件优先（同文件组降权）→ 组内最强 pair 的
-  `rank_strength = strength - 0.02*(size-2)`（size 只做弱惩罚）→ 是否含字面量
+- 成员并集超上限时按来源分层轮转保留，并严格按 `member_key` 去重，把被省略成员的
+  `文件:行:名字` 写进 evidence 与 `extra.omitted`；
+- 排序按**证据强度**：evidence tier（fieldset 0 > 其它 1；仅 samename 的组降后）
+  → 跨文件优先（同文件组降权）→ `rank_strength = strength - 0.005*(size-2)
+  + 0.03*(fieldset∩samename)`（size 只做弱惩罚）→ 是否含字面量
   → 是否 literal_diff → 来源内归一化分 → size 升序 → 成员串。
-  来源内归一化仍保留在 `extra.norm_score`，原始来源分在 `sources[].score`；
-  候选 `score` 为证据强度（有 fieldset 来源时取 fieldset 分，否则取来源最高分）。
-- 候选 `extra` 标记 `same_file`、`has_literals`、`strength`，供 eval 分层统计。
-- 排序后按稳定 `key` 去重：真实仓库里同一文件可能有多个同名定义（如多个类的
-  `__post_init__`），`member_key` 只按「文件:名字」不看行号，会把它们归成同一个
-  `key`；保留排序最靠前的一条并记 `duplicate_keys_dropped`，保证候选 key 唯一。
-- 按 `member_key` 去重后不足 2 个成员的组直接丢弃（`diagnostics.dropped_small`），
-  不产出违反合同（成员至少 2 个）的候选。
+- 候选 `extra` 标记 `same_file`、`has_literals`、`literal_diff`、`strength`、`rank_strength`。
+- 排序后按稳定 `key` 去重，保留排序最靠前的一条并记 `duplicate_keys_dropped`。
+- 按 `member_key` 去重后不足 2 个成员的组直接丢弃（`diagnostics.dropped_small`）。
 """
 from collections import defaultdict
 
@@ -58,9 +53,9 @@ def _score_position(score, ordered, index=None):
 
 
 @register_merge
-class MergeOverlapV5(object):
+class MergeOverlapV6(object):
     NAME = "overlap"
-    VERSION = 5
+    VERSION = 6
     TITLE = "跨层合并（Jaccard）+ 分层截断 + 分数归一化"
     PARAMS = _DEFAULTS
 
@@ -117,7 +112,6 @@ class MergeOverlapV5(object):
             ra, rb = find(i), find(j)
             if ra == rb:
                 continue
-            # complete-link: 两个 cluster 的任意来源组必须两两有足够重叠
             ok = True
             for x in members[ra]:
                 for y in members[rb]:
@@ -158,15 +152,15 @@ class MergeOverlapV5(object):
                     extras.setdefault(c["source"]["name"], {}).update(c["extra"])
 
             union_members, used = [], set()
+            canon_by_key = {}
             for c in cluster:                       # 先按「文件:名字」去重取并集
                 for m in c["members"]:
                     key = member_key(m)
                     if key not in used:
                         used.add(key)
+                        canon_by_key[key] = m
                         union_members.append(m)
             if len(union_members) < 2:
-                # 同一文件同名定义（行号不同）在 member_key 下会合成一个成员；
-                # 去重后不足 2 个成员无法构成候选，丢弃而不是产出非法候选
                 dropped_small += 1
                 continue
             omitted = []
@@ -174,22 +168,27 @@ class MergeOverlapV5(object):
                 truncated_n += 1
                 all_members = list(union_members)
                 buckets = [list(c["members"]) for c in cluster]
-                picked = []
+                picked, picked_keys = [], set()
                 row = 0
-                while len(picked) < params["max_members"] and any(buckets):
+                while len(picked) < params["max_members"] and any(row < len(b) for b in buckets):
                     for b in buckets:
                         if row < len(b):
-                            picked.append(b[row])
+                            mk = member_key(b[row])
+                            if mk not in picked_keys:
+                                picked_keys.add(mk)
+                                picked.append(canon_by_key[mk])
                         if len(picked) >= params["max_members"]:
                             break
                     row += 1
-                union_members = list(dict.fromkeys(picked))
-                for m in all_members:               # 去重导致不足时补齐
-                    if len(union_members) >= params["max_members"]:
+                for m in all_members:               # 补齐（仍按 member_key 去重）
+                    if len(picked) >= params["max_members"]:
                         break
-                    if m not in union_members:
-                        union_members.append(m)
-                omitted = [m for m in all_members if m not in union_members]
+                    mk = member_key(m)
+                    if mk not in picked_keys:
+                        picked_keys.add(mk)
+                        picked.append(m)
+                union_members = picked
+                omitted = [m for m in all_members if member_key(m) not in picked_keys]
                 note = "成员并集截断:%d->%d;省略:%s" % (
                     len(all_members), len(union_members), ",".join(omitted[:50]))
                 if len(omitted) > 50:
@@ -244,6 +243,7 @@ class MergeOverlapV5(object):
             1 if c["_same_file"] else 0,
             -c["_rank_strength"],
             -int(c["_has_literals"]),
+            -int(c["_literal_diff"]),
             -c["_norm"],
             c["size"],
             ";".join(c["members"]),

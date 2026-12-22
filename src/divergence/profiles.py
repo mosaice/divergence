@@ -52,12 +52,34 @@ class TsProfile(Profile):
         last = min(end - 1, len(lines) - 1)
         i = max(0, start)
         depth_p = depth_b = depth_c = 0          # 括号深度跨行延续
+        in_block = False
+        in_template = False
+        regex_prev = set("=(:,[!&|?{};+-*%<>~^")
         while i <= last:
             line = lines[i]
             j = 0
             while j < len(line):
+                if in_block:
+                    k = line.find("*/", j)
+                    if k < 0:
+                        break
+                    in_block = False
+                    j = k + 2
+                    continue
+                if in_template:
+                    if line[j] == "\\":
+                        j += 2
+                        continue
+                    if line[j] == "`":
+                        in_template = False
+                    j += 1
+                    continue
                 ch = line[j]
-                if ch in "'\"`":
+                if ch == "`":
+                    in_template = True
+                    j += 1
+                    continue
+                if ch in "'\"":
                     quote = ch
                     j += 1
                     while j < len(line):
@@ -73,8 +95,32 @@ class TsProfile(Profile):
                     break
                 if ch == "/" and j + 1 < len(line) and line[j + 1] == "*":
                     k = line.find("*/", j + 2)
-                    j = len(line) if k < 0 else k + 2
+                    if k < 0:
+                        in_block = True
+                        break
+                    j = k + 2
                     continue
+                if ch == "/":
+                    k = j - 1
+                    while k >= 0 and line[k] in " \t":
+                        k -= 1
+                    if k < 0 or line[k] in regex_prev:
+                        j += 1
+                        in_class = False
+                        while j < len(line):
+                            c = line[j]
+                            if c == "\\":
+                                j += 2
+                                continue
+                            if c == "[":
+                                in_class = True
+                            elif c == "]":
+                                in_class = False
+                            elif c == "/" and not in_class:
+                                j += 1
+                                break
+                            j += 1
+                        continue
                 if ch == "(":
                     depth_p += 1
                 elif ch == ")":
@@ -114,11 +160,26 @@ class PyProfile(Profile):
         last = min(end - 1, len(lines) - 1)
         i = max(0, start)
         depth_p = depth_b = depth_c = 0          # 括号深度跨行延续
+        in_triple = None
         while i <= last:
             line = lines[i]
             j = 0
             while j < len(line):
+                if in_triple is not None:
+                    if line[j] == "\\":
+                        j += 2
+                        continue
+                    if line.startswith(in_triple, j):
+                        in_triple = None
+                        j += 3
+                        continue
+                    j += 1
+                    continue
                 ch = line[j]
+                if ch in "'\"" and line.startswith(ch * 3, j):
+                    in_triple = ch * 3
+                    j += 3
+                    continue
                 if ch in "'\"":
                     quote = ch
                     j += 1

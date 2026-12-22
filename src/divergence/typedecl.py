@@ -16,6 +16,8 @@ occurrence（避免把几百万个 occurrence 全放内存）。
 """
 import os
 
+from collections import OrderedDict
+
 from . import indexfile, profiles
 from .files import read_lines as _read_lines_raw
 from .langs import fence_lang
@@ -43,9 +45,14 @@ def _span(rng):
 
 def _cached_lines(repo, path, cache):
     if path in cache:
+        if isinstance(cache, OrderedDict):
+            cache.move_to_end(path)
         return cache[path]
     if len(cache) >= _FILE_CACHE_MAX:
-        cache.clear()
+        if isinstance(cache, OrderedDict):
+            cache.popitem(last=False)
+        else:
+            cache.clear()
     lines = _read_lines_raw(repo, path)
     cache[path] = lines
     return lines
@@ -55,7 +62,7 @@ def _index_defs(repo, iter_docs, keep, profile, log=None):
     """第一趟：本仓库内类型定义 -> {symbol: {path, start, end, name, kind}}。"""
     defs = {}
     tried = set()
-    cache = {}
+    cache = OrderedDict()
     ndocs = 0
     for doc in iter_docs():
         ndocs += 1
@@ -124,7 +131,7 @@ class TypeIndex(object):
         self.occ = occ
         self.owners = owners or {}
         self.profile = profile or profiles.get("ts")
-        self._cache = {}
+        self._cache = OrderedDict()
 
     def lines(self, path):
         return _cached_lines(self.repo, path, self._cache)
@@ -218,13 +225,11 @@ def render_section(members, index, max_lines=None):
         block = _block(index, index.defs[sym], counts[sym])
         if block is None:
             continue
-        if used + len(block) > limit:
-            dropped = len(ranked) - i
-            break
+        if used + len(block) > limit - 1:
+            dropped += 1
+            continue
         out.extend(block)
         used += len(block)
     if dropped:
-        if used >= limit:
-            out = out[:limit - 1]
         out.append("（类型定义截断：还有 %d 个未列出）" % dropped)
     return out
