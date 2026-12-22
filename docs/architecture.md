@@ -68,7 +68,7 @@ cli ─┬─ pipeline ─┬─ adapters ── indexfile
 | `params.py` | `Spec(type, default, min, max, choices, doc)` 与 `resolve(specs, overrides, where)`、`canonical()` |
 | `scipdesc.py` | SCIP 符号描述符语法唯一实现（`desc_of/top_name/type_name/field_owners/short_name/range_lines`） |
 | `model.py` | 成员串 `文件:起-止:名字` 解析/格式化、稳定 `key`、重叠率、`cid` |
-| `layout.py` | `.divergence/` 下所有路径的唯一拼装处（含按 key 命名的材料包/判断路径） |
+| `layout.py` | `.divergence/` 下所有路径的唯一拼装处（含按 key 命名的材料包/判断路径、`eval/labels.jsonl`） |
 | `config.py` | `DEFAULTS` 唯一来源（**只含选择/口径/运营项，不含算法参数默认值**）、加载、`kept(path)`、`with_overrides` |
 | `jsonio.py` / `indexfile.py` / `langs.py` / `log.py` / `files.py` | JSON(L) 读写 / SCIP 读取（ijson 可选回退）/ 围栏语言 / stderr 日志 / 源码按行读取 |
 | `dataset.py` | 算法输入：`Dataset(scip_json, kept, repo=None)`、`ListDataset(docs, kept, repo=None, sources=None)`（含只读源码行 `lines(path)`） |
@@ -76,7 +76,7 @@ cli ─┬─ pipeline ─┬─ adapters ── indexfile
 | `algorithms/contract.py` | 输出格式合同：`normalize_group(s)`、`validate_candidate(s)` |
 | `algorithms/samename/v1.py` | 同名顶层定义层 |
 | `algorithms/fieldset/core.py` + `v2.py` | 同字段 + 字面量层：`extract / extract_literals / build_features / score_pairs / cluster` + 参数与注册 |
-| `algorithms/merge/overlap_v2.py` | merge：Jaccard 跨层合并、分层保覆盖截断（报告省略成员）、来源内分数归一化、排序、`cid/key`、`sources` |
+| `algorithms/merge/overlap_v3.py` | merge：Jaccard 跨层合并、分层保覆盖截断（报告省略成员）、来源内分数归一化、排序、`cid/key`、`sources` |
 | `algorithms/name_sim/v1.py` | 标识符 token containment 相似层（改名线索，opt-in，不进默认 layers） |
 | `profiles.py` | 语言档案：类型声明识别 + 签名扫描（核心唯一允许语言语法的地方；内置 `ts` / `py`） |
 | `adapters/*` | 索引产出：`scip-typescript`、`scip-python`、`prebuilt`（共享 `run_tool` 跑外部命令） |
@@ -87,9 +87,11 @@ cli ─┬─ pipeline ─┬─ adapters ── indexfile
 | `judge/run.py` | 判断编排：按 key 缓存/失效、重问、落 `<key>.json` |
 | `store.py` | 人工结论（按 key）、`build_forks`（`stale` 检测）、`collect`、快照（绑定 HEAD） |
 | `diff.py` | `PARAMS`（对比配对阈值）、两期配对、可比性（版本/实现指纹/参数）、渲染、`has_action` |
+| `eval.py` | 真实标注评估：`load_labels`、`evaluate`（precision@k / AI 改判率分桶 / 堆积 / origin）、文本渲染 |
 | `render.py` | 快照 → text / md / json |
 | `settings.py` | 配置 → 生效设置（算法解析、参数解析、运营项校验、**fingerprint 唯一计算处**）；`index.profile` 只在 `bundle.types=true` 时要求存在 |
 | `bench.py` | 基准：植入克隆召回、标签口径（只计当前候选且 `bundle_sha` 新鲜的判断，孤儿/过期单列）、成本 |
+| `scripts/dataset_build.py` | 真实仓库数据集骨架：提交级 AI/人类 trailer 分布 + `labels.jsonl` 骨架（不做行级 blame） |
 | `pipeline.py` | scan 编排：索引 → 各算法（按注册表）→ merge → 材料包；写 `work/meta.json` |
 | `doctor.py` | 环境自检（配置可解析性 + 工具链 + 仓库；返回行，不退出） |
 | `cli.py` | 参数 → 调阶段 → 输出 → 退出码。**不放业务规则** |
@@ -217,6 +219,9 @@ cli ─┬─ pipeline ─┬─ adapters ── indexfile
 | 离线 demo 全链路（scan → canned judge → 快照 → 报告）与示例 bench 基线 | `tests/test_demo.py` |
 | 字面量特征 / complete-link / 同文件配对 / merge 分层截断 / Jaccard / 分数归一化 / `name_sim` | `tests/test_algorithms.py`（`FieldsetV2Test`、`MergeV2Test`、`LiteralTokensTest`） |
 | bench 五种变异族（copy / rename / rename_fields / const_change / rename_fields_const） | `tests/test_bench.py`、`tests/test_demo.py` |
+| 真实标注评估（precision@k / 改判率分桶 / 堆积 / origin） | `tests/test_eval.py` |
+| 数据集骨架（提交级 AI/人类 trailer 分布 + labels 骨架 + 归因） | `tests/test_dataset_build.py` |
+| demo 的 v2 能力边界（同文件/字面量/complete-link/截断/name_sim） | `tests/test_demo.py` |
 | 自检脚本（基线/更新/缺工具跳过）与 Python 夹具/档案 | `tests/test_self_check.py`、`tests/test_py_fixture.py`、`tests/test_profiles.py` |
 
 行为类不变量（状态、stale、key 身份、key 稳定、diff 判定、校验窗口、bench）在

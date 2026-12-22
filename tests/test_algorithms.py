@@ -21,14 +21,14 @@ class RegistryTest(unittest.TestCase):
         names_ = {(r["name"], r["version"]) for r in rows}
         # 只注册当前（最新）版本，不保留旧版本实现
         self.assertEqual(names_, {("samename", 1), ("fieldset", 2),
-                                  ("name_sim", 1), ("overlap", 2)})
+                                  ("name_sim", 1), ("overlap", 3)})
         for r in rows:
             self.assertEqual(len(r["impl_sha"]), 12)
             self.assertTrue(r["title"])
             self.assertIsInstance(r["params"], dict)
         # 每个参数声明都是 Spec
         for kind, name, version in (("layer", "samename", 1), ("layer", "fieldset", 2),
-                                    ("layer", "name_sim", 1), ("merge", "overlap", 2)):
+                                    ("layer", "name_sim", 1), ("merge", "overlap", 3)):
             algo = algorithms.get(kind, name, version)
             for key, spec in algo.PARAMS.items():
                 self.assertIsInstance(spec, Spec, "%s.%s" % (name, key))
@@ -65,9 +65,9 @@ class RegistryTest(unittest.TestCase):
         # 行为版本仍记录在注册项里，但旧实现不注册、不兼容
         self.assertEqual(algorithms.get("layer", "samename").VERSION, 1)
         self.assertEqual(algorithms.get("layer", "fieldset").VERSION, 2)
-        self.assertEqual(algorithms.get("merge", "overlap").VERSION, 2)
+        self.assertEqual(algorithms.get("merge", "overlap").VERSION, 3)
         with self.assertRaises(algorithms.AlgorithmError):
-            algorithms.get("merge", "overlap", 1)
+            algorithms.get("merge", "overlap", 2)
 
 
 class ContractTest(unittest.TestCase):
@@ -201,7 +201,7 @@ class MergeAlgoTest(unittest.TestCase):
         self.algo = algorithms.resolve_merge({"name": "overlap"})
 
     def _g(self, name, members, score=0.5, evidence=""):
-        return {"source": {"name": name, "version": 2},
+        return {"source": {"name": name, "version": 3},
                 "group": {"members": members, "score": score, "evidence": evidence}}
 
     def test_merge_cross_layer(self):
@@ -353,7 +353,7 @@ class MergeV2Test(unittest.TestCase):
         return res.algo.run(groups, res.params), res.params
 
     def _g(self, name, members, score=0.5):
-        return {"source": {"name": name, "version": 2},
+        return {"source": {"name": name, "version": 3},
                 "group": {"members": members, "score": score, "evidence": "x"}}
 
     def test_balanced_truncation_reports_omitted_members(self):
@@ -364,6 +364,25 @@ class MergeV2Test(unittest.TestCase):
         self.assertTrue(cand["extra"]["truncated"])
         self.assertEqual(len(cand["extra"]["omitted"]), 3)
         self.assertIn("省略:", cand["evidence"])
+
+    def test_duplicate_keys_are_dropped_and_output_stays_valid(self):
+        # 同一文件多个同名定义（不同行号）会得到相同 member_key/key：只保留排序靠前的一条
+        g1 = self._g("fieldset", ["src/a.py:10-12:__init__", "src/b.py:10-12:__init__"], 0.5)
+        g2 = self._g("fieldset", ["src/a.py:20-22:__init__", "src/b.py:20-22:__init__"], 0.9)
+        out, _ = self._v2([g1, g2])
+        cands = contract.validate_candidates(out["candidates"])
+        self.assertEqual(len(cands), 1)
+        self.assertEqual(cands[0]["score"], 0.9)
+        self.assertEqual(cands[0]["members"], ["src/a.py:20-22:__init__",
+                                               "src/b.py:20-22:__init__"])
+        self.assertEqual(out["diagnostics"]["duplicate_keys_dropped"], 1)
+
+    def test_single_member_after_key_dedupe_is_dropped(self):
+        # 同文件同名不同行号的 2 个成员在 member_key 下等价，去重后只剩 1 个 → 不产出非法候选
+        g = self._g("fieldset", ["src/a.py:10-12:__init__", "src/a.py:20-22:__init__"], 0.8)
+        out, _ = self._v2([g])
+        self.assertEqual(out["candidates"], [])
+        self.assertEqual(out["diagnostics"]["dropped_small"], 1)
 
     def test_jaccard_avoids_subset_swallowing(self):
         big = ["src/a.ts:1-2:f", "src/b.ts:1-2:f", "src/c.ts:1-2:f", "src/d.ts:1-2:f"]

@@ -1,0 +1,110 @@
+{
+ "candidate_origin_all": {
+  "human": 180
+ },
+ "commits": {
+  "ai_commits": 2,
+  "ai_first": "2026-04-10T09:46:00+10:00",
+  "ai_last": "2026-04-21T06:27:45+07:00",
+  "ai_ratio": 0.0002,
+  "ai_span_months": 1,
+  "can_split_human_ai": false,
+  "repo_signals": {
+   "branch_prefixes": [],
+   "files": {
+    ".cursor/rules": false,
+    ".cursorrules": false,
+    ".github/copilot-instructions.md": false,
+    "AGENTS.md": false,
+    "CLAUDE.md": false
+   }
+  },
+  "signals": {
+   "ai_bot_author": 0,
+   "assisted_by": 0,
+   "claude_coauthor": 0,
+   "claude_code": 0,
+   "copilot": 2
+  },
+  "total_commits": 8450
+ },
+ "eval": {
+  "by_origin": {
+   "human": {
+    "labeled": 50,
+    "positive": 0,
+    "rate": 0.0
+   }
+  },
+  "labeled": 50,
+  "override": {
+   "ai_fork": 0,
+   "by_layers": {},
+   "by_score": {},
+   "human_reviewed": 0,
+   "overridden": 0,
+   "override_rate": null,
+   "unreviewed_ai_fork": 0
+  },
+  "pending_backlog": 0,
+  "precision": [
+   {
+    "k": 10,
+    "labeled": 10,
+    "positive": 0,
+    "precision": 0.0,
+    "precision_strict": 0.0
+   },
+   {
+    "k": 25,
+    "labeled": 25,
+    "positive": 0,
+    "precision": 0.0,
+    "precision_strict": 0.0
+   },
+   {
+    "k": 50,
+    "labeled": 50,
+    "positive": 0,
+    "precision": 0.0,
+    "precision_strict": 0.0
+   }
+  ],
+  "states": {
+   "一致": 0,
+   "待复核": 0,
+   "未判断": 180,
+   "要处理": 0,
+   "非分叉": 0
+  },
+  "total": 180,
+  "unjudged_ratio": 1.0
+ },
+ "repo": "keystone",
+ "scan": {
+  "by_layers": {
+   "fieldset": 68,
+   "fieldset+samename": 2,
+   "samename": 110
+  },
+  "candidates": 180,
+  "external_max_rss_mb": 908.5,
+  "index_sec": 64.7,
+  "layers_sec": {
+   "fieldset@2": 0.31,
+   "samename@1": 0.23
+  },
+  "pipeline_peak_rss_mb": 301.6,
+  "source_membership": {
+   "fieldset": 70,
+   "samename": 112
+  },
+  "total_sec": 65.76,
+  "truncated_candidates": 0
+ },
+ "tuning_candidates": {
+  "base_min2": 180,
+  "min3": 140,
+  "min4": 122
+ }
+}

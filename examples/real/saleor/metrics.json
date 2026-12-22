@@ -1,0 +1,116 @@
+{
+ "candidate_origin_all": {
+  "ai": 278,
+  "human": 387
+ },
+ "commits": {
+  "ai_commits": 79,
+  "ai_first": "2025-07-31T08:17:20+02:00",
+  "ai_last": "2026-12-11T15:23:53+01:00",
+  "ai_ratio": 0.0035,
+  "ai_span_months": 11,
+  "can_split_human_ai": true,
+  "repo_signals": {
+   "branch_prefixes": [],
+   "files": {
+    ".cursor/rules": false,
+    ".cursorrules": false,
+    ".github/copilot-instructions.md": false,
+    "AGENTS.md": true,
+    "CLAUDE.md": true
+   }
+  },
+  "signals": {
+   "ai_bot_author": 0,
+   "assisted_by": 0,
+   "claude_coauthor": 78,
+   "claude_code": 0,
+   "copilot": 1
+  },
+  "total_commits": 22746
+ },
+ "eval": {
+  "by_origin": {
+   "ai": {
+    "labeled": 27,
+    "positive": 0,
+    "rate": 0.0
+   },
+   "human": {
+    "labeled": 23,
+    "positive": 0,
+    "rate": 0.0
+   }
+  },
+  "labeled": 50,
+  "override": {
+   "ai_fork": 0,
+   "by_layers": {},
+   "by_score": {},
+   "human_reviewed": 0,
+   "overridden": 0,
+   "override_rate": null,
+   "unreviewed_ai_fork": 0
+  },
+  "pending_backlog": 0,
+  "precision": [
+   {
+    "k": 10,
+    "labeled": 10,
+    "positive": 0,
+    "precision": 0.0,
+    "precision_strict": 0.0
+   },
+   {
+    "k": 25,
+    "labeled": 25,
+    "positive": 0,
+    "precision": 0.0,
+    "precision_strict": 0.0
+   },
+   {
+    "k": 50,
+    "labeled": 50,
+    "positive": 0,
+    "precision": 0.0,
+    "precision_strict": 0.0
+   }
+  ],
+  "states": {
+   "一致": 0,
+   "待复核": 0,
+   "未判断": 665,
+   "要处理": 0,
+   "非分叉": 0
+  },
+  "total": 665,
+  "unjudged_ratio": 1.0
+ },
+ "repo": "saleor",
+ "scan": {
+  "by_layers": {
+   "fieldset": 467,
+   "fieldset+samename": 1,
+   "samename": 197
+  },
+  "candidates": 665,
+  "external_max_rss_mb": 4289.6,
+  "index_sec": 43.47,
+  "layers_sec": {
+   "fieldset@2": 1.77,
+   "samename@1": 1.55
+  },
+  "pipeline_peak_rss_mb": 1930.4,
+  "source_membership": {
+   "fieldset": 468,
+   "samename": 198
+  },
+  "total_sec": 49.89,
+  "truncated_candidates": 2
+ },
+ "tuning_candidates": {
+  "base_min2": 665,
+  "min3": 426,
+  "min4": 340
+ }
+}

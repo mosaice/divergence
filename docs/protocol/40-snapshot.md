@@ -26,7 +26,7 @@ forks.json.gz   这期所有候选条目（含 AI 判断与人工结论）
  "algorithms": {
    "layers": [{"name": "samename", "version": 1, "params": {"min_files": 2}, "impl_sha": "…"},
               {"name": "fieldset", "version": 2, "params": {"top": 2000, "…": "…"}, "impl_sha": "…"}],
-   "merge": {"name": "overlap", "version": 2,
+   "merge": {"name": "overlap", "version": 3,
              "params": {"cross_layer_overlap_min": 0.5, "max_members": 30}, "impl_sha": "…"}
  },
  "fingerprint": "61fefb81d13c",

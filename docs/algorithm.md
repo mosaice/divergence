@@ -17,7 +17,7 @@ src/divergence/algorithms/
   samename/v1.py                  同名顶层定义
   fieldset/core.py                extract / extract_literals / build_features / score_pairs / cluster
   fieldset/v2.py                  PARAMS + 调用 core（当前版本 v2）
-  merge/overlap_v2.py             跨层合并（Jaccard）+ 分层截断 + 分数归一化 + cid/key
+  merge/overlap_v3.py             跨层合并（Jaccard）+ 分层截断 + 分数归一化 + cid/key
   name_sim/v1.py                  标识符 token containment 相似（改名线索，opt-in）
 src/divergence/bundle.py          PARAMS（材料包参数）
 src/divergence/diff.py            PARAMS（对比配对阈值）
@@ -103,7 +103,7 @@ def run(self, groups, params):
 `contract.validate_candidates()` 检查：字段白名单、key 长度 16、sources 非空且合法、
 `layers` 与 sources 一致、`size == len(members)`、`cid` 顺序编号、key 不重复。
 
-当前 merge（`overlap@2`）：
+当前 merge（`overlap@3`）：
 
 - 不同来源（`name@version` 不同）的组用 **Jaccard**（`|交|/|并|`）重叠 ≥
   `cross_layer_overlap_min` 合并（同来源不合并）；一个小组不会被大组按
@@ -114,6 +114,9 @@ def run(self, groups, params):
 - 分数归一化：来源内组数 ≥5 用百分位；组数 <5 用 `0.5*百分位 + 0.5*绝对分`；
   单组来源直接用绝对分（避免单组恒为 1.0 误排到高分候选前）。原始分保留在
   `sources[].score` / `score`，归一化分在 `extra.norm_score`。
+- 排序后按稳定 `key` 去重（真实仓库里同一文件可能有多个同名定义，`member_key`
+  只看「文件:名字」会把它们归成同一个 key）：保留排序最靠前的一条，其余丢弃并记
+  `diagnostics.duplicate_keys_dropped`，保证候选 key 唯一。
 
 ## 3. 版本（`name@version`）与实现指纹
 
@@ -160,7 +163,7 @@ Spec(type, default, min=None, max=None, choices=None, doc="")   # params.py（L0
 | | `df_floor` | 8 | ≥1 |
 | | `top` | 2000 | ≥1 |
 | | `max_group` | 30 | ≥2（合并后组大小上限，超过不再合并） |
-| `overlap@2`（merge） | `cross_layer_overlap_min` | 0.5 | 0~1（Jaccard） |
+| `overlap@3`（merge） | `cross_layer_overlap_min` | 0.5 | 0~1（Jaccard） |
 | | `max_members` | 30 | ≥2（超出按来源分层保留并报告省略） |
 | `name_sim@1` | `min_score` / `min_shared_tokens` / `min_name_len` / `max_group` / `top_pairs` | 0.5 / 1 / 4 / 10 / 500 | containment=`\|交\|/min(两侧)`；默认**不进默认 layers** |
 | `bundle.PARAMS` | `context` / `member_lines` / `max_members` / `max_lines` / `types` / `limit` | 15 / 120 / 16 / 900 / true / 0 | 成员超上限时列出被省略成员 |
@@ -183,7 +186,7 @@ Spec(type, default, min=None, max=None, choices=None, doc="")   # params.py（L0
 }
 ```
 
-CLI 覆盖（不走配置文件也方便试）：`dv scan --layers fieldset@2,samename --merge overlap@2`；
+CLI 覆盖（不走配置文件也方便试）：`dv scan --layers fieldset@2,samename --merge overlap@3`；
 `dv diff A B --match-overlap-min 0.9`。CLI 覆盖的 `--layers`/`--merge` 只改选择
 （name/version）：配置里**同名算法**的 `params` 会保留并合并进来（`dv bench --layers`
 同理）。

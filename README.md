@@ -52,6 +52,10 @@ examples/shop：同一条「税额计算」写在 3 个文件里
       src/rules/cart.ts:3-7:cartTax
       src/rules/checkout.ts:3-7:checkoutTax
       src/rules/invoice.ts:3-7:invoiceTax
+
+5) v2 能力边界（examples/edge，离线）
+   同文件配对=True  字面量差异=True  hex/科学计数=True  私有字段=True  正则不吞行=True
+   complete-link 不串链=True  merge 分层截断=True（省略 1 个成员）  name_sim 线索=2 组
 ```
 
 On a real repo the flow is the same, with a real model for the judgement step:
@@ -62,7 +66,7 @@ dv judge --endpoint http://localhost:11434/v1 --model qwen2.5-coder:7b
 dv snapshot && dv report --format md     # freeze per commit; compare any two snapshots with dv diff
 ```
 
-(`dv doctor` checks the toolchain; any SCIP JSON works via `dv scan --index file.json`, so non-TS languages only need an indexer. `dv bench` measures candidate-algorithm recall offline.)
+(`dv doctor` checks the toolchain; any SCIP JSON works via `dv scan --index file.json`, so non-TS languages only need an indexer. `dv bench` measures candidate-algorithm recall offline; `dv eval --labels file.jsonl` measures real-label precision on a snapshot.)
 
 ## Why it is designed this way
 

@@ -6,6 +6,11 @@
 - 排序用「每个来源内部的分数归一化」而不是直接比较不同算法不同尺度的原始分：
   组数 ≥5 用百分位；组数 <5 与绝对分各半；单组直接用绝对分（避免恒 1.0 误排序）。
   原始分仍保留在 `sources[].score` / `score`。
+- 排序后按稳定 `key` 去重：真实仓库里同一文件可能有多个同名定义（如多个类的
+  `__post_init__`），`member_key` 只按「文件:名字」不看行号，会把它们归成同一个
+  `key`；保留排序最靠前的一条并记 `duplicate_keys_dropped`，保证候选 key 唯一。
+- 按 `member_key` 去重后不足 2 个成员的组直接丢弃（`diagnostics.dropped_small`），
+  不产出违反合同（成员至少 2 个）的候选。
 """
 from collections import defaultdict
 
@@ -47,9 +52,9 @@ def _score_position(score, ordered, index=None):
 
 
 @register_merge
-class MergeOverlapV2(object):
+class MergeOverlapV3(object):
     NAME = "overlap"
-    VERSION = 2
+    VERSION = 3
     TITLE = "跨层合并（Jaccard）+ 分层截断 + 分数归一化"
     PARAMS = _DEFAULTS
 
@@ -109,6 +114,7 @@ class MergeOverlapV2(object):
 
         out = []
         truncated_n = 0
+        dropped_small = 0
         for cluster in clusters.values():
             cluster.sort(key=lambda c: (len(c["keys"]), c["source"]["name"],
                                         c["source"]["version"]))
@@ -133,6 +139,11 @@ class MergeOverlapV2(object):
                     if key not in used:
                         used.add(key)
                         union_members.append(m)
+            if len(union_members) < 2:
+                # 同一文件同名定义（行号不同）在 member_key 下会合成一个成员；
+                # 去重后不足 2 个成员无法构成候选，丢弃而不是产出非法候选
+                dropped_small += 1
+                continue
             omitted = []
             if len(union_members) > params["max_members"]:
                 truncated_n += 1
@@ -181,11 +192,22 @@ class MergeOverlapV2(object):
         out.sort(key=lambda c: (-len({(s["name"], s["version"]) for s in c["sources"]}),
                                 -c["_norm"], -c["score"], -c["size"],
                                 ";".join(c["members"])))
+        deduped, seen_keys = [], set()
+        dropped = 0
+        for c in out:
+            if c["key"] in seen_keys:
+                dropped += 1
+                continue
+            seen_keys.add(c["key"])
+            deduped.append(c)
+        out = deduped
         for i, c in enumerate(out, 1):
             c["cid"] = cid_of(i)
             c.pop("_norm", None)
         return {
             "candidates": out,
             "diagnostics": {"groups_in": len(items), "candidates": len(out),
-                            "truncated": truncated_n},
+                            "truncated": truncated_n,
+                            "duplicate_keys_dropped": dropped,
+                            "dropped_small": dropped_small},
         }

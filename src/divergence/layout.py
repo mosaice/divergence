@@ -33,6 +33,7 @@ class Layout(object):
         self.bundles_dir = os.path.join(self.work, "40-bundles")
         self.judge_dir = os.path.join(self.work, "50-judge")
         self.snapshots_dir = os.path.join(self.base, "snapshots")
+        self.eval_dir = os.path.join(self.base, "eval")
         self.index_json = os.path.join(self.base, "index.json")
 
     # ---- 具体文件 ----
@@ -55,6 +56,10 @@ class Layout(object):
     @property
     def bundles_json(self):
         return os.path.join(self.bundles_dir, "bundles.json")
+
+    @property
+    def eval_labels_jsonl(self):
+        return os.path.join(self.eval_dir, "labels.jsonl")
 
     @property
     def judged_jsonl(self):

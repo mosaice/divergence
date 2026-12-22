@@ -53,6 +53,10 @@ examples/shop：同一条「税额计算」写在 3 个文件里
       src/rules/cart.ts:3-7:cartTax
       src/rules/checkout.ts:3-7:checkoutTax
       src/rules/invoice.ts:3-7:invoiceTax
+
+5) v2 能力边界（examples/edge，离线）
+   同文件配对=True  字面量差异=True  hex/科学计数=True  私有字段=True  正则不吞行=True
+   complete-link 不串链=True  merge 分层截断=True（省略 1 个成员）  name_sim 线索=2 组
 ```
 
 在真实仓库里流程一样，只是判断步骤换成真的模型：
@@ -63,7 +67,7 @@ dv judge --endpoint http://localhost:11434/v1 --model qwen2.5-coder:7b
 dv snapshot && dv report --format md     # 按提交冻结；用 dv diff 对比任意两期
 ```
 
-（`dv doctor` 检查工具链；任何 SCIP JSON 都能用 `dv scan --index file.json` 喂进来，非 TS 语言只需换 indexer；`dv bench` 离线度量候选算法召回。）
+（`dv doctor` 检查工具链；任何 SCIP JSON 都能用 `dv scan --index file.json` 喂进来，非 TS 语言只需换 indexer；`dv bench` 离线度量候选算法召回；`dv eval --labels file.jsonl` 用真实标注度量快照精度。）
 
 ## 为什么这样设计
 
