@@ -6,7 +6,7 @@
   python3 scripts/historical_bench.py eval --cases examples/real/historical/cases.json --out examples/real/historical/results.json
   python3 scripts/historical_bench.py run --cases ... --out ...
 
-说明：真实仓库 parent 全量索引较慢，结果缓存在 --cache（默认 /tmp/dv-hist-cache）；
+说明：真实仓库 parent 全量索引较慢，结果缓存在 --cache（或环境变量 DV_HIST_CACHE）；
 每个 case 把修复涉及的源码文件临时替换为 `commit^` 版本，调用当前 adapter 建索引，
 再恢复工作区。只对修复涉及的函数做匹配（文件+函数名），不改变原仓库。
 """
@@ -26,9 +26,9 @@ from divergence.algorithms import contract  # noqa: E402
 from divergence.dataset import ListDataset  # noqa: E402
 from divergence.log import Logger  # noqa: E402
 
-DEFAULT_CACHE = "/tmp/dv-hist-cache"
-META_ROOT = "/tmp/dv-meta"
-REAL_ROOT = "/tmp/dv-real"
+DEFAULT_CACHE = os.environ.get("DV_HIST_CACHE", "")
+META_ROOT = os.environ.get("DV_META_ROOT", "")
+REAL_ROOT = os.environ.get("DV_REAL_WORK_ROOT", "")
 
 
 def _blob_repo(repo):

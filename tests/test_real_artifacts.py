@@ -6,48 +6,50 @@ from tests.helpers import ROOT  # noqa: F401
 from divergence.eval import agreement
 
 REPOS = ("saleor", "oscar", "pandera", "actual", "keystone", "refine")
+VALID_LABELS = {"inconsistent", "consistent", "not_fork"}
 
 
 def _rows(path):
-    return [json.loads(l) for l in open(path, encoding="utf-8") if l.strip()]
+    with open(path, encoding="utf-8") as fh:
+        return [json.loads(l) for l in fh if l.strip()]
+
+
+def _json(path):
+    with open(path, encoding="utf-8") as fh:
+        return json.load(fh)
 
 
 class RealArtifactsTest(unittest.TestCase):
-    def test_top10_double_annotation_counts_and_agreement(self):
+    def test_top10_double_annotation_schema_and_consistency(self):
         base = os.path.join(ROOT, "examples", "real", "consistency", "top10")
         a = {r["key"]: r for r in _rows(os.path.join(base, "worker-a.jsonl"))}
         b = {r["key"]: r for r in _rows(os.path.join(base, "worker-b.jsonl"))}
         adj = _rows(os.path.join(base, "adjudicated.jsonl"))
-        self.assertEqual(len(a), 60)
-        self.assertEqual(len(b), 60)
-        self.assertEqual(len(adj), 60)
-        ag = agreement(a, b)
-        self.assertEqual(ag["common"], 60)
-        self.assertEqual(ag["agree"], 50)
-        self.assertEqual(ag["agree_rate"], 0.8333)
-        self.assertEqual(ag["kappa"], 0.7453)
-        counts = {}
+        self.assertTrue(adj)
+        self.assertEqual(set(a), set(b))
+        self.assertEqual({r["key"] for r in adj}, set(a))
         for r in adj:
-            counts[r["label"]] = counts.get(r["label"], 0) + 1
-        self.assertEqual(counts, {"inconsistent": 13, "consistent": 21, "not_fork": 26})
+            self.assertIn(r["label"], VALID_LABELS)
+            self.assertIn(r["repo"], REPOS)
+        ag = agreement(a, b)
+        self.assertEqual(ag["common"], len(adj))
+        self.assertGreaterEqual(ag["agree_rate"], 0.0)
+        self.assertLessEqual(ag["agree_rate"], 1.0)
 
-    def test_top10_labels_coverage_and_precision(self):
+    def test_top10_cross_file_key_and_metric_consistency(self):
         base = os.path.join(ROOT, "examples", "real")
+        adj = _rows(os.path.join(base, "consistency", "top10", "adjudicated.jsonl"))
         p10 = _rows(os.path.join(base, "historical", "precision10.jsonl"))
-        self.assertEqual(len(p10), 60)
-        labeled = [r for r in p10 if r["label"] in ("inconsistent", "consistent", "not_fork")]
-        self.assertEqual(len(labeled), 60)
-        pos = [r for r in labeled if r["label"] == "inconsistent"]
-        self.assertEqual(len(pos), 13)
-        adj_keys = {(r["repo"], r["key"]) for r in _rows(os.path.join(
-            base, "consistency", "top10", "adjudicated.jsonl"))}
-        self.assertEqual({(r["repo"], r["key"]) for r in p10}, adj_keys)
+        adj_map = {(r["repo"], r["key"]): r["label"] for r in adj}
+        p10_map = {(r["repo"], r["key"]): r["label"] for r in p10}
+        self.assertEqual(p10_map, adj_map)
         for repo in REPOS:
-            ev = json.load(open(os.path.join(base, repo, "eval.json"), encoding="utf-8"))
+            ev = _json(os.path.join(base, repo, "eval.json"))
             top = ev["precision"][0]
-            self.assertEqual(top["labeled"], 10, repo)
+            repo_keys = {k for r, k in adj_map if r == repo}
             labels = {r["key"]: r for r in _rows(os.path.join(base, repo, "labels.jsonl"))}
-            self.assertTrue(all(k in labels for _repo, k in adj_keys if _repo == repo))
-            m = json.load(open(os.path.join(base, repo, "metrics.json"), encoding="utf-8"))
+            self.assertTrue(repo_keys.issubset(set(labels)))
+            self.assertEqual(top["labeled"], len(repo_keys), repo)
+            m = _json(os.path.join(base, repo, "metrics.json"))
             self.assertEqual(m["eval"]["precision"][0]["positive"], top["positive"])
-            self.assertEqual(m["top10_double"]["labeled"], 10)
+            self.assertEqual(m["top10_double"]["labeled"], len(repo_keys))

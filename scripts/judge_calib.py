@@ -8,7 +8,7 @@ c075 判定。无 endpoint（或 model）时只落占位报告，明确标记「
 用法：
   PYTHONPATH=src python3 scripts/judge_calib.py \
       --manifest examples/real/consistency/judge_calib/manifest.jsonl \
-      --work-root /tmp/dv-real --out examples/real/consistency/judge_calib/report.json
+      --work-root <path-to-real-repos> --out examples/real/consistency/judge_calib/report.json
 """
 import argparse
 import hashlib
@@ -258,7 +258,7 @@ def analyze_judgments(rows, docs, endpoint="", model="", prompt_sha=None,
         "source": "saved_judgments",
         "reason": "已用保存的 50-judge 判定核对（不重新调模型）" if details else "无判定",
         "model": model,
-        "model_note": "magpie 路由组；owner 预期上游 deepseek-v4.1；保存响应未含上游模型名",
+        "model_note": "路由组标识；保存响应未含上游模型名",
         "prompt_sha": prompt_sha,
         "endpoint": endpoint,
         "counts": counts,
@@ -397,7 +397,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(prog="judge_calib.py",
                                  description="judge 校准：独立双标 50 + c075 + 6 仓 top-10")
     ap.add_argument("--manifest", default=DEFAULT_MANIFEST)
-    ap.add_argument("--work-root", default=os.environ.get("DV_REAL_WORK_ROOT", "/tmp/dv-real"))
+    ap.add_argument("--work-root", default=os.environ.get("DV_REAL_WORK_ROOT", ""))
     ap.add_argument("--endpoint", default=os.environ.get("OPENAI_BASE_URL", ""))
     ap.add_argument("--model", default=os.environ.get("OPENAI_MODEL", ""))
     ap.add_argument("--api-key-env", default="OPENAI_API_KEY")

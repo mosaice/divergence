@@ -504,11 +504,11 @@
   }
  ],
  "elapsed_sec": null,
- "endpoint": "http://127.0.0.1:3425/v1",
+ "endpoint": "<redacted>",
  "errors": [],
  "missing_bundles": [],
  "model": "group/standard",
- "model_note": "magpie 路由组；owner 预期上游 deepseek-v4.1；保存响应未含上游模型名",
+ "model_note": "路由组标识；保存响应未含上游模型名",
  "per_repo_top10": {
   "actual": {
    "agreement": 9,

@@ -1,9 +1,9 @@
-# 独立双标结果（50 条，两个独立 pi 会话）
+# 独立双标结果（50 条，两个独立 agent 会话）
 
-样本：/tmp/dv-double/sample.jsonl（沿用 examples/real/consistency/sample.jsonl，6 仓各 8–10 条）
-标注者：worker A（独立 pi 聊天会话 c5f8eba8…）、worker B（独立 pi 聊天会话 39b5bd04…）
-两者互不通气、不看旧 labels、各自读源码判 50 条（规则见 /tmp/dv-double/RULES.md）。
-仲裁：本会话按 R-A/R-B/R-C 三条规则做（见下）。
+样本：`examples/real/consistency/independent/sample.jsonl`（6 仓各 8–10 条）
+标注者：worker A、worker B（两个独立 agent 会话）
+两者互不通气、不看旧 labels、各自读源码判 50 条（规则见本目录 `RULES.md`）。
+仲裁：按 R-A/R-B/R-C 三条规则做（见下）。
 
 ## 1. 一致性与分布
 

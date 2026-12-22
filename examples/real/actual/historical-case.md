@@ -12,7 +12,7 @@
   `examples/real/actual/historical-case.json` —— 候选把
   `packages/loot-core/src/server/forecast/forecast-filters.ts:163-267:evaluateClause` 与
   `packages/loot-core/src/server/transactions/transaction-rules.ts:527-930:conditionsToAQL`
-  放进同一组（fieldset 证据：`$gt/$gte/$lt/$lte` 等过滤运算符字面量），排名 **217/1024**。
+  放进同一组（fieldset 证据：`$gt/$gte/$lt/$lte` 等过滤运算符字面量），排名 **218/1024**。
   说明 dv **能召回**这两个同规则实现，但当前排序把这种「共享运算符字面量」的组排在
   200 名左右，尚未进 top-10；`makeTagAqlRegex` 未被同组召回（漏第三处），是后续排序/召回
   改进点。
@@ -22,5 +22,5 @@
   - 之前 forecast `evaluateClause` 拿 escaped 值直接比较；之后对字符串/数组调用
     `unescapeAqlString`。
   - 之前 `makeTagAqlRegex` 只处理 `\\$`→`[$]`；之后补 `:`→`[:]`。
-- 结论：这是**真实历史修复案例**（非注入）；dv 在 HEAD 能召回相关两处，但排名 217，
+- 结论：这是**真实历史修复案例**（非注入）；dv 在 HEAD 能召回相关两处，但排名 218，
   尚未达到 top-10 可展示；原生当前仓库的 `inconsistent` 仍未确认。

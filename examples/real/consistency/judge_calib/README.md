@@ -1,9 +1,8 @@
-# judge 参照校准（magpie `group/standard` + 冻结 prompt）
+# judge 参照校准（`group/standard` + 冻结 prompt）
 
-- **状态：已用真实端点跑完 106/106 条**（不是占位）。端点 `http://127.0.0.1:3425/v1`，
-  model id `group/standard`（magpie 路由组；owner 预期上游 deepseek-v4.1；保存响应未含具体上游
-  模型名，未补记），`prompt_sha=2c2b6a46d7615a024ce3af66b75393b36278a127`（与当前冻结
-  `src/divergence/judge/prompt.md` 一致）。全部 0 失败、106/106 通过 `validate`；约 4 分钟/仓（并行 4）。
+- **状态：已用真实兼容端点跑完 106/106 条**（历史参照运行，端点信息已脱敏）。
+  model id `group/standard`（路由组；上游具体模型名未返回），`prompt_sha=2c2b6a46d7615a024ce3af66b75393b36278a127`。
+  全部 0 失败、106/106 通过 `validate`；约 4 分钟/仓（并行 4）。
 - **定位结论**：judge 在 **top-10 区域可作一筛 / 待复核入口**，不是终审；高置信 fork 仍须人工复核。
   两组数字必须同时引用：
   - **top-10（60 条，正式精度基准）**：inconsistent **precision 75.0% / recall 92.3%**；
@@ -23,13 +22,13 @@
   - `report.json`：verified=true、model/endpoint/prompt_sha、counts、confusion、per_split
     (`union`/`top10`/`indep50`)、per_repo_top10、c075、disagreement 列表（33 条 union 分歧）、
     每条 rows。保存 verdict 无 token usage，`tokens` 为 null 并注明（不伪造）。
-  - `summary.md`：上述结论摘要；`judgments/<repo>/<key>.json`：106 个原始判定。
+  - `summary.md`：上述结论摘要。（106 份原始判定 JSON 已从主分支清理以瘦身仓库，保留在 git 历史中。）
   - `manifest.jsonl`：106 条去重样本（独立 50 含 c075 + top10 60，4 条重叠），带各 split 参照标签。
 - 复现汇总（无需端点）：
   ```bash
   PYTHONPATH=src python3 scripts/judge_calib.py \
     --manifest examples/real/consistency/judge_calib/manifest.jsonl \
-    --judgments-root /tmp/dv-real --endpoint-note http://127.0.0.1:3425/v1 \
+    --judgments-root <path-to-real-repos> \
     --out examples/real/consistency/judge_calib/report.json
   ```
   有端点重跑：去掉 `--judgments-root`，加 `--endpoint "$OPENAI_BASE_URL" --model "$OPENAI_MODEL"`
