@@ -1,7 +1,7 @@
 # divergence
 
 > **Validation status (important)**: default algorithms with symbol/literal split
-> (`fieldset@4` + `overlap@4`) were re-run on 6 real repos (`examples/real/`): top-50
+> (`fieldset@4` + `overlap@5`) were re-run on 6 real repos (`examples/real/`): top-50
 > labelled precision is still **0/300 (0%)**, and a 120-item stratified sample per repo
 > found no confirmed native inconsistent case. **Do not claim high precision.**
 > Semi-synthetic injection into real duplicate groups gives recall@10 0.729/0.646/0.729

@@ -4,7 +4,7 @@
 - 源码规模：1906 文件 / 278,690 行；规则密度：budget/envelope/currency/limit（kw 2,248）
 - 扫描配置：`index.include=packages/`，排除 `.test./.spec./__tests__/e2e/dist/build/docs`；默认算法 `samename@1` + `fieldset@4` + `merge overlap@4`。
 - 数据：`commits.json`、`labels.jsonl`（120 条分层样本）、`eval.json`、`synthetic.json`、`metrics.json`。
-- **结论：负结果**——新评分后 top-50 精度仍 **0/50**，分层 120 条仍 0 个原生 `inconsistent`；不能宣称高精度。
+- **结论**：新评分后 top-50 精度仍 **0/50**，但 **top-100 含 1 条已确认真实正样本**（c075 `getSyncError`，rank 75/1024，见 `real-case-c075.md`）；独立双标另发现旧 labels 误标 5 条 consistent 与 4 条 consistent 漏标，0/720 不能当可信基线。
 
 ## 排序修复后的四个数
 

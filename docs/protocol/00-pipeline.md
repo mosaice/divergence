@@ -51,7 +51,7 @@
  "algorithms": {
    "layers": [{"name": "samename", "version": 1, "params": {"min_files": 2}, "impl_sha": "…"},
               {"name": "fieldset", "version": 4, "params": {"top": 2000, "…": "…"}, "impl_sha": "…"}],
-   "merge": {"name": "overlap", "version": 4, "params": {"cross_layer_overlap_min": 0.5,
+   "merge": {"name": "overlap", "version": 5, "params": {"cross_layer_overlap_min": 0.5,
                                                           "max_members": 30}, "impl_sha": "…"}
  },
  "fingerprint": "61fefb81d13c",
@@ -102,7 +102,7 @@ bundle 的 `context/member_lines/max_members/max_lines/types`。**不含** `adap
 
 `candidates.tsv` 同内容的表格式：`cid / key / layers(含版本) / score / size / evidence / members(;分隔)`。
 
-## merge（阶段 3）语义（`overlap@4`；参数见 `docs/algorithm.md`）
+## merge（阶段 3）语义（`overlap@5`；参数见 `docs/algorithm.md`）
 
 1. 成员按「文件:名字」比对（行号不参与）。
 2. 不同来源（name@version 不同）的组用 **Jaccard**（`|交|/|并|`）重叠 ≥

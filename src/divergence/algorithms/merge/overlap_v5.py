@@ -1,6 +1,8 @@
-"""merge @v4：跨层重叠合并 + 分层保覆盖截断 + Jaccard 阈值 + 证据强度排序。
+"""merge @v5：跨层重叠合并 + 分层保覆盖截断 + Jaccard 阈值 + 证据强度排序。
 
 - 跨层重叠用 **Jaccard**（`|交|/|并|`），避免小组被大组吞并；
+- 合并用 **complete-link**（cluster 级）：只有当两个 cluster 里任意两条来源组都互相
+  Jaccard ≥ 阈值时才合并，避免 A~B、B~C 把无关的 A/C 串进同一组（组污染）；
 - 成员并集超上限时按来源分层轮转保留（每个来源的成员都有份），并把被省略成员的
   `文件:行:名字` 写进 evidence 与 `extra.omitted`，不让 judge 在不知情下判断；
 - 排序按**证据强度**：evidence tier（fieldset∩samename > fieldset > 其它；
@@ -56,9 +58,9 @@ def _score_position(score, ordered, index=None):
 
 
 @register_merge
-class MergeOverlapV4(object):
+class MergeOverlapV5(object):
     NAME = "overlap"
-    VERSION = 4
+    VERSION = 5
     TITLE = "跨层合并（Jaccard）+ 分层截断 + 分数归一化"
     PARAMS = _DEFAULTS
 
@@ -91,6 +93,7 @@ class MergeOverlapV4(object):
                                          score_index[label])
 
         parent = list(range(len(items)))
+        members = {i: [i] for i in range(len(items))}
 
         def find(x):
             while parent[x] != x:
@@ -98,11 +101,8 @@ class MergeOverlapV4(object):
                 x = parent[x]
             return x
 
-        def union(a, b):
-            ra, rb = find(a), find(b)
-            if ra != rb:
-                parent[rb] = ra
-
+        edge = {}
+        edges = []
         for i in range(len(items)):
             for j in range(i + 1, len(items)):
                 a, b = items[i], items[j]
@@ -110,7 +110,28 @@ class MergeOverlapV4(object):
                     continue
                 ratio = _ratio(a["keys"], b["keys"])
                 if ratio >= params["cross_layer_overlap_min"]:
-                    union(i, j)
+                    edge[(i, j)] = ratio
+                    edges.append((ratio, i, j))
+        edges.sort(key=lambda x: (-x[0], x[1], x[2]))
+        for _ratio_v, i, j in edges:
+            ra, rb = find(i), find(j)
+            if ra == rb:
+                continue
+            # complete-link: 两个 cluster 的任意来源组必须两两有足够重叠
+            ok = True
+            for x in members[ra]:
+                for y in members[rb]:
+                    if x > y:
+                        x, y = y, x
+                    if (x, y) not in edge:
+                        ok = False
+                        break
+                if not ok:
+                    break
+            if not ok:
+                continue
+            parent[rb] = ra
+            members[ra].extend(members.pop(rb))
 
         clusters = defaultdict(list)
         for i in range(len(items)):

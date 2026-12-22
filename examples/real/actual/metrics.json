@@ -225,6 +225,18 @@
   "total": 1024,
   "unjudged_ratio": 1.0
  },
+ "real_positive": {
+  "cid": "c075",
+  "key_sample": "examples/real/consistency/independent/sample.jsonl#c075",
+  "label": "inconsistent",
+  "paths": [
+   "packages/desktop-client/src/util/error.ts:208-245:getSyncError",
+   "packages/loot-core/src/shared/errors.ts:159-183:getSyncError"
+  ],
+  "rank": 75,
+  "score": 0.6084,
+  "total": 1024
+ },
  "repo": "actual",
  "scan": {
   "by_layers": {

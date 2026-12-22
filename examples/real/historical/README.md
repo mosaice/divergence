@@ -50,10 +50,13 @@
 - 结论：目标 recall@10≥0.5/median≤30 **未达到**；下一步需要把「同名/相似函数名、body 结构相似、外部 API 调用名」
   纳入特征（当前 fieldset 只看仓内已定义符号+字面量），并限制候选配对规模后再调排序；本轮不改口径、不改默认阈值。
 
-## precision@10（当前 repo top-10 人工/规则判）
-- `precision10.jsonl`：6 仓各取当前候选 top-10，1 条匹配历史修复函数对记为 known_historical_fix，其余保守记 not_fork；
-  结果 **0/60（0%）** 命中已知历史修复对（0/720 负样本基线保留）；说明当前 top-10 仍没有可核验正样本。
-
+## precision@10（只能由 labels.jsonl 算，历史基准只报 recall）
+- 之前用「HEAD top-10 是否匹配历史修复函数」算 0/60 的口径是错的，已废弃；历史修复在 HEAD 已修好，本就不该命中。
+- 现 `precision10.jsonl` 按 labels 口径重生成：6 仓当前 top-10（60 条）中，独立双标 `labels.jsonl`
+  已覆盖的条目标注为其标签，其余为 unlabeled；已覆盖 4 条，其中 inconsistent 0 条（c075 在 rank75，不在 top-10），
+  因此标签口径 top-10 precision = 0/4（0%），unlabeled 56 条。旧 0/720 基线已降级为 legacy。
+- 历史基准只用于 recall（当前 fieldset@4+overlap@5 组污染修复后：found 11/20，recall@10 0.10、@25 0.25、
+  @50 0.25，median 55；目标未达）。
 ## 复现
 ```bash
 python3 scripts/historical_bench.py prepare --cases examples/real/historical/cases.json

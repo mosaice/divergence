@@ -175,5 +175,5 @@ def describe(kind):
 # 内置算法（导入即注册；显式列在这里 = 算法清单的唯一定义处）
 from .samename import v1 as _samename_v1            # noqa: E402,F401
 from .fieldset import v4 as _fieldset_v4            # noqa: E402,F401
-from .merge import overlap_v4 as _merge_overlap_v4  # noqa: E402,F401
+from .merge import overlap_v5 as _merge_overlap_v5  # noqa: E402,F401
 from .name_sim import v1 as _name_sim_v1            # noqa: E402,F401
