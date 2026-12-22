@@ -121,6 +121,7 @@ class DiffScopingUnitTest(unittest.TestCase):
         self.assertEqual(info["brand_new"]["kind"], "new")
 
     def test_pr_md_mutes_not_fork_and_escapes_html(self):
+        # 已判断模式：高优先卡片 + 混入未判断折叠表 + 静音统计 + 转义 + 文末统一排雷块
         forks = [
             {"key": "a" * 16, "state": STATUS_ACTION, "layers": ["fieldset"], "score": 0.9,
              "members": ["src/a.ts:1-5:f", "src/b.ts:1-5:g"],
@@ -129,7 +130,8 @@ class DiffScopingUnitTest(unittest.TestCase):
                                      "b": {"ref": "src/b.ts:2", "result": "13"}}]}},
             {"key": "b" * 16, "state": STATUS_NOT_FORK, "members": ["src/c.ts:1-2:h", "src/d.ts:1-2:i"],
              "human": {"verdict": "unrelated"}},
-            {"key": "c" * 16, "state": STATUS_UNJUDGED, "members": ["src/e.ts:1-3:p", "src/f.ts:1-3:q"],
+            {"key": "c" * 16, "state": STATUS_UNJUDGED, "score": 0.4,
+             "members": ["src/e.ts:1-3:p", "src/f.ts:1-3:q"],
              "evidence": "共享字段 base/rate"},
         ]
         md = render.pr_md(
@@ -142,14 +144,46 @@ class DiffScopingUnitTest(unittest.TestCase):
             scope_label="changed:origin/main",
         )
         self.assertTrue(md.startswith(render.PR_AUDIT_MARKER))
+        self.assertIn("模式：已判断", md)
         self.assertIn("命中 **3** / 10 组候选", md)
         self.assertIn("已静音非分叉 1（人工 1 / AI 0）", md)
         self.assertIn("一致 → 要处理", md)
         self.assertIn("← 本次改动", md)
-        self.assertIn("未判断：跨文件候选", md)
-        self.assertIn("dv verdict %s --verdict unrelated" % ("a" * 16), md)
+        self.assertIn("未判断候选（1 组）", md)
+        self.assertEqual(md.count("<details>"), 2)  # 未判断折叠表 + 统一排雷块
         self.assertNotIn("<script>", md)
         self.assertIn("&lt;script&gt;", md)
+
+    def test_pr_md_scan_only_compact_table_and_fold(self):
+        # 无模型模式：按分数降序、前 8 组主表 + 其余折叠 + 单一后续动作折叠块
+        forks = []
+        for i in range(10):
+            forks.append({
+                "key": "%016x" % i,
+                "state": STATUS_UNJUDGED,
+                "score": i / 10.0,
+                "members": ["src/m%d.ts:1-5:fn" % i, "src/o%d.ts:1-5:fn" % i],
+                "evidence": "ev<%d>" % i,
+            })
+        touched = {"%016x" % i: ["src/m%d.ts:1-5:fn" % i] for i in range(10)}
+        md = render.pr_md(
+            {"commit_short": "abc1234567", "fingerprint": "fp001"},
+            forks,
+            touched_by_key=touched,
+            total_candidates=30,
+            scope_label="changed:origin/main",
+        )
+        self.assertIn("模式：仅扫描线索（未启用 judge 模型）", md)
+        self.assertIn("命中 **10** / 30 组候选", md)
+        self.assertIn("### 🟡 跨文件核对线索（前 8 组，按分数降序）", md)
+        self.assertIn("展开其余 2 组低分候选", md)
+        self.assertIn("后续动作：排雷静音 / 交给 Agent 复核", md)
+        self.assertIn("pr-audit-bundles/", md)
+        self.assertEqual(md.count("<details>"), 2)
+        # 最高分（0.90）排在最前面
+        self.assertLess(md.index("%016x" % 9), md.index("%016x" % 8))
+        self.assertNotIn("<9>", md)
+        self.assertIn("&lt;9&gt;", md)
 
 
 class FeedbackPathAndCLITest(unittest.TestCase):

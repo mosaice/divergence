@@ -68,17 +68,12 @@ def _resolve_change_scope(repo, changed_ref=None, files_spec=None):
             die(str(exc), EXIT_USAGE)
         ranges = diff_mod.parse_unified_diff(diff_text)
         for p in untracked:
-            norm = str(p).replace("\\", "/").lstrip("/")
-            if norm.startswith("./"):
-                norm = norm[2:]
-            ranges.setdefault(norm, [])
+            ranges.setdefault(diff_mod.norm_rel(p), [])
         parts.append("changed:%s" % changed_ref)
     if files_spec:
         files = set()
         for raw in files_spec.split(","):
-            norm = raw.strip().replace("\\", "/").lstrip("/")
-            if norm.startswith("./"):
-                norm = norm[2:]
+            norm = diff_mod.norm_rel(raw.strip())
             if norm:
                 files.add(norm)
         if not files:

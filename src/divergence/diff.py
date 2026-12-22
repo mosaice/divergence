@@ -244,11 +244,14 @@ def render_text(a_name, b_name, result, warnings):
 
 # ---------- PR 变更锚定与基线标注（纯函数）----------
 
-def _norm_rel(path):
+def norm_rel(path):
     p = str(path or "").replace("\\", "/")
     if p.startswith("./"):
         p = p[2:]
     return p.lstrip("/")
+
+
+_norm_rel = norm_rel
 
 
 def _unquote_diff_path(raw):
