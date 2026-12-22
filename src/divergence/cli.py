@@ -6,6 +6,7 @@
 import argparse
 import json
 import os
+import re
 import sys
 import time
 
@@ -16,13 +17,16 @@ from . import doctor as doctor_mod
 from . import eval as eval_mod
 from . import render, settings as settings_mod, store
 from . import pipeline
-from .judge import run as judge_run
-from .layout import Layout, find_repo
+from .judge import run as judge_run, state_of as judge_state_of
+from .layout import Layout, find_repo, resolve_feedback_path
 from .log import Logger
 from .params import ParamError, resolve as resolve_params
 from .profiles import ProfileError
 from .protocol import (CONSISTENTS, EXIT_FINDINGS, EXIT_JUDGE_FAIL, EXIT_MISSING,
-                       EXIT_OK, EXIT_USAGE, SEVERITIES, STATUS_ACTION, VERDICTS)
+                       EXIT_OK, EXIT_USAGE, SEVERITIES, STATUS_ACTION,
+                       STATUS_NOT_FORK, VERDICTS)
+
+_HEX_KEY_RE = re.compile(r"^[0-9a-f]{16}$")
 
 
 def die(msg, code=EXIT_USAGE):
@@ -42,7 +46,40 @@ def _setup(args):
         cfg = config_mod.load(repo, getattr(args, "config", None))
     except config_mod.ConfigError as exc:
         die(str(exc))
-    return repo, cfg, Layout(repo)
+    try:
+        fb = resolve_feedback_path(repo, cfg.get("ledger.feedback_path") or "",
+                                   getattr(args, "feedback", None))
+    except ValueError as exc:
+        die(str(exc))
+    return repo, cfg, Layout(repo, feedback_path=fb)
+
+
+def _resolve_change_scope(repo, changed_ref=None, files_spec=None):
+    """解析 PR/本地变更范围 -> (changed_ranges, changed_files, scope_label)。"""
+    if not changed_ref and not files_spec:
+        return None, None, None
+    ranges = None
+    files = None
+    parts = []
+    if changed_ref:
+        try:
+            diff_text, untracked = store.git_diff_u0(repo, changed_ref)
+        except RuntimeError as exc:
+            die(str(exc), EXIT_USAGE)
+        ranges = diff_mod.parse_unified_diff(diff_text)
+        for p in untracked:
+            ranges.setdefault(diff_mod.norm_rel(p), [])
+        parts.append("changed:%s" % changed_ref)
+    if files_spec:
+        files = set()
+        for raw in files_spec.split(","):
+            norm = diff_mod.norm_rel(raw.strip())
+            if norm:
+                files.add(norm)
+        if not files:
+            die("--files 不能为空", EXIT_USAGE)
+        parts.append("files:%s" % ",".join(sorted(files)[:3]))
+    return ranges, files, " ".join(parts)
 
 
 def _print_json(doc):
@@ -151,10 +188,33 @@ def cmd_judge(args):
     log = Logger(args.quiet)
     repo, cfg, layout = _setup(args)
     cands = _select_candidates(layout, args.only)
-    todo, skipped, missing = judge_run.plan(layout, cands, force=args.force)
+    scoped = bool(args.only or args.changed or args.files)
+    if args.changed or args.files:
+        changed_ranges, changed_files, scope_label = _resolve_change_scope(
+            repo, args.changed, args.files)
+        total = len(cands)
+        cands, out_of_scope = diff_mod.filter_by_changes(
+            cands, changed_ranges=changed_ranges, changed_files=changed_files)
+        log.info("范围 %s：命中 %d / %d 组（跳过 %d 组）"
+                 % (scope_label, len(cands), total, out_of_scope))
+        if not cands:
+            if args.json:
+                _print_json({"judged": 0, "failed": 0, "skipped": total, "results": {}})
+            else:
+                print("没有命中变更范围的候选（全仓 %d 组）" % total)
+            return EXIT_OK
+
+    human_not_fork = set()
+    if not args.force:
+        for key, fb in store.human_feedback(layout).items():
+            if fb.get("verdict") and judge_state_of(None, fb) == STATUS_NOT_FORK:
+                human_not_fork.add(key)
+
+    todo, skipped, missing = judge_run.plan(
+        layout, cands, force=args.force, skip_keys=human_not_fork)
 
     if args.dry_run:
-        print("待判断 %d 组，跳过（已判且材料包未变）%d 组，无材料包 %d 组"
+        print("待判断 %d 组，跳过（已判且材料包未变或人工已标非分叉）%d 组，无材料包 %d 组"
               % (len(todo), skipped, len(missing)))
         for c in todo:
             print("  %s  %s  %s" % (c["cid"], c["key"],
@@ -167,10 +227,12 @@ def cmd_judge(args):
     if missing:
         log.info("跳过 %d 个没有材料包的候选（bundle.limit）" % len(missing))
 
+    scope_keys = {c["key"] for c in cands} if scoped else None
     if not todo:
         log.info("没有需要判断的候选（跳过 %d）" % skipped)
         forks = store.collect(layout)
-        return EXIT_FINDINGS if any(f["state"] == STATUS_ACTION for f in forks) else EXIT_OK
+        check = [f for f in forks if scope_keys is None or f["key"] in scope_keys]
+        return EXIT_FINDINGS if any(f["state"] == STATUS_ACTION for f in check) else EXIT_OK
 
     endpoint = args.endpoint or cfg.get("judge.endpoint")
     model = args.model or cfg.get("judge.model")
@@ -205,15 +267,32 @@ def cmd_judge(args):
         print("判断完成 %d 组，失败 %d 组" % (out["judged"], out["failed"]))
     if out["failed"]:
         return EXIT_JUDGE_FAIL
-    return EXIT_FINDINGS if any(f["state"] == STATUS_ACTION for f in forks) else EXIT_OK
+    check = [f for f in forks if scope_keys is None or f["key"] in scope_keys]
+    return EXIT_FINDINGS if any(f["state"] == STATUS_ACTION for f in check) else EXIT_OK
 
 
 def cmd_verdict(args):
     repo, cfg, layout = _setup(args)
-    cands = _select_candidates(layout, args.target)
-    if len(cands) != 1:
-        die("verdict 一次只接受一个候选（cid 或 key）")
-    cand = cands[0]
+    target = (args.target or "").strip()
+    has_cands = os.path.isfile(layout.candidates_jsonl)
+    cand = None
+    if has_cands:
+        cands = store.read_candidates(layout)
+        wanted = [x.strip() for x in target.split(",") if x.strip()]
+        if len(wanted) != 1:
+            die("verdict 一次只接受一个候选（cid 或 key）")
+        hits = [c for c in cands if c["cid"] == wanted[0] or c["key"] == wanted[0]]
+        if hits:
+            cand = hits[0]
+        elif _HEX_KEY_RE.match(wanted[0]):
+            cand = {"cid": "", "key": wanted[0]}
+        else:
+            die("没有这些候选（cid/key）：%s" % wanted[0])
+    elif _HEX_KEY_RE.match(target):
+        cand = {"cid": "", "key": target}
+    else:
+        die("没有候选：先跑 dv scan（或直接传 16 位 key）")
+
     now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     if args.clear:
         row = {"cid": cand["cid"], "key": cand["key"], "verdict": "", "consistent": "",
@@ -230,12 +309,16 @@ def cmd_verdict(args):
                "severity": args.severity or "", "note": args.note or "",
                "author": args.author or "", "source": "human", "at": now}
     store.append_feedback(layout, row)
-    forks = store.collect(layout)
-    state = next((f["state"] for f in forks if f["key"] == cand["key"]), "未判断")
+    if has_cands and cand["cid"]:
+        forks = store.collect(layout)
+        state = next((f["state"] for f in forks if f["key"] == cand["key"]), "未判断")
+    else:
+        state = judge_state_of(None, row if row.get("verdict") else None)
+    label = cand["cid"] or cand["key"]
     if args.json:
         _print_json({"cid": cand["cid"], "key": cand["key"], "state": state})
     else:
-        print("%s（%s）人工结论已记录 → %s" % (cand["cid"], cand["key"], state))
+        print("%s（%s）人工结论已记录 → %s" % (label, cand["key"], state))
     return EXIT_OK
 
 
@@ -291,13 +374,66 @@ def cmd_diff(args):
 
 def cmd_report(args):
     repo, cfg, layout = _setup(args)
-    try:
-        entry = store.resolve_snapshot(layout, args.snapshot)
-    except KeyError as exc:
-        die(str(exc.args[0]) if exc.args else str(exc))
-    meta, forks = store.load_snapshot(layout, entry["name"])
+    use_work = bool(args.work or (not args.snapshot and (args.changed or args.files)))
+    if args.snapshot:
+        try:
+            entry = store.resolve_snapshot(layout, args.snapshot)
+        except KeyError as exc:
+            die(str(exc.args[0]) if exc.args else str(exc))
+        meta, forks = store.load_snapshot(layout, entry["name"])
+    elif use_work:
+        if not os.path.isfile(layout.candidates_jsonl):
+            die("没有候选：先跑 dv scan", EXIT_USAGE)
+        meta = store.read_work_meta(layout)
+        forks = store.build_forks(layout)
+    else:
+        try:
+            entry = store.resolve_snapshot(layout, None)
+        except KeyError as exc:
+            die(str(exc.args[0]) if exc.args else str(exc))
+        meta, forks = store.load_snapshot(layout, entry["name"])
+
+    total_candidates = len(forks)
+    touched_by_key = None
+    scope_label = None
+    if args.changed or args.files:
+        changed_ranges, changed_files, scope_label = _resolve_change_scope(
+            repo, args.changed, args.files)
+        forks, _skipped = diff_mod.filter_by_changes(
+            forks, changed_ranges=changed_ranges, changed_files=changed_files)
+        touched_by_key = {
+            f["key"]: diff_mod.touched_members(
+                f, changed_ranges=changed_ranges, changed_files=changed_files)
+            for f in forks if f.get("key")
+        }
+
+    baseline_info = None
+    if args.baseline:
+        try:
+            base_meta, base_forks = store.load_baseline(layout, args.baseline)
+        except (KeyError, ValueError, OSError) as exc:
+            die(str(exc.args[0]) if exc.args else str(exc), EXIT_USAGE)
+        comparable, warnings = diff_mod.comparability(base_meta, meta)
+        baseline_info = {
+            "name": base_meta.get("name") or args.baseline,
+            "comparable": comparable,
+            "warnings": warnings,
+            "by_key": diff_mod.annotate_baseline(forks, base_forks),
+        }
+
     if args.format == "json":
-        print(render.snapshot_json(meta, forks))
+        extra = {}
+        if scope_label is not None:
+            extra["scope"] = {"label": scope_label, "total_candidates": total_candidates,
+                              "matched": len(forks), "touched": touched_by_key or {}}
+        if baseline_info is not None:
+            extra["baseline"] = baseline_info
+        print(render.snapshot_json(meta, forks, extra=extra or None))
+    elif args.format == "pr-md":
+        print(render.pr_md(meta, forks, baseline_info=baseline_info,
+                           touched_by_key=touched_by_key,
+                           total_candidates=total_candidates if scope_label is not None else None,
+                           scope_label=scope_label))
     elif args.format == "md":
         print(render.snapshot_md(meta, forks))
     else:
@@ -510,10 +646,13 @@ def build_parser():
     j = sub.add_parser("judge", help="对材料包做 AI 判断（模型只给判断，状态由脚本算）")
     add_common(j)
     j.add_argument("--only", help="只判这些候选（cid 或 key，逗号分隔）")
+    j.add_argument("--changed", help="只判与 git diff <ref> 改动行相交的候选（如 origin/main）")
+    j.add_argument("--files", help="只判涉及这些仓库相对路径的候选（逗号分隔）")
+    j.add_argument("--feedback", help="覆盖 feedback.jsonl 路径（默认配置或工作目录内）")
     j.add_argument("--endpoint", help="OpenAI 兼容服务的 /v1 根")
     j.add_argument("--model", help="模型名")
     j.add_argument("--parallel", type=int, help="并发数")
-    j.add_argument("--force", action="store_true", help="已有结论也重判")
+    j.add_argument("--force", action="store_true", help="已有结论/人工非分叉也重判")
     j.add_argument("--dry-run", action="store_true", help="只列出待判候选")
     j.add_argument("--json", action="store_true")
     j.set_defaults(func=cmd_judge)
@@ -527,12 +666,14 @@ def build_parser():
     v.add_argument("--note", default="")
     v.add_argument("--author", default="")
     v.add_argument("--clear", action="store_true", help="清掉这条候选的人工结论")
+    v.add_argument("--feedback", help="覆盖 feedback.jsonl 路径（默认配置或工作目录内）")
     v.add_argument("--json", action="store_true")
     v.set_defaults(func=cmd_verdict)
 
     sn = sub.add_parser("snapshot", help="把当前结果按提交存成快照")
     add_common(sn)
     sn.add_argument("--force", action="store_true", help="HEAD 与扫描时不一致也存")
+    sn.add_argument("--feedback", help="覆盖 feedback.jsonl 路径（默认配置或工作目录内）")
     sn.add_argument("--json", action="store_true")
     sn.set_defaults(func=cmd_snapshot)
 
@@ -545,10 +686,15 @@ def build_parser():
     d.add_argument("--format", choices=("text", "md", "json"), default="text")
     d.set_defaults(func=cmd_diff)
 
-    r = sub.add_parser("report", help="从快照出报告")
+    r = sub.add_parser("report", help="从快照或工作目录出报告")
     add_common(r)
-    r.add_argument("--snapshot", help="快照名（默认最新一期）")
-    r.add_argument("--format", choices=("text", "md", "json"), default="text")
+    r.add_argument("--snapshot", help="快照名（默认最新一期；指定 --work/--changed/--files 时改读工作目录）")
+    r.add_argument("--work", action="store_true", help="直接读取工作目录当前候选与判断（不要求先 dv snapshot）")
+    r.add_argument("--changed", help="只报与 git diff <ref> 改动行相交的候选（如 origin/main）")
+    r.add_argument("--files", help="只报涉及这些仓库相对路径的候选（逗号分隔）")
+    r.add_argument("--baseline", help="可选基线快照（JSON 文件 / 快照目录 / 快照名）")
+    r.add_argument("--feedback", help="覆盖 feedback.jsonl 路径（默认配置或工作目录内）")
+    r.add_argument("--format", choices=("text", "md", "pr-md", "json"), default="text")
     r.set_defaults(func=cmd_report)
 
     ly = sub.add_parser("layers", help="列出候选算法（含版本与默认参数）")

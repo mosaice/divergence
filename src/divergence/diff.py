@@ -11,9 +11,13 @@
 不同 = 实现改了没升版本 → 明确判不可比。`adapter_version` 不同只提示。
 `match_overlap_min` 是**对比时的参数**，记进输出，不影响候选身份。
 """
-from .model import member_key, overlap_ratio
+import re
+
+from .model import member_key, overlap_ratio, parse_member
 from .params import Spec
 from .protocol import STATUS_ACTION, STATUS_UNJUDGED, STATUSES, count_states
+
+_HUNK_RE = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
 
 PARAMS = {
     "match_overlap_min": Spec(float, 0.5, min=0.0, max=1.0,
@@ -236,3 +240,158 @@ def render_text(a_name, b_name, result, warnings):
             if len(x["members"]) > 6:
                 lines.append("      … 共 %d 个成员" % len(x["members"]))
     return "\n".join(lines)
+
+
+# ---------- PR 变更锚定与基线标注（纯函数）----------
+
+def norm_rel(path):
+    p = str(path or "").replace("\\", "/")
+    if p.startswith("./"):
+        p = p[2:]
+    return p.lstrip("/")
+
+
+_norm_rel = norm_rel
+
+
+def _unquote_diff_path(raw):
+    text = raw.strip()
+    if len(text) >= 2 and text[0] == '"' and text[-1] == '"':
+        text = text[1:-1].replace('\\"', '"').replace("\\\\", "\\")
+    return text
+
+
+def parse_unified_diff(text):
+    """解析 `git diff -U0` 输出 -> {相对路径: [(start, end), ...]}。
+
+    纯删除 hunk（新行数为 0）锚定在相邻行 (max(1, c), max(1, c))；
+    忽略 `+++ /dev/null`（整文件删除）。
+    """
+    ranges = {}
+    cur = None
+    for line in str(text or "").splitlines():
+        if line.startswith("+++ "):
+            raw = _unquote_diff_path(line[4:])
+            if raw == "/dev/null":
+                cur = None
+                continue
+            if raw.startswith("b/"):
+                raw = raw[2:]
+            cur = _norm_rel(raw)
+            ranges.setdefault(cur, [])
+            continue
+        if line.startswith("diff --git "):
+            cur = None
+            continue
+        if cur is None or not line.startswith("@@ "):
+            continue
+        m = _HUNK_RE.match(line)
+        if not m:
+            continue
+        start = int(m.group(1))
+        count = int(m.group(2)) if m.group(2) is not None else 1
+        if count <= 0:
+            line_no = max(1, start)
+            ranges[cur].append((line_no, line_no))
+        else:
+            ranges[cur].append((start, start + count - 1))
+    return ranges
+
+
+def member_matches_changes(member, changed_ranges=None, changed_files=None):
+    """成员串是否与变更文件集合或变更行区间相交。"""
+    path, start, end, _name = parse_member(member)
+    rel = _norm_rel(path)
+    if changed_files and rel in changed_files:
+        return True
+    if changed_ranges and rel in changed_ranges:
+        spans = changed_ranges[rel]
+        if not spans:
+            return True
+        return any(rs <= end and re_ >= start for rs, re_ in spans)
+    return False
+
+
+def touched_members(item, changed_ranges=None, changed_files=None):
+    """返回候选/分叉条目中命中变更范围的成员串列表。"""
+    return [m for m in (item.get("members") or [])
+            if member_matches_changes(m, changed_ranges=changed_ranges,
+                                      changed_files=changed_files)]
+
+
+def filter_by_changes(items, changed_ranges=None, changed_files=None):
+    """按变更范围过滤条目 -> (matched, skipped_count)。"""
+    if changed_ranges is None and changed_files is None:
+        return list(items), 0
+    matched = []
+    skipped = 0
+    for item in items:
+        if touched_members(item, changed_ranges=changed_ranges,
+                           changed_files=changed_files):
+            matched.append(item)
+        else:
+            skipped += 1
+    return matched, skipped
+
+
+def annotate_baseline(forks, baseline_forks, match_overlap_min=0.5):
+    """把当前 forks 对照基线 forks，返回 {key: {kind, prev_state, prev_key}}。
+
+    kind 取值：
+      - new: 基线中无此组
+      - regressed: 基线非「要处理」且当前为「要处理」
+      - changed: 基线与当前状态不同（非恶化迁入要处理）
+      - unchanged: 状态未变
+    """
+    base_by_key = {f["key"]: f for f in (baseline_forks or ()) if f.get("key")}
+    paired_base = set()
+    out = {}
+    unmatched = []
+    for f in forks or ():
+        key = f.get("key") or ""
+        if key in base_by_key:
+            bf = base_by_key[key]
+            paired_base.add(key)
+            prev = bf.get("state") or STATUS_UNJUDGED
+            cur = f.get("state") or STATUS_UNJUDGED
+            if prev == cur:
+                kind = "unchanged"
+            elif cur == STATUS_ACTION and prev != STATUS_ACTION:
+                kind = "regressed"
+            else:
+                kind = "changed"
+            out[key] = {"kind": kind, "prev_state": prev, "prev_key": key}
+        else:
+            unmatched.append(f)
+
+    left_base = [f for k, f in base_by_key.items() if k not in paired_base]
+    pairs = []
+    for f in unmatched:
+        fk = _keys(f)
+        for bf in left_base:
+            r = overlap_ratio(fk, _keys(bf))
+            if r >= match_overlap_min:
+                pairs.append((r, f, bf))
+    pairs.sort(key=lambda x: (-x[0], x[1].get("key") or "", x[2].get("key") or ""))
+    used_cur, used_base = set(), set()
+    for _r, f, bf in pairs:
+        fk, bk = f.get("key") or "", bf.get("key") or ""
+        if fk in used_cur or bk in used_base:
+            continue
+        used_cur.add(fk)
+        used_base.add(bk)
+        prev = bf.get("state") or STATUS_UNJUDGED
+        cur = f.get("state") or STATUS_UNJUDGED
+        if prev == cur:
+            kind = "unchanged"
+        elif cur == STATUS_ACTION and prev != STATUS_ACTION:
+            kind = "regressed"
+        else:
+            kind = "changed"
+        out[fk] = {"kind": kind, "prev_state": prev, "prev_key": bk}
+
+    for f in unmatched:
+        fk = f.get("key") or ""
+        if fk not in out:
+            out[fk] = {"kind": "new", "prev_state": "", "prev_key": ""}
+    return out

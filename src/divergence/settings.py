@@ -86,6 +86,7 @@ class Settings(object):
                         "node_heap_mb": self.adapter.get("node_heap_mb")},
             "judge": {k: cfg.get("judge.%s" % k) for k in
                       ("endpoint", "model", "api_key_env", "parallel", "timeout_sec", "retries")},
+            "ledger": {"feedback_path": cfg.get("ledger.feedback_path") or ""},
         }
 
 
@@ -105,7 +106,8 @@ def _typed(value, dotted, types, minimum=None, strict_min=False):
 def validate_ops(cfg):
     """运营旋钮 / 选择项的校验（它们不走 Spec，但同样不允许错类型静默）。"""
     for dotted in ("adapter.name", "adapter.path", "adapter.toolchain",
-                   "judge.endpoint", "judge.model", "judge.api_key_env"):
+                   "judge.endpoint", "judge.model", "judge.api_key_env",
+                   "ledger.feedback_path"):
         _typed(cfg.get(dotted), dotted, str)
     _typed(cfg.get("adapter.node_heap_mb"), "adapter.node_heap_mb", int, minimum=1)
     _typed(cfg.get("judge.parallel"), "judge.parallel", int, minimum=1)

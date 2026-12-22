@@ -87,6 +87,10 @@ python3 scripts/ai_review.py --block             # 升级成阻断（shadow 跑�
   未配置 `AI_REVIEW_BASE_URL`/`AI_REVIEW_MODEL` 时整步跳过。
 - 密钥只走环境变量：本地 `AI_REVIEW_API_KEY`；CI 用 Secrets。
 
+### L2.5 `.github/workflows/divergence-pr.yml`（PR 增量一致性审计，默认 shadow）
+
+改动命中 `src/**` 或 `scripts/**` 时运行：全仓 `scip-python` 扫描 → 按 `git diff origin/<base>...HEAD` 行区间锚定候选 →（同仓 PR 且配置了 `DV_JUDGE_ENDPOINT`/`DV_JUDGE_MODEL` 或复用 `AI_REVIEW_BASE_URL`/`AI_REVIEW_MODEL` 时）只对命中候选跑 `dv judge --changed` → 输出 `dv report --changed --format pr-md` 并在 PR 上创建/更新同一条 sticky 评论（`<!-- divergence-pr-audit -->`）。未配置模型端点时自动跳过 judge，仅输出命中的跨文件候选线索；全程 `continue-on-error: true` 不拦合入。
+
 ### L4 人工门禁
 - PR 模板（`.github/pull_request_template.md`）要求：`scripts/ci.sh` 绿、列出影响的不变量
   `INV-n`、约束/文档同步、规则有反例、逐条处理 AI review 评论、说明是否用过

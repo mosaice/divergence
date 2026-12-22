@@ -12,6 +12,8 @@
 - 不合规或调用失败 → 把问题附在 user 后重问，最多重试 `judge.retries` 次（默认 1）；
   仍失败记失败（`judge` 退出码 4）。
 - 已有 `50-judge/<key>.json` 且 `key`、`bundle_sha`、`prompt_sha`、`versions.judge` 都等于当前值 → 跳过；`--force` 重判。
+- 支持 PR/本地小范围过滤：`dv judge --changed <git-ref>`（按 `git diff -U0` 改动行区间与候选成员区间求交）或 `--files a,b`；人工在 `feedback.jsonl` 已标 `非分叉` 的候选在非 `--force` 时自动跳过。
+- `feedback.jsonl` 默认位于工作目录 `50-judge/` 下；可通过配置 `ledger.feedback_path`（仓库内相对路径）或 `--feedback <path>` 指向受 git 跟踪的文件。`dv verdict <16-hex-key>` 在尚无 `candidates.jsonl` 时也可直接记录人工结论。
 - **没有材料包的候选**（`scan` 的 `bundle.limit` 限制，`bundles.json` 里没有这个 key）不进
   待判：批量时跳过并报数；`--only` 指向它会报用法错（退出码 2）。
 - 落盘：`50-judge/<key>.json`，在模型回复基础上加：
