@@ -50,8 +50,8 @@
  "adapter": "scip-typescript", "adapter_version": "…",
  "algorithms": {
    "layers": [{"name": "samename", "version": 1, "params": {"min_files": 2}, "impl_sha": "…"},
-              {"name": "fieldset", "version": 4, "params": {"top": 2000, "…": "…"}, "impl_sha": "…"}],
-   "merge": {"name": "overlap", "version": 5, "params": {"cross_layer_overlap_min": 0.5,
+              {"name": "fieldset", "version": 5, "params": {"top": 2000, "…": "…"}, "impl_sha": "…"}],
+   "merge": {"name": "overlap", "version": 6, "params": {"cross_layer_overlap_min": 0.5,
                                                           "max_members": 30}, "impl_sha": "…"}
  },
  "fingerprint": "61fefb81d13c",
@@ -79,7 +79,7 @@ verdict / 快照 `meta.judge` 并绑定 AI 判断 stale 与 `diff` 的 judge 可
 ```json
 {"cid":"c001","key":"933eaa169efe2ff0",
  "layers":["fieldset","samename"],
- "sources":[{"kind":"layer","name":"fieldset","version":2,"score":1.0,
+ "sources":[{"kind":"layer","name":"fieldset","version":5,"score":1.0,
              "evidence":"fields:heightTwips,heightRule"},
             {"kind":"layer","name":"samename","version":1,"score":0.6667,
              "evidence":"name:rowHeightPx;files:3"}],
@@ -103,31 +103,32 @@ verdict / 快照 `meta.judge` 并绑定 AI 判断 stale 与 `diff` 的 judge 可
 
 `candidates.tsv` 同内容的表格式：`cid / key / layers(含版本) / score / size / evidence / members(;分隔)`。
 
-## merge（阶段 3）语义（`overlap@5`；参数见 `docs/algorithm.md`）
+## merge（阶段 3）语义（`overlap@6`；参数见 `docs/algorithm.md`）
 
 1. 成员按「文件:名字」比对（行号不参与）。
 2. 不同来源（name@version 不同）的组用 **Jaccard**（`|交|/|并|`）重叠 ≥
-   `cross_layer_overlap_min`（默认 0.5）并成一组（可传递）；同来源不合并。
+   `cross_layer_overlap_min`（默认 0.5）并按 **cluster 级 complete-link** 合并（任意两来源组都须满足阈值）；同来源不合并。
 3. 成员取并集（按「文件:名字」去重，保留先出现的一处行号）；超过 `max_members`（默认 30）
-   时按来源分层轮转保覆盖，`evidence` 写 `成员并集截断:N->M;省略:…`，被省略成员写入
+   时按来源分层轮转并严格按 `member_key` 去重，`evidence` 写 `成员并集截断:N->M;省略:…`，被省略成员写入
    `extra.omitted`，`extra.truncated=true`。
-4. 排序：来源数降序 → 来源内归一化分降序（组数 ≥5 用百分位；<5 与绝对分各半；单组用绝对分）
-   → 最高原始分降序 → 成员数降序 → 成员串；按稳定 `key` 去重（保留最靠前一条，
+4. 排序：evidence tier（含 fieldset 0 > 其它 1）→ 跨文件优先 → `rank_strength`
+   （`strength - 0.005*(size-2) + 0.03*(fieldset∩samename)`）→ `has_literals` → `literal_diff`
+   → 来源内归一化分 → 成员数升序 → 成员串；按稳定 `key` 去重（保留最靠前一条，
    `diagnostics.duplicate_keys_dropped` 记丢弃数）；依次编号 `cid`。
 
 ## 判断落盘（阶段 5）
 
 ```
-50-judge/<key>.json      单次判断原文 + key + cid + bundle_sha + model + versions + judged_at
+50-judge/<key>.json      单次判断原文 + key + cid + bundle_sha + model + prompt_sha + versions + judged_at
 50-judge/judged.jsonl    汇总（cid,key,state,verdict,consistent,severity,confidence,title）
 50-judge/review.jsonl    状态为 要处理/待复核 的组
 50-judge/states.json     {"counts": {...}, "by_cid": {cid: state}, "by_key": {key: state}}
 50-judge/feedback.jsonl  人工结论（追加式；只按 key 取最新）
 ```
 
-`judge` 跳过「`50-judge/<key>.json` 存在且 `bundle_sha` 等于当前 `bundles.json[key]`」的候选；
-材料包变（源码/配置变）自动重判；`--force` 全部重判。材料包变了但没重判时，汇总/快照里该判断
-记 `stale: true`、`ai` 记空（不参与状态）。
+`judge` 跳过「`50-judge/<key>.json` 存在且 `key`、`bundle_sha`、`prompt_sha`、`versions.judge`
+都等于当前值」的候选；材料包或 prompt 变化自动重判；`--force` 全部重判。未重判时，
+汇总/快照里该判断记 `stale: true`、`ai` 记空（不参与状态）。
 
 **没有材料包的候选**（`scan` 时 `bundle.limit` 限制了）不参与判断：批量时跳过并在进度里报
 「跳过 N 个没有材料包的候选」，`--dry-run` 报「无材料包 N 组」；`--only` 指向这类候选会报

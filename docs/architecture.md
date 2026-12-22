@@ -28,7 +28,7 @@
 |---|---|---|
 | **L0 内核** | `protocol` `params` `scipdesc` `model` `layout` `config` `log` `indexfile` `jsonio` `langs` `files` | 协议版本/标准常量、参数 Spec、SCIP 描述符语法、成员地址与稳定 key、目录布局、配置、日志、索引读取、JSON 读写、围栏语言名。**不依赖任何内部模块** |
 | **L1 产出** | `algorithms/*` `dataset` `profiles` `adapters/*` `typedecl` | 候选算法（可多版本）、算法输入 `Dataset`、语言档案、索引适配器、类型定义一节 |
-| **L2 阶段** | `bundle` `judge` `store` `diff` `render` `settings` `bench` | 材料包、判断协议与编排、快照/汇总、两期对比、渲染、配置→生效设置、基准 |
+| **L2 阶段** | `bundle` `judge` `store` `diff` `render` `settings` `bench` `eval` | 材料包、判断协议与编排、快照/汇总、两期对比、渲染、配置→生效设置、基准、真实标注评估 |
 | **L3 编排** | `pipeline` `cli` `doctor` `demo` `__main__` | 串阶段、参数解析与输出、退出码、环境自检、离线 demo |
 
 依赖方向（实际）：只能向下。
@@ -75,9 +75,9 @@ cli ─┬─ pipeline ─┬─ adapters ── indexfile
 | `algorithms/__init__.py` | 版本化注册表：`name@version`、resolve、`impl_sha`、`describe` |
 | `algorithms/contract.py` | 输出格式合同：`normalize_group(s)`、`validate_candidate(s)` |
 | `algorithms/samename/v1.py` | 同名顶层定义层 |
-| `algorithms/fieldset/core.py` + `v2.py` | 同字段 + 字面量层：`extract / extract_literals / build_features / score_pairs / cluster` + 参数与注册 |
-| `algorithms/merge/overlap_v5.py` | merge：Jaccard 跨层合并、分层保覆盖截断（报告省略成员）、来源内分数归一化、排序、`cid/key`、`sources` |
-| `algorithms/name_sim/v1.py` | 标识符 token containment 相似层（改名线索，opt-in，不进默认 layers） |
+| `algorithms/fieldset/core.py` + `v5.py` | 同字段 + 字面量层：`extract / extract_literals / build_features / score_pairs / cluster` + 参数与注册 |
+| `algorithms/merge/overlap_v6.py` | merge：cluster 级 complete-link 跨层合并（Jaccard）、按 `member_key` 去重分层截断、来源内分数归一化、排序、`cid/key`、`sources` |
+| `algorithms/name_sim/v2.py` | 标识符 token containment 相似层（带高频 token 上限 `max_token_df`，opt-in，不进默认 layers） |
 | `profiles.py` | 语言档案：类型声明识别 + 签名扫描（核心唯一允许语言语法的地方；内置 `ts` / `py`） |
 | `adapters/*` | 索引产出：`scip-typescript`、`scip-python`、`prebuilt`（共享 `run_tool` 跑外部命令） |
 | `typedecl.py` | 材料包末尾「类型定义」一节（口径由 profile 决定） |
@@ -101,7 +101,7 @@ cli ─┬─ pipeline ─┬─ adapters ── indexfile
 
 | 类 | 例子 | 唯一位置 | 可配置 | 进 fingerprint |
 |---|---|---|---|---|
-| **协议版本** | `VERSIONS = {candidates:2, bundle:2, judge:1, snapshot:2}` | `protocol.py` | ❌ | `versions.candidates` 进 |
+| **协议版本** | `VERSIONS = {candidates:2, bundle:2, judge:2, snapshot:3}` | `protocol.py` | ❌ | `versions.candidates` 进 |
 | **协议标准（冻结）** | `GROUP_MIN_MEMBERS=2`、`MIN_EVIDENCE=2`、`MAX_TITLE=25`、枚举、五态、退出码 | `protocol.py` | ❌ | 通过 schema 版本体现 |
 | **算法默认参数** | `fieldset.min_shared=2`、`overlap.cross_layer_overlap_min=0.5`、`max_members=30` | 拥有者的 `PARAMS`（`algorithms/*`、`bundle.PARAMS`、`diff.PARAMS`） | ✅ 配置覆盖（`layers[].params` / `merge.params` / `bundle`）；`diff` 也可 CLI 覆盖 | ✅ 生效值进 |
 | **协议/口径选择** | `layers`、`merge`、`index.include/exclude/profile` | `config.DEFAULTS` | ✅ | ✅ 进 |
@@ -145,7 +145,7 @@ cli ─┬─ pipeline ─┬─ adapters ── indexfile
     语法在 `profiles.py`；路径口径在配置 `index.include/exclude`。
 12. **演进规则**：改字段结构 → 升 `protocol.VERSIONS[...]` + 改 `contract.py`/文档；
     改算法行为 → 升算法 `VERSION`；只调运营旋钮 → 不动版本。
-13. **只读命令不写盘**：`report` / `diff` / `config show` / `layers` / `adapters` /
+13. **只读命令不写盘**：`report` / `diff` / `eval` / `config show` / `layers` / `adapters` /
     `doctor`（以及 `bench`，除 `--out`）不得创建 `.divergence/` 或任何文件；
     目录只由写盘阶段（`scan` / `judge` / `verdict` / `snapshot`）按需创建。
 14. **算法异常边界**：算法 `run()` 抛异常、返回非 dict、或输出违反 `contract`
@@ -217,7 +217,7 @@ cli ─┬─ pipeline ─┬─ adapters ── indexfile
 | 清除人工结论为空、缺 versions 不可比 | `tests/test_store_diff.py` |
 | bench 标签过滤（孤儿/过期）与夹具基线 | `tests/test_bench.py` |
 | 离线 demo 全链路（scan → canned judge → 快照 → 报告）与示例 bench 基线 | `tests/test_demo.py` |
-| 字面量特征 / complete-link / 同文件配对 / merge 分层截断 / Jaccard / 分数归一化 / `name_sim` | `tests/test_algorithms.py`（`FieldsetV3Test`、`MergeV2Test`、`LiteralTokensTest`） |
+| 字面量特征 / complete-link / 同文件配对 / merge 分层截断 / Jaccard / 分数归一化 / `name_sim` | `tests/test_algorithms.py`（`FieldsetV5Test`、`MergeV2Test`、`LiteralTokensTest`） |
 | bench 五种变异族（copy / rename / rename_fields / const_change / rename_fields_const） | `tests/test_bench.py`、`tests/test_demo.py` |
 | 真实标注评估（precision@k / 改判率分桶 / 堆积 / origin） | `tests/test_eval.py` |
 | 数据集骨架（提交级 AI/人类 trailer 分布 + labels 骨架 + 归因） | `tests/test_dataset_build.py` |

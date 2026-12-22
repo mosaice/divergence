@@ -1,42 +1,12 @@
 # divergence
 
-> **止损点状态（2026-12）**：`divergence` 的定位是**候选队列 + 人工复核账本**，不再标榜 top-N 自动发现器。
-> 6 个真实仓库（`examples/real/`，`fieldset@4` + `overlap@5`）结果：saleor 854 候选 / 49.89s、
-> oscar 605 / 7.76s、pandera 489 / 13.05s、actual 1024 / 12.64s、keystone 236 / 65.81s、
-> refine 500 / 79.39s（含索引的全量扫描）。**正式 top-10 precision = 13/60 = 21.67%**
-> （6 仓 top-10 共 60 条，两个互不通气 pi 会话独立双标 + 仲裁，标签覆盖率 **60/60 = 100%**；
-> 95% Wilson CI 13.12%–33.62%，上界 33.62%；分仓：saleor 2/10、oscar 1/10、pandera 4/10、
-> actual 4/10、keystone 1/10、refine 1/10）。独立双标 50 条样本发现 **1/50 inconsistent**
-> （`actual c075 getSyncError`，rank **75/1024**，未进 top-10）。历史修复基准（N=20）：found 11/20，
-> **recall@10 = 0.10**，recall@25/50 = 0.25，median rank 55（目标 ≥0.5 / ≤30 未达）。
-> **judge 参照结论**（magpie `group/standard`，端点 `127.0.0.1:3425/v1`，冻结 prompt
-> `prompt_sha=2c2b6a46…`，106/106 通过 validate）：在 top-10 区域可作**一筛 / 待复核入口**——
-> inconsistent **precision 75.0% / recall 92.3%**，三分类一致 46/60=76.7%、kappa 0.649
-> （fork 二分类 precision 73.3% / recall 97.1%）；在负样本为主的独立 50 样本上**过度判 fork**
-> （fork precision **29.6%** / recall 100%，三分类 kappa 0.253，8 个 inconsistent FP）。
-> c075 正确判 `fork/no/high` 且 3 条 `diff_points`。**不是终审**，高置信 fork 仍须人工复核；
-> 不能宣称高精度。详见 `examples/real/consistency/judge_calib/`；旧单 agent 标签（0/720、
-> top-50 0/300）已降级 legacy，不作可信基线。
->
-> **未验证项**：(1) `fieldset` top-2000 配对截断未验证；(2) 独立双标是两个 agent 会话，
-> **不是 human double-blind**；(3) c075 仍未进 top-10。（judge 参照结论是 agent-judge 对
-> agent 仲裁标签，不是人工 ground truth。）`examples/edge` 只证明能力边界；
-> `examples/real/` 是可复现评估数据；`dv demo`（examples/shop）是离线已确认分叉完整链路
-> （scan → 材料包 → canned 判断 → 报告）。v1 兼容已按 owner 要求删除，无回退。
-> **Round 1 排序实验 — 已止损（2026-12-22）**：数据/记录在
-> `examples/real/historical/experiments/2026-12-22-r1/` + `split.json`；opt-in 实验代码
-> **不在 main**，只保留在已关闭 PR #10 的分支 `exp/rank-r1`
-> （https://github.com/mosaice/divergence/pull/10）作为代码存根。结果：**found_any 18/20**
-> （P1 `name_sim@2` 把召回打上去）、**recall@10 0.10**、**median 241**、**c075 rank 135**；
-> dev 上 `literal_sim_weight=0.10` 有效（R@10 0.20 / median 33）但 test 上 R@10=0 → 过拟合迹象；
-> tier 弱惩罚与 name_mix 在 dev 上为负。最终诊断：**召回已基本解决，瓶颈在排序
-> （name_sim-only 候选被 hard tier 压到 rank 200–1300；literal_sim / top 截断 / tier 三种消融
-> 都没有可泛化收益：dev 有效、test 归零）。排序优化到此停止，定位保持「候选队列 + 人工复核账本」。**
-
-
 **找出同一条业务规则被多处各写一份的地方——在副本已经分道之前。**
 
 [English](README.md) · [MIT 许可](LICENSE)
+
+> **定位**：`divergence` 是**候选队列 + 人工复核账本**，不是全自动 bug 发现器。
+> 确定性算法给出候选重复，模型或人读自包含材料包下判断，结论按提交存档。
+> 在 6 个开源仓库上的实测精度与局限见[评估说明](docs/eval.md)与 [`examples/real/`](examples/real/)。
 
 ## 它解决什么问题
 
@@ -60,7 +30,7 @@ return Math.round(base * (region === "CN"    return Math.round(base * (region ==
 
 ```bash
 pip install -e .        # Python >= 3.9，零必需依赖
-dv demo                 # 全程离线：不需要 Node / SCIP / 模型 API Key
+dv demo                 # 全程离线（需在源码仓库目录运行）
 dv demo --keep ./demo-out   # 保留演示仓库：cd demo-out && dv report --format md
 ```
 
@@ -88,7 +58,7 @@ examples/shop：同一条「税额计算」写在 3 个文件里
       src/rules/checkout.ts:3-7:checkoutTax
       src/rules/invoice.ts:3-7:invoiceTax
 
-5) v2 能力边界（examples/edge，离线）
+5) 能力边界（examples/edge，离线）
    同文件配对=True  字面量差异=True  hex/科学计数=True  私有字段=True  正则不吞行=True
    complete-link 不串链=True  merge 分层截断=True（省略 1 个成员）  name_sim 线索=2 组
 ```
@@ -118,12 +88,12 @@ AI 生成代码的速度已经超过人能逐行审核的速度。它带来的�
 
 ## 局限
 
-- **TS/JS 优先**：目前只实测了 `scip-typescript`；其它 SCIP indexer 走 `prebuilt` 理论上可用，但尚未验证。
-- **候选是高召回，不是事实**：`samename` 抓不到改名副本；`fieldset` 抓不到不读字段的规则；阈值（`top`、`max_group`、`cross_layer_overlap_min` 等）会截掉低分候选。误报由判断层用 `shared-shape` / `unrelated` 过滤。
-- **AI 判断只是建议**：可能判错；`待复核` / `要处理` 是待你确认的状态，不是 bug 的证明。真实 PR 统计出来之前，AI review 保持 shadow。
-- **基准还小**：`dv bench` 用植入的 `copy`/`rename` 克隆，reviewer 回归集只有 6 条合成用例——用于回归，不代表真实世界召回。
-- **不自动修复**：它只报告分道；修复仍由人/agent 完成。
-- **不做旧格式兼容**：格式带版本（`protocol.VERSIONS`），结构变了直接升版本，不迁移旧数据。
+- **已实测 TS/JS 与 Python**：`scip-typescript`（TS/JS）与 `scip-python`（Python，CI 自检已验证）均可用；其它 SCIP indexer 可通过 `prebuilt`（`--index file.json`）接入。
+- **候选是队列，不是事实**：`samename` 抓不到改名副本；`fieldset` 抓不到不共享字段/字面量信号的规则；阈值（`top`、`max_group`、`cross_layer_overlap_min` 等）会截掉低分候选。6 个开源仓上独立 agent 双标（非 human double-blind）的 top-10 精度为 13/60（21.67%），详见 [`docs/eval.md`](docs/eval.md)。
+- **AI 判断只是建议**：在负样本为主的样本上可能过度判 fork；建议 AI review 保持 `shadow`，高置信 fork 仍须人工复核。
+- **demo 需源码目录运行**：`dv demo` 从仓库目录读取 `examples/shop` 与 `examples/edge`（请用 `pip install -e .`）。
+- **基准还小**：`dv bench` 使用 5 种植入变异族（`copy` / `rename` / `rename_fields` / `const_change` / `rename_fields_const`）做回归基准，不代表真实世界召回。
+- **不自动修复 & 不做旧格式兼容**：格式带版本（`protocol.VERSIONS`），结构或行为变化直接升版本，不迁移旧数据。
 
 ## 质量门禁（全部免费、零依赖）
 

@@ -41,7 +41,7 @@ sh scripts/ci.sh                      # 自动分级跑 L1（与 CI 同一入口
 |---|---|---|
 | `fast` | 只改文档（`docs/`、`*.md`） | `compileall` + 架构 fitness + 护栏自测 + 规则编号一致性 |
 | `full` | 默认（常规改动 / 判断不了改动范围） | fast + `unittest discover` 全部单测 + `dv --help` smoke |
-| `deep` | 改到高风险路径（`protocol.py` `config.py` `store.py` `settings.py` `pipeline.py` `cli.py` `bundle.py` `diff.py` `render.py` `profiles.py` `adapters/` `judge/` `algorithms/`，以及规则/护栏/门禁自身：`tests/test_architecture.py` `tests/test_guardrails.py` `tests/test_invariants.py` `tests/test_review_tooling.py` `scripts/gate.py` `scripts/ai_review.py` `scripts/review_eval.py` `scripts/self_check.py` `scripts/_repo.py`） | full + `dv bench` 离线 smoke + `self_check.py`（工具缺失时跳过：`--allow-missing`）+ 配了 AI review 端点时 `review_eval.py` |
+| `deep` | 改到高风险路径（核心模块 `protocol.py` `config.py` `store.py` `settings.py` `pipeline.py` `cli.py` `bundle.py` `diff.py` `render.py` `profiles.py` `model.py` `eval.py` `layout.py` `params.py` `indexfile.py` `jsonio.py` `scipdesc.py` `files.py` `langs.py` `dataset.py` `typedecl.py` `adapters/` `judge/` `algorithms/`，以及规则/护栏/CI：`AGENTS.md` `docs/architecture.md` `.github/workflows/` `.githooks/` `examples/self-check/` `tests/test_*.py` `scripts/*.py` `scripts/ci.sh` `scripts/review_eval_cases.jsonl`） | full + `dv bench` 离线 smoke + `self_check.py`（工具缺失时跳过：`--allow-missing`）+ 配了 AI review 端点时 `review_eval.py` |
 
 ```bash
 python3 scripts/gate.py --changed-from origin/main   # 自动判断（默认 --changed-from HEAD）
@@ -50,7 +50,7 @@ python3 scripts/gate.py --force deep                 # 手动跑满
 
 CI（`.github/workflows/ci.yml`）有两个 job：
 - `gate`：Python 3.9 / 3.12 / 3.13 矩阵，PR 按 `origin/<base>` 自动分级；push 强制 `deep`；
-- `self-check`：通过 pnpm 安装 `@sourcegraph/scip-python@0.6.8` + 下载 `scip` v0.10.0，
+- `self-check`：通过 pnpm 安装 `@sourcegraph/scip-python@0.6.8` + 下载并校验 SHA-256 的 `scip` v0.10.0，
   跑 `python3 scripts/self_check.py --quiet`（与 `examples/self-check/baseline.json` 对比）。
 
 ### L2 `scripts/ai_review.py`（AI 语义层，免费）
@@ -77,8 +77,10 @@ python3 scripts/ai_review.py --block             # 升级成阻断（shadow 跑�
   （计入 `meta.unknown_file`）。
 - 本地工作区模式（不给 `--head`）的 diff 同时包含已跟踪改动与**未跟踪的新文件**；
   PR 模式用 `--base origin/<base> --head HEAD`（合并基 diff）。
-- `ai-review.yml` 的 PR 评论步骤带 `continue-on-error`（评论失败不会把 workflow 变红）；
-  默认 shadow 只评论不拦。
+- `ai-review.yml` 保持 `on: pull_request` 并额外检出 `base.sha` 到 `.base`，使用
+  `PYTHONPATH=.base/src python3 .base/scripts/ai_review.py --guidelines-repo .base` 运行，避免 PR 分支篡改评审脚本或规范；
+  PR 评论步骤带 `continue-on-error`，默认 shadow 只评论不拦。
+- 输出经 `redact()` 脱敏并转义 Markdown/HTML；diff 动态围栏防逃逸；`diff_files` 为空时不再绕过幻觉过滤。
 - 调用模型只对超时/连接错/5xx 重试（默认 `--retries 1`）；HTTP 4xx（密钥/参数/模型错）直接失败。
 - 退出码：0 正常（shadow 下有发现也是 0）/ 1 加 `--block` 且有 blocking / 2 用法 /
   3 缺端点或模型 / 4 调用或解析失败。`ai-review.yml` 把 Markdown 评论发到 PR 并上传 artifact，

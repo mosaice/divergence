@@ -110,11 +110,11 @@ same logic/copy-paste 等）找「同一修复跨多处相似实现」的提交�
 
 ## 7. 独立双标与 R-A/R-B/R-C 仲裁规则
 
-- 独立双标材料：`examples/real/consistency/independent/`（两个独立 pi 会话，非 human double-blind；
+- 独立双标材料：`examples/real/consistency/independent/`（两个独立 agent 会话，非 human double-blind；
   worker A/B 互不通气、不读旧 labels）。A：inconsistent 6/consistent 4/not_fork 40；
   B：3/1/46；一致 42/50=84%，Cohen's kappa 0.373；仲裁后 **inconsistent 1 / consistent 7 / not_fork 42**。
-- 旧单 agent 两遍基线的 `labels.jsonl` 已改名为 `labels_legacy.jsonl`（`legacy:true`）；新
-  `labels.jsonl` 只来自独立双标 `adjudicated.jsonl`（其余未标注）。旧 0/720 不再作为可信基线。
+- 旧单 agent 两遍基线文件已从主分支清理（保留在 git 历史中）；新
+  `labels.jsonl` 只来自独立双标 `adjudicated.jsonl` 与 top-10 双标。
 - **R-A 组边界**：组内存在 ≥2 成员实现同一规则 → 组算 fork（consistency 看该子集）；
   多出的无关成员记为「组污染 mixed」，不改变组标签但要求修 merge union。
 - **R-B inconsistent 边界**：结果/分支/条件/错误类型（code）不同 → inconsistent；
@@ -127,7 +127,7 @@ same logic/copy-paste 等）找「同一修复跨多处相似实现」的提交�
 ## 8. 6 仓 top-10 独立双标（正式 precision@10）
 
 - 材料：`examples/real/consistency/top10/`（sample/RULES/worker-a/worker-b/adjudicated）；
-  两个独立 pi 会话（Orca workers，非 human double-blind），60/60 条全部标注；一致 50/60=83.33%，
+  两个独立 agent 会话（非 human double-blind），60/60 条全部标注；一致 50/60=83.33%，
   Cohen's kappa=0.7453；仲裁后 inconsistent 13 / consistent 21 / not_fork 26。
 - 覆盖率：6 仓 top-10 共 60 条，有独立双标标签 **60/60 = 100%**。
 - 正式 precision@10：**13/60 = 21.67%**（95% Wilson CI 13.12%–33.62%，上界 33.62%）；
@@ -140,8 +140,9 @@ same logic/copy-paste 等）找「同一修复跨多处相似实现」的提交�
 
 ## 9. judge 参照校准（group/standard，agent-judge vs 仲裁标签）
 
-- 产物：`examples/real/consistency/judge_calib/{report.json,summary.md,judgments/}`；
-  model=`group/standard`（magpie 路由组），冻结 prompt_sha=`2c2b6a46…`，106/106 validate。
+- 产物：`examples/real/consistency/judge_calib/{report.json,summary.md,manifest.jsonl}`；
+  model=`group/standard`（路由组；端点已脱敏，原始 106 份判定 JSON 已从主分支清理，历史留 git），
+  冻结 prompt_sha=`2c2b6a46…`，106/106 validate。
 - top-10 60 条：inconsistent **precision 75.0%、recall 92.3%**，三分类一致 46/60=76.7%、
   kappa 0.649；fork binary 一致 47/60=78.3%、precision 73.3%、recall 97.1%。
 - 独立 50 条（负样本为主）：三分类一致 29/50=58.0%、kappa 0.253；fork **precision 29.6%**、
@@ -154,10 +155,9 @@ same logic/copy-paste 等）找「同一修复跨多处相似实现」的提交�
 ## 10. Round 1 排序实验（止损记录，2026-12-22）
 
 - 预注册：`examples/real/historical/split.json`（dev 10 / test 10 固定分层；调参只看 dev，test 轮末一次）。
-- 数据：`examples/real/historical/experiments/2026-12-22-r1/`（baseline/ablations/final/top10_changes/split/README）。
+- 原始实验转储（`2026-12-22-r1/`）已从主分支清理，保留在 git 历史中；结论与代码存根说明见 `examples/real/historical/README.md`。
 - 代码存根：opt-in 实验代码（`name_sim@2` / `fieldset_lab@1` / `overlap_lab@1`）**未进入 main**，
-  保留在已关闭 PR #10 分支 `exp/rank-r1`（https://github.com/mosaice/divergence/pull/10）；
-  main 默认仍 `fieldset@4 + overlap@5`，无维护面。
+  保留在已关闭 PR #10 分支 `exp/rank-r1`。
 - 结果：found_any **18/20**（P1 name_sim@2 把召回打上去）、recall@10 **0.10**、median **241**、
   c075 **rank 135**；dev 上 `literal_sim_weight=0.10` 有效（R@10 0.20 / median 33），但 test
   R@10=0（过拟合迹象）；tier 弱惩罚与 name_mix 在 dev 为负；top 截断 4000/8000 与
