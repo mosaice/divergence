@@ -14,6 +14,7 @@ from . import layout as layout_mod
 from . import pipeline, render, settings as settings_mod, store
 from .layout import WORKDIR_NAME
 from .jsonio import load_json, write_json
+from .judge import provider as judge_provider
 from .judge import validate as validate_judge
 from .log import Logger
 from .protocol import VERSIONS
@@ -148,7 +149,8 @@ def run(workdir=None, log=None):
             doc = dict(canned)
             doc.update({"key": key, "cid": cand["cid"],
                         "bundle_sha": hashes.get(key, ""),
-                        "model": "canned", "versions": {"judge": VERSIONS["judge"]}})
+                        "model": "canned", "prompt_sha": judge_provider.prompt_sha(),
+                        "versions": {"judge": VERSIONS["judge"]}})
             validate_judge(doc, cand["members"], context=st.bundle_params["context"])
             write_json(layout.verdict_path(key), doc)
         forks = store.collect(layout)

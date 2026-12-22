@@ -1,17 +1,31 @@
 # divergence
 
-> **Validation status (important)**: default algorithms with symbol/literal split
-> (`fieldset@4` + `overlap@5`) were re-run on 6 real repos (`examples/real/`): top-50
-> labelled precision is still **0/300 (0%)**, and a 120-item stratified sample per repo
-> found no confirmed native inconsistent case. **Do not claim high precision.**
-> Semi-synthetic injection into real duplicate groups gives recall@10 0.729/0.646/0.729
-> for copy/const/branch (const/branch meet ≥0.60; copy below 0.80 target; details in
-> `examples/real/README.md`), and a real historical fix
-> case is in `examples/real/actual/historical-case.md` (recalled but ranked 217/1024).
-> `examples/edge` demonstrates capability coverage only; `examples/real/` is a negative
-> result / noise report. `dv demo` (examples/shop) is the confirmed-divergence full chain
-> (scan → material pack → canned judge → report with file:line + diff); v1 compatibility
-> was removed per owner decision (no fallback).
+> **Status at stop-loss point (2026-12)**: `divergence` is positioned as a **candidate queue +
+> human review ledger**, not a top-N auto-finder. On 6 real repos (`examples/real/`, `fieldset@4` +
+> `overlap@5`): saleor 854 candidates / 49.89s, oscar 605 / 7.76s, pandera 489 / 13.05s,
+> actual 1024 / 12.64s, keystone 236 / 65.81s, refine 500 / 79.39s (full scan incl. indexing).
+> **Formal top-10 precision = 13/60 = 21.67%** (6 repos × top-10, all 60 independently double-annotated
+> by two sealed pi sessions + adjudication; label coverage **60/60 = 100%**; 95% Wilson CI
+> 13.12%–33.62%, upper bound 33.62%; per repo: saleor 2/10, oscar 1/10, pandera 4/10, actual 4/10,
+> keystone 1/10, refine 1/10). Independent 50-sample double annotation found **1/50 inconsistent**
+> (`actual c075 getSyncError`, ranked **75/1024**, not top-10). Historical fix benchmark (N=20):
+> found 11/20, **recall@10 = 0.10**, recall@25/50 = 0.25, median rank 55 (target ≥0.5 / ≤30 not met).
+> **Judge reference run** (magpie `group/standard`, endpoint `127.0.0.1:3425/v1`, frozen prompt
+> `prompt_sha=2c2b6a46…`, 106/106 validated): usable as a **first-pass / review-queue** filter in
+> the top-10 region — inconsistent precision **75.0% / recall 92.3%**, three-class agreement
+> 46/60=76.7%, kappa 0.649 (fork-binary precision 73.3%/recall 97.1%). On the negative-heavy
+> independent 50 it **over-forks parallel implementations**: fork precision **29.6%** / recall
+> 100%, three-class kappa 0.253 (8 FP inconsistent). c075 is correctly `fork/no/high` with 3
+> `diff_points`. **Not a final judge** — high-confidence forks still need human review; do not
+> claim high precision. Details in `examples/real/consistency/judge_calib/`; old single-agent
+> labels (0/720, top-50 0/300) are legacy and not a trusted baseline.
+>
+> **Unverified items**: (1) `fieldset` top-2000 pair truncation was not verified; (2) independent
+> double annotation is two agent sessions, **not human double-blind**; (3) c075 is still not in top-10.
+> (Judge reference numbers are agent-judge vs agent-adjudicated labels, not human ground truth.)
+> `examples/edge` shows capability boundaries; `examples/real/` holds reproducible evaluation data;
+> `dv demo` (examples/shop) is the offline confirmed-divergence chain (scan → material pack →
+> canned judge → report). v1 compatibility was removed per owner decision (no fallback).
 
 **Find the same business rule written in several places — before the copies drift apart.**
 

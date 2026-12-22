@@ -1,0 +1,25 @@
+{
+ "bundle_sha": "b3c1e6578ad8c06daf30c4bf26418fc546daa523",
+ "canonical": "",
+ "cid": "c140",
+ "confidence": "high",
+ "consistent": "unknown",
+ "evidence": [
+  "src/oscar/apps/dashboard/catalogue/views.py:555 get_object 用 \"pk\" not in self.kwargs 唯一计算 self.creating",
+  "src/oscar/apps/dashboard/catalogue/views.py:559-570 get_object 根据 parent_pk 设置 self.parent 和 self.product_class",
+  "src/oscar/apps/dashboard/catalogue/views.py:581-582 get_context_data 只是把 product_class、parent 放入 context",
+  "src/oscar/apps/dashboard/catalogue/views.py:650-651 get_form_kwargs 只是传递同样的 product_class、parent",
+  "src/oscar/apps/dashboard/catalogue/views.py:631-638 get_page_title 使用 creating 和 parent 生成不同标题",
+  "src/oscar/apps/dashboard/catalogue/views.py:805-813 get_success_url 根据 action 和 parent 生成不同跳转地址"
+ ],
+ "extra_reads": 0,
+ "fact": "这组方法共享视图状态 creating/parent/product_class：get_object 是这些字段的唯一派生处，其余方法只读取、传给上下文/表单、生成标题或成功 URL，并据此走不同业务流程（校验重定向、保存、跳转）。它们不是同一条换算/校验规则的多份实现，只是围绕同一批字段展开的调用链。",
+ "judged_at": "2026-12-22T12:52:41Z",
+ "key": "c3c0574d2b9a834e",
+ "model": "group/standard",
+ "prompt_sha": "2c2b6a46d7615a024ce3af66b75393b36278a127",
+ "verdict": "shared-shape",
+ "versions": {
+  "judge": 2
+ }
+}

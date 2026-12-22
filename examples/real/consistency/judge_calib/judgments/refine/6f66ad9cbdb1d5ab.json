@@ -1,0 +1,28 @@
+{
+ "bundle_sha": "ead2edf63148eabb84ae4590c4797381f1a457e8",
+ "canonical": "packages/devtools/src/components/icons/resize-handle-icon.tsx:3",
+ "cid": "c006",
+ "confidence": "medium",
+ "consistent": "yes",
+ "diff_points": [],
+ "divergence": null,
+ "evidence": [
+  "packages/devtools-ui/src/components/icons/resize-handle.tsx:12 <rect x={0.5} y={0.5} width={9} height={25} rx={4.5} fill=\"#1D1E30\" />，与另一处完全相同",
+  "packages/devtools/src/components/icons/resize-handle-icon.tsx:25 <rect ... stroke=\"#303450\" />，与 devtools-ui 版本的第 25 行一致",
+  "packages/devtools-ui/src/components/icons/resize-handle.tsx:4-10 与 packages/devtools/src/components/icons/resize-handle-icon.tsx:4-10 的 svg 属性（width=10 height=26 viewBox=\"0 0 10 26\"）逐行一致",
+  "packages/devtools/src/components/icons/devtools-icon.tsx:7-9 width=157 height=25 viewBox=\"0 0 157 25\"，是不同图标的污染成员"
+ ],
+ "extra_reads": 0,
+ "fact": "前两个成员（packages/devtools-ui/.../resize-handle.tsx:3-27 与 packages/devtools/src/.../resize-handle-icon.tsx:3-27）是同名同内容的 ResizeHandleIcon 定义，实现同一条图标规格（同一组 SVG 尺寸、路径、填充/描边色），构成 fork 子集；第三个成员 DevtoolsIcon（packages/devtools/src/components/icons/devtools-icon.tsx:4-35）是另一个完全不同的 157x25 图标，只是正好共用填充色 #1D1E30，属于组污染，不能算作同一规则。",
+ "impact": "两处 SVG 图标组件（尺寸 10x26、路径/填充色完全相同）目前产出完全一致，但任一处修改（如配色 #1D1E30/#303450、圆角 4.5）都会让两个包的图标外观分叉。",
+ "judged_at": "2026-12-22T13:05:11Z",
+ "key": "6f66ad9cbdb1d5ab",
+ "model": "group/standard",
+ "prompt_sha": "2c2b6a46d7615a024ce3af66b75393b36278a127",
+ "severity": "low",
+ "title": "ResizeHandleIcon 在两包中重复定义",
+ "verdict": "fork",
+ "versions": {
+  "judge": 2
+ }
+}

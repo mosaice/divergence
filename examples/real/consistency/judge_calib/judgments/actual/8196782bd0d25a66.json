@@ -1,0 +1,23 @@
+{
+ "bundle_sha": "f20b4d7da06a2c48fd57a56866e5218a48eb8cc0",
+ "canonical": "",
+ "cid": "c001",
+ "confidence": "medium",
+ "consistent": "unknown",
+ "evidence": [
+  "packages/desktop-client/src/components/budget/goals/automationMessages.ts:15 三个渲染函数都以 switch (error.kind) 穷举同一 union 并带 never 兜底，属于同一 shape 的映射",
+  "packages/desktop-client/src/components/budget/goals/automationMessages.ts:46 AutomationErrorShort 与 Title 对同一 kind 给出不同粒度的文案（如 percentage-out-of-range 带 percent 占位），说明是分层展示而非重复规则",
+  "packages/desktop-client/src/components/budget/goals/validateAutomation.ts:60 validateAutomation 按 displayType 生成 kind，是渲染函数的输入来源，方向相反而非并行推导",
+  "packages/desktop-client/src/components/budget/goals/validateAutomation.ts:102 percentage 校验在 `percent <= 0 || percent > 100` 时返回 percentage-out-of-range，该判定只在 validateAutomation 一处存在"
+ ],
+ "extra_reads": 0,
+ "fact": "这组代码是对同一个 AutomationErrorKind union 的穷举映射：validateAutomation 负责按输入生成 error kind，而 AutomationErrorTitle / AutomationErrorShort / AutomationErrorDetail 各自把同一个 kind 映射成标题层、短句层、详细说明层的文案。三者是同一 shape 下的三层展示映射，措辞本来就按层级区分，不是同一条规则在三处重复推导，因此不算分叉。",
+ "judged_at": "2026-12-22T12:56:52Z",
+ "key": "8196782bd0d25a66",
+ "model": "group/standard",
+ "prompt_sha": "2c2b6a46d7615a024ce3af66b75393b36278a127",
+ "verdict": "shared-shape",
+ "versions": {
+  "judge": 2
+ }
+}

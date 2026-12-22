@@ -1,0 +1,26 @@
+{
+ "bundle_sha": "ea40023d41ea6c5a8852ad081654f68dc5788993",
+ "canonical": "pandera/schema_statistics/common.py:135",
+ "cid": "c028",
+ "confidence": "high",
+ "consistent": "yes",
+ "evidence": [
+  "pandera/schema_statistics/common.py:135-150 定义 `_has_custom_error`，按 error is None / is_builtin_check / 重建默认 check 比较 error 三步返回布尔",
+  "pandera/schema_statistics/polars.py:102-117 同名内部函数逐行相同：同样的三步、同样的异常元组 (AttributeError, TypeError, ValueError)",
+  "pandera/api/checks.py:21-222 `Check.__init__` 仅声明 error/statistics 参数并写入文档，不构成同一判定规则（污染成员）",
+  "pandera/io/_script_model.py:110-156 `_field_kwarg_for_check` 依据 check.name 把 statistics 转成 Field() 参数，是字段映射而非自定义错误判定（污染成员）"
+ ],
+ "extra_reads": 0,
+ "fact": "同规则子集是 pandera/schema_statistics/common.py:135-150 与 pandera/schema_statistics/polars.py:102-117 中的 `_has_custom_error`：给定一个 Check，判断它是否带有用户自定义 error——error 为 None 则 False；非内置注册名则 True；否则用该 Check 的 statistics 重建内置默认 Check 并比较 error 是否不同，重建失败（AttributeError/TypeError/ValueError）则视为 True。两处实现完全相同，属同一业务规则的分叉副本。组内另两个成员是污染：pandera/api/checks.py:21-222 是 `Check.__init__` 的构造与参数文档（只是提供 error/statistics 字段的来源），pandera/io/_script_model.py:110-156 的 `_field_kwarg_for_check` 是把 check.statistics 映射成 Field() 关键字（序列化映射），都不实现“是否自定义错误”这一判定。",
+ "impact": "两处逻辑目前逐行相同，但任一处修改（如默认 error 比较方式、异常类型捕获范围）都会导致同一 Check 在 pandas/common 与 polars 统计序列化时对“是否用户自定义错误”判定不一致，进而序列化出的 check 元数据不同。",
+ "judged_at": "2026-12-22T12:53:58Z",
+ "key": "6405de8a119cefa4",
+ "model": "group/standard",
+ "prompt_sha": "2c2b6a46d7615a024ce3af66b75393b36278a127",
+ "severity": "low",
+ "title": "内置 check 自定义错误判定重复",
+ "verdict": "fork",
+ "versions": {
+  "judge": 2
+ }
+}

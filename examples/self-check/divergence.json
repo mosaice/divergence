@@ -14,7 +14,8 @@
       "/dist/",
       "\\\\.test-support\\\\.",
       "/tests/",
-      "scripts/historical_bench.py"
+      "scripts/historical_bench.py",
+      "scripts/judge_calib.py"
     ],
     "include": [
       "src/",

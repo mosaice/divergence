@@ -1,0 +1,27 @@
+{
+ "bundle_sha": "308f9f840bb9dc2382b91b452c6d5390a49c0949",
+ "canonical": "src/oscar/apps/offer/abstract_models.py:662",
+ "cid": "c132",
+ "confidence": "medium",
+ "consistent": "yes",
+ "evidence": [
+  "src/oscar/apps/offer/abstract_models.py:666 与 692、711：三处均以 `if self.range` 判断并追加同一句 'No range should be selected as this benefit does not apply to products'",
+  "src/oscar/apps/offer/abstract_models.py:673 与 699、718：三处均以 `if self.max_affected_items` 判断并追加同一句 \"Shipping discounts don't require a 'max affected items' attribute\"",
+  "src/oscar/apps/offer/abstract_models.py:640 clean_multibuy 用相同条件 `if self.max_affected_items` 报错，仅文案改为 'Multibuy benefits don't require a max affected items attribute'",
+  "src/oscar/apps/offer/abstract_models.py:684 clean_shipping_percentage 相比 clean_shipping_absolute 只多出 value 必填/≤100 校验，range 与 max_affected_items 部分逐字相同",
+  "src/oscar/apps/offer/abstract_models.py:778 _effective_max_affected_items 返回 self.max_affected_items or 10000，是默认上限取值而非校验规则，不属本分叉"
+ ],
+ "extra_reads": 0,
+ "fact": "同一批 benefit 类型校验方法重复实现同一条校验规则：range 必须为空、max_affected_items 必须为空（含相同的两条错误文案），这个子集是 clean_shipping_absolute / clean_shipping_percentage / clean_shipping_fixed_price；clean_multibuy 复用其中 max_affected_items 必须为空的条件（仅错误文案按类型换词）；_effective_max_affected_items 只是返回 max_affected_items 或 10000 的默认上限计算，不参与校验，属组污染。三处 shipping 校验在同输入下结果一致（条件相同、错误文案相同、都 raise ValidationError）。",
+ "impact": "三处 shipping 校验条件与错误文案完全相同，未来若只改其中一处（如允许 range 或调整 max_affected_items 规则），不同类型优惠的校验行为会静默分叉。",
+ "judged_at": "2026-12-22T12:52:41Z",
+ "key": "3e2f4ce501469d93",
+ "model": "group/standard",
+ "prompt_sha": "2c2b6a46d7615a024ce3af66b75393b36278a127",
+ "severity": "low",
+ "title": "运费类优惠校验重复实现",
+ "verdict": "fork",
+ "versions": {
+  "judge": 2
+ }
+}

@@ -94,3 +94,36 @@
   ≥阈值才合并），修复组污染链式合并；`fieldset@4` 不变；219 tests（+1 组污染测试）OK；自检 74/74。
 - 历史基准（overlap@5）：found 11/20，recall@10 0.10、@25 0.25、@50 0.25，median 55；
   c075 rank 75，仍未进 top-10（目标未达，如实记录）。
+
+### 止损收口：top-10 独立双标 + judge 审计/prompt_sha + 校准骨架 + 文档
+- 6 仓 top-10 共 60 条由两个互不通气独立 pi 会话按含 R-A/R-B/R-C 的 `RULES.md` 完整双标
+  （`examples/real/consistency/top10/`）：一致 50/60=83.33%，kappa 0.7453；仲裁后
+  inconsistent 13 / consistent 21 / not_fork 26；覆盖率 60/60=100%；
+  **正式 precision@10 = 13/60 = 21.67%**（95% Wilson CI 13.12%–33.62%）。
+- 各仓 `labels.jsonl` 并入 top-10 独立标签（重标冲突 pandera c005 以本轮双标为准），
+  `eval.json` 与 `metrics.json["eval"]`/`top10_double` 重算；`precision10.jsonl` 改为 labels 口径。
+- 旧 0/720 单 agent 标签继续 legacy；README/README.zh-CN 顶部改为止损口径：
+  候选队列 + 人工复核账本；列 6 仓候选数/耗时、top-10 precision、独立双标 1/50（c075 rank75）、
+  历史基准 recall@10=0.10/median55、judge 未验证（缺端点）与三条未验证项。
+- judge prompt 写入 R-A/R-B/R-C 并冻结；`judge@2` 落盘 `prompt_sha`，快照 `meta.judge` 记录
+  prompt_sha/models/judged，条目 `ai` 保留 model/prompt_sha/judged_at；`prompt_sha` 不进入扫描
+  fingerprint，但绑定 AI 判定 stale，并在 `diff.comparability` 对 prompt/model 不同给 warning；
+  `snapshot` 协议 2→3、`judge` 协议 1→2，文档同步。
+- 新增 `scripts/judge_calib.py` + `examples/real/consistency/judge_calib/`（106 条 manifest +
+  无端点占位 report，明写 judge 未验证缺端点）；新增 provider usage/prompt_sha、snapshot 审计、
+  stale prompt、diff warning、judge_calib 与真实评估产物测试。
+
+### judge 参照校准（magpie group/standard，106 条真跑）
+- `examples/real/consistency/judge_calib/` 从占位改为真实参照结论：106/106 判定落库
+  `judgments/<repo>/<key>.json`，`report.json` verified=true、model=group/standard、
+  endpoint=http://127.0.0.1:3425/v1、prompt_sha=2c2b6a46…、106/106 validate 通过。
+- top-10 60 条：inconsistent precision 75.0% / recall 92.3%，三分类一致 46/60=76.7%、
+  kappa 0.649；fork binary precision 73.3%/recall 97.1%；独立 50（负样本为主）：fork
+  precision 29.6%/recall 100%、三分类一致 29/50=58.0%、kappa 0.253（过度判 fork）；
+  union 106：三分类一致 73/106=68.9%、kappa 0.521、inconsistent precision 54.2%/recall 92.9%；
+  c075 正确判 fork/no/high（3 条 diff_points）。
+- 定位：top-10 区域一筛/待复核入口，不是终审；高置信 fork 仍须人工复核。README/README.zh-CN
+  顶部 judge 状态改为参照结论并同时列两组数字；docs/protocol/30-judge、docs/eval、docs/algorithm
+  同步；记录 refine 40KB 材料包默认 timeout 120 超时、600 重跑成功的运维建议。
+- `scripts/judge_calib.py` 新增 `--judgments-root` 对已保存 50-judge 汇总与 per_split
+  (union/top10/indep50) 指标；fork+unknown 校准映射为 consistent；补保存判定/报告断言测试。

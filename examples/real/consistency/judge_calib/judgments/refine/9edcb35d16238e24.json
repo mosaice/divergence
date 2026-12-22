@@ -1,0 +1,43 @@
+{
+ "bundle_sha": "96dc911c868c51754794e8a10b525c00ad9440b3",
+ "canonical": "packages/inferencer/src/inferencers/antd/code-viewer.tsx:29",
+ "cid": "c008",
+ "confidence": "medium",
+ "consistent": "no",
+ "diff_points": [
+  {
+   "a": {
+    "ref": "packages/inferencer/src/inferencers/mui/code-viewer.tsx:40",
+    "result": "setSelectionRange(0, 99999)，选区只覆盖前 99999 字符（且 textarea 为 display:none，见 mui:115）"
+   },
+   "b": {
+    "ref": "packages/inferencer/src/inferencers/antd/code-viewer.tsx:29",
+    "result": "setSelectionRange(0, Number.MAX_SAFE_INTEGER)，选区覆盖全部文本（chakra-ui:45、headless:102、mantine:35 相同）"
+   },
+   "when": "code 长度超过 99999 字符（例如生成的超长 CRUD 代码），用户在弹窗内点击 Copy"
+  }
+ ],
+ "divergence": "packages/inferencer/src/inferencers/mui/code-viewer.tsx:40 的选区上界是硬编码 99999，而 packages/inferencer/src/inferencers/antd/code-viewer.tsx:29、chakra-ui:45、headless:102、mantine:35 用 Number.MAX_SAFE_INTEGER；在同一条超长代码输入下两者选区范围不同（mui 还额外用 display:none 的 textarea，见 mui:115 对比 mantine:100-108 的 0 尺寸 opacity:0 方案），其余格式化、clipboard.writeText 与 1000ms 状态复位逻辑一致。",
+ "evidence": [
+  "packages/inferencer/src/inferencers/antd/code-viewer.tsx:29 copyCode 用 setSelectionRange(0, Number.MAX_SAFE_INTEGER)",
+  "packages/inferencer/src/inferencers/mui/code-viewer.tsx:40 copyCode 用 setSelectionRange(0, 99999)，是唯一不同的常量",
+  "packages/inferencer/src/inferencers/chakra-ui/code-viewer.tsx:45 与 antd:29 相同，均为 Number.MAX_SAFE_INTEGER",
+  "packages/inferencer/src/inferencers/mantine/code-viewer.tsx:35 与 headless/code-viewer.tsx:102 同样用 Number.MAX_SAFE_INTEGER",
+  "packages/inferencer/src/inferencers/antd/code-viewer.tsx:77 与 mui/code-viewer.tsx:113 均为 defaultValue={(code ?? \"\").replace(/\\\\n/g, \"\\r\\n\")}",
+  "packages/inferencer/src/inferencers/antd/code-viewer.tsx:15 与 mui/code-viewer.tsx:26 都用 prettierFormat(rawCode ?? \"\") 计算 code，规则一致",
+  "packages/inferencer/src/inferencers/mui/code-viewer.tsx:115 textarea 用 display:\"none\"，其余（如 mantine:100-108）用 0 尺寸 opacity:0 的隐藏方式"
+ ],
+ "extra_reads": 0,
+ "fact": "五个 UI 包（antd、chakra-ui、headless、mantine、mui）的 CodeViewerComponent 是同一条规则的 per-UI 并行实现：prettierFormat(rawCode ?? \"\") → loading 时返回 null → 隐藏 textarea 承载 (code ?? \"\").replace(/\\\\n/g, \"\\r\\n\") → 点击复制时 select/setSelectionRange 并 navigator.clipboard.writeText(value) → isCopied 置真 1000ms 后复位，按钮文案在 \"Copied\"/\"Copy\" 间切换。仅组件外壳（Button/Modal 等）按 UI 库不同，规则内容相同；差异在于 mui 版选区上限常量为 99999，其余四处为 Number.MAX_SAFE_INTEGER。",
+ "impact": "同一段代码输入下，antd/chakra/headless/mantine 用 setSelectionRange(0, Number.MAX_SAFE_INTEGER) 全选隐藏 textarea，mui 只选到 99999，且其 textarea 是 display:none，超长代码（>99999 字符）时选区/边界行为与其余四处不同（当前 clipboard.writeText 取的是 value，剪贴板文本仍一致）。",
+ "judged_at": "2026-12-22T13:05:31Z",
+ "key": "9edcb35d16238e24",
+ "model": "group/standard",
+ "prompt_sha": "2c2b6a46d7615a024ce3af66b75393b36278a127",
+ "severity": "medium",
+ "title": "五个 CodeViewer 复制选区上限不一致",
+ "verdict": "fork",
+ "versions": {
+  "judge": 2
+ }
+}

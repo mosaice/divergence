@@ -1,0 +1,23 @@
+{
+ "bundle_sha": "bb2da732fd4788164edc93970d21b959d4f3b456",
+ "canonical": "",
+ "cid": "c307",
+ "confidence": "high",
+ "consistent": "unknown",
+ "evidence": [
+  "packages/loot-core/src/server/importers/ynab4.ts:142 importTransactions 接收 YNAB4.YFull，并按 YNAB4 字段（如 transaction.entityId、targetAccountId、subTransactions）组织导入。",
+  "packages/loot-core/src/server/importers/ynab5.ts:588 importTransactions 接收 YNAB5 Budget，并包含 orphan transfer/subtransaction 匹配与排序逻辑，和 YNAB4 导入流程不同。",
+  "packages/api/methods.ts:194 importTransactions 是 API 客户端包装，只把 accountId、transactions 与 opts（含 dryRun）转发到 api/transactions-import。",
+  "packages/loot-core/src/server/accounts/app.ts:1768 importTransactions 是 transactions-import 服务端处理函数，校验 accountId/payeeNameNormalization 后调用 bankSync.reconcileTransactions，不是上述 YNAB 导入器的重复规则。"
+ ],
+ "extra_reads": 0,
+ "fact": "四个同名成员分属不同职责，并未实现同一条可比较的业务规则：ynab4.ts 与 ynab5.ts 分别按 YNAB4 的 YFull 和 YNAB5 的 Budget 两种不同 schema 转换交易，输入类型、转账/子交易处理和字段来源都不同；packages/api/methods.ts 只是将参数转发给 api/transactions-import，而 accounts/app.ts 是处理该请求并调用 bankSync.reconcileTransactions 的服务端入口。它们共享的只是函数名和若干 api 字符串，属于同名+同字段集合造成的分组。",
+ "judged_at": "2026-12-22T12:57:36Z",
+ "key": "fab9b573f3a879a0",
+ "model": "group/standard",
+ "prompt_sha": "2c2b6a46d7615a024ce3af66b75393b36278a127",
+ "verdict": "unrelated",
+ "versions": {
+  "judge": 2
+ }
+}

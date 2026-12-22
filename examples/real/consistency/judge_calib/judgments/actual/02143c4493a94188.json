@@ -1,0 +1,26 @@
+{
+ "bundle_sha": "cbdd974f286fe3d4c4c81fdff8848e1ea508ca1b",
+ "canonical": "packages/loot-core/src/shared/errors.ts:144",
+ "cid": "c002",
+ "confidence": "high",
+ "consistent": "yes",
+ "evidence": [
+  "packages/desktop-client/src/util/error.ts:167-188 以 switch(reason) 分五个分支返回文案，并包在 t() 中",
+  "packages/loot-core/src/shared/errors.ts:144-157 以同样的 switch(reason) 与同样的五个分支文案返回纯字符串",
+  "packages/loot-core/src/shared/errors.ts:148-149 与 packages/desktop-client/src/util/error.ts:173-176 的 old-key-style 文案逐字相同",
+  "packages/desktop-client/src/util/error.ts:179-182 与 packages/loot-core/src/shared/errors.ts:152-153 的 unsupported-key 文案逐字相同"
+ ],
+ "extra_reads": 0,
+ "fact": "两个同名 getTestKeyError 都在按 reason（network / old-key-style / decrypt-failure / unsupported-key / default）把密钥测试错误映射为文案，分支条件与文案内容完全相同，只有是否包 t() 的差别，属于同一条规则的重复实现。",
+ "impact": "两处按同一 reason 映射同一批文案，目前一致；后续只改一处会导致桌面端与核心层对同一密钥错误给出不同提示。",
+ "judged_at": "2026-12-22T12:56:52Z",
+ "key": "02143c4493a94188",
+ "model": "group/standard",
+ "prompt_sha": "2c2b6a46d7615a024ce3af66b75393b36278a127",
+ "severity": "low",
+ "title": "getTestKeyError 双份实现",
+ "verdict": "fork",
+ "versions": {
+  "judge": 2
+ }
+}

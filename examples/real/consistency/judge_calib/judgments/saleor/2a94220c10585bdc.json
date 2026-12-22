@@ -1,0 +1,22 @@
+{
+ "bundle_sha": "6ef79ce1117e521c8350ff5ef81df9202ed22baa",
+ "canonical": null,
+ "cid": "c004",
+ "confidence": "high",
+ "evidence": [
+  "saleor/graphql/order/types.py:3068-3087 用 amount_charged/amount_authorized/amount_refunded/amount_charge_pending/amount_authorize_pending/amount_refund_pending 六个字段求和得到 processed_amount，属于剩余 grant 的聚合推导",
+  "saleor/graphql/order/types.py:3095-3103 再做 refunded_amount 与 order.total.gross 的差值取 max，得出 already_granted_refund 与 remaining_grant，是业务计算而非字段搬运",
+  "saleor/graphql/payment/mutations/transaction/transaction_create.py:160-171 只是把 amount_authorized/amount_charged/amount_refunded/amount_canceled 从 cleaned_data 中 pop 出来 quantize_price 后改名写入 money_data，属输入字段搬运/规范化",
+  "saleor/graphql/payment/mutations/transaction/transaction_create.py:217-232 遍历同一批 money_input_fields 只比较 field['currency'] != currency，是币种一致性校验，与金额推导无关"
+ ],
+ "extra_reads": 0,
+ "fact": "四个成员只是共用同一批字段名（amount_authorized / amount_charged / amount_refunded），但规则内容各不相同：#1/#2 是订单剩余 grant 的金额合计推导（#2 本身就是 #1 内嵌函数的同一段代码，属自重叠而非独立实现），#3 是把这些输入字段 pop 出来 quantize 成 authorized_value/charged_value/refunded_value 的字段搬运映射，#4 是校验这些字段的 currency 是否等于订单币种。既不是同一条换算公式，也不是同一个校验条件，只是同一批字段名在不同语义下被引用。",
+ "judged_at": "2026-12-22T12:50:07Z",
+ "key": "2a94220c10585bdc",
+ "model": "group/standard",
+ "prompt_sha": "2c2b6a46d7615a024ce3af66b75393b36278a127",
+ "verdict": "shared-shape",
+ "versions": {
+  "judge": 2
+ }
+}

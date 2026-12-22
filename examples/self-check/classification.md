@@ -1,6 +1,6 @@
-# 自检基线噪声归类（74 个候选）
+# 自检基线噪声归类（75 个候选）
 
-结论：**没有发现「同规则不同行为」的真实分叉**；74 条全部归类为自检噪声/工具形状/版本内并行 API。
+结论：**没有发现「同规则不同行为」的真实分叉**；75 条全部归类为自检噪声/工具形状/版本内并行 API。
 本轮净增 27 条（47→74）主要来自 fieldset@4 的「共享符号 + 字面量不同」证据；按以下类别逐条列出，
 若后续继续增长，建议把 `src/divergence/algorithms/` 与 `scripts/` 助手排除出自检范围（本轮先说明、不隐藏基线）。
 
@@ -10,7 +10,7 @@
 | 适配器/注册表/档案并行 API | 13 |
 | 布局/配置/设置工具形状 | 10 |
 | 脚本内部共享形状 | 9 |
-| 评估/基准/渲染/对比工具形状 | 9 |
+| 评估/基准/渲染/对比工具形状 | 10 |
 | 同文件辅助函数共享形状 | 7 |
 | 跨模块同名/工具函数共享形状 | 7 |
 | 算法实现内部形状 | 5 |
@@ -91,3 +91,9 @@
 | `2cdc0b4e1a3f5119` | 适配器/注册表/档案并行 API | src/divergence/algorithms/__init__.py:59-61:meta；src/divergence/cli.py:345-356:cmd_layers；src/divergence/diff.py:24-34:_algo_list |
 | `449d1226e06737cb` | 适配器/注册表/档案并行 API | src/divergence/algorithms/fieldset/core.py:154-299:literal_tokens；src/divergence/profiles.py:113-152:scan_signature |
 | `07bede78d05fa2cd` | 适配器/注册表/档案并行 API | src/divergence/profiles.py:161-162:names；src/divergence/profiles.py:165-170:get |
+
+## 止损收口新增（基线 74 → 75）
+
+| key | 归类 | 说明 |
+|---|---|---|
+| `5a1023b556c50e95` | 评估/基准/渲染/对比工具形状 | `overlap_v5.py:67-271:run` 与 `eval.py:82-91:_layer_class` 仅共享通用循环/分层形状；接受为非业务规则分叉。另 3 条因 `overlap_v5`/`provider.complete_meta` 行号/路径更新已重新绑定（无真实行为分叉）；`scripts/judge_calib.py` 加入 self-check exclude 防止脚本噪声增长。 |

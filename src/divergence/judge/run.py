@@ -111,6 +111,7 @@ def run(cfg, layout, todo, endpoint, model, parallel, context, log=None):
             doc["cid"] = c["cid"]
             doc["bundle_sha"] = hashes.get(key) or ""
             doc["model"] = model
+            doc["prompt_sha"] = provider_mod.prompt_sha()
             doc["versions"] = {"judge": VERSIONS["judge"]}
             doc["judged_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
             write_json(layout.verdict_path(key), doc)

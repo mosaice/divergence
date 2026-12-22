@@ -1,0 +1,28 @@
+{
+ "bundle_sha": "eaa4c97d6991454c7e13f05560be57b85230c109",
+ "canonical": "saleor/graphql/core/filters/filters.py:22",
+ "cid": "c003",
+ "confidence": "medium",
+ "consistent": "yes",
+ "evidence": [
+  "saleor/graphql/checkout/filters.py:164 货币为空时抛 ValidationError，code=\"required\"",
+  "saleor/graphql/order/filters.py:1217 货币为空时抛同样的 ValidationError，code=\"required\"",
+  "saleor/graphql/checkout/filters.py:168 先 qs.filter(currency=currency) 再 filter_where_by_numeric_field",
+  "saleor/graphql/order/filters.py:1221 同样的 currency 过滤 + filter_where_by_numeric_field",
+  "saleor/graphql/account/i18n.py:142 处理的是表单错误 code（required/其他），与价格过滤无关",
+  "saleor/graphql/core/filters/filters.py:22 校验输入是否为 list/tuple，与价格过滤无关"
+ ],
+ "extra_reads": 0,
+ "fact": "子集 saleor/graphql/checkout/filters.py:161-169 与 saleor/graphql/order/filters.py:1214-1222 是同一规则的两份副本：_filter_price 都先校验 currency 缺失则抛 ValidationError(code=\"required\")，再用 currency 过滤 queryset，最后交给 filter_where_by_numeric_field 做数值过滤。另两个成员（account/i18n.py:126-154 的地址表单错误参数附加、core/filters/filters.py:22-30 的多选字段列表校验）与价格过滤无关，属组污染，不计入该规则。",
+ "impact": "两处规则目前一致；若日后只改一处（如错误码、货币校验条件），同一价格过滤请求会在结算与订单上表现不同。",
+ "judged_at": "2026-12-22T12:50:07Z",
+ "key": "d1ef5a8e5df378bb",
+ "model": "group/standard",
+ "prompt_sha": "2c2b6a46d7615a024ce3af66b75393b36278a127",
+ "severity": "low",
+ "title": "结算与订单价格过滤重复实现",
+ "verdict": "fork",
+ "versions": {
+  "judge": 2
+ }
+}

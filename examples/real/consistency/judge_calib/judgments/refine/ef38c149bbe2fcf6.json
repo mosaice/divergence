@@ -1,0 +1,26 @@
+{
+ "bundle_sha": "2138a247baefa1dc0941cc0bcecdba6a523f5233",
+ "canonical": "",
+ "cid": "c020",
+ "confidence": "high",
+ "consistent": "yes",
+ "diff_points": [],
+ "divergence": "",
+ "evidence": [
+  "packages/devtools-ui/src/components/icons/github.tsx:6 width={32}（第 7 行 height={32}，第 9-10 行 fill=\"none\" {...props}）",
+  "packages/devtools-ui/src/components/icons/google.tsx:6 width={32}（第 7 行 height={32}，第 9-10 行 fill=\"none\" {...props}），与 github.tsx 的 <svg> 头部完全同形",
+  "packages/inferencer/src/components/shared-code-viewer/index.tsx:568 width={32}（第 569 行 height={32}），CloseIcon 同样沿用硬编码 32 的尺寸字面量，但无 viewBox，path 与 fill 也不同"
+ ],
+ "extra_reads": 0,
+ "fact": "三个成员都是手写的 SVG 图标组件（GithubIcon / GoogleIcon / CloseIcon），共同点仅在于把尺寸硬编码为 width={32}、height={32} 并把 {...props} 透传到 <svg> 上——这是同一批展示字段/字面量的重复，各自的 path d 与视觉内容完全不同，并不存在被推导的同一条换算、校验或字段推导规则，因此只是 shared-shape 而非 fork。",
+ "impact": "",
+ "judged_at": "2026-12-22T13:06:09Z",
+ "key": "ef38c149bbe2fcf6",
+ "model": "group/standard",
+ "prompt_sha": "2c2b6a46d7615a024ce3af66b75393b36278a127",
+ "title": "",
+ "verdict": "shared-shape",
+ "versions": {
+  "judge": 2
+ }
+}

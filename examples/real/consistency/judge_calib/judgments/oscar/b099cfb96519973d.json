@@ -1,0 +1,22 @@
+{
+ "bundle_sha": "f6d5d1c2a76995e90c9e0f1e65198db031e1da40",
+ "canonical": null,
+ "cid": "c007",
+ "confidence": "medium",
+ "evidence": [
+  "src/oscar/apps/checkout/forms.py:22 ShippingAddressForm 只保留 is_shipping_country=True 的国家，并在只有一个国家时 pop 掉 country 字段直接赋 instance",
+  "src/oscar/apps/payment/forms.py:279 BillingAddressForm 把 country queryset 设为 Country 全量，与配送表单的过滤规则按表单类型刻意不同",
+  "src/oscar/apps/checkout/views.py:143 get_initial 仅把 session 的 country_id 反查成 Country 实例，属反序列化，不做任何过滤或校验",
+  "src/oscar/management/commands/oscar_populate_countries.py:57 数据初始化命令按 --no-shipping 写入 is_shipping_country，与表单字段配置无关"
+ ],
+ "extra_reads": 0,
+ "fact": "这组四条片段只是围绕地址的 country 字段与 Country.is_shipping_country 这同一批字段打转，并非同一条规则：配送表单按 is_shipping_country=True 过滤并在仅剩一个国家时删掉 country 字段直接写 instance（checkout/forms.py:22-27）；账单表单把 country queryset 设为全部国家（payment/forms.py:279）；checkout 视图把 session 里的 country_id 反查成 Country 实例（views.py:143）；管理命令负责批量创建 Country 行（oscar_populate_countries.py:50-62）。配送 vs 账单的差异是按表单类型本来就不同的规则（R-C），初始化命令和反序列化也不参与任何推导，故不构成同规则分叉。",
+ "judged_at": "2026-12-22T12:52:14Z",
+ "key": "b099cfb96519973d",
+ "model": "group/standard",
+ "prompt_sha": "2c2b6a46d7615a024ce3af66b75393b36278a127",
+ "verdict": "shared-shape",
+ "versions": {
+  "judge": 2
+ }
+}

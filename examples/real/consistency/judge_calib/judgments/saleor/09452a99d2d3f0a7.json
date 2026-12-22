@@ -1,0 +1,51 @@
+{
+ "bundle_sha": "8a8ea64294dcb5c718a8057c7b6767d6aa235fa9",
+ "canonical": "saleor/thumbnail/validators.py:28",
+ "cid": "c018",
+ "confidence": "high",
+ "consistent": "no",
+ "diff_points": [
+  {
+   "a": {
+    "ref": "saleor/graphql/core/validators/file.py:210",
+    "result": "ValidationError 的载荷是字典 {field_name: ValidationError(<同文案>, code=INVALID)}，错误挂在具体字段名下"
+   },
+   "b": {
+    "ref": "saleor/thumbnail/validators.py:32",
+    "result": "ValidationError 的载荷是纯字符串 <同文案>，code=error_code，没有字段路径"
+   },
+   "when": "img.getexif() 抛出 SyntaxError / TypeError / UnidentifiedImageError（同一张 EXIF 损坏的图片）"
+  },
+  {
+   "a": {
+    "ref": "saleor/graphql/core/validators/file.py:207",
+    "result": "不抛异常，函数返回 None"
+   },
+   "b": {
+    "ref": "saleor/thumbnail/validators.py:29",
+    "result": "不抛异常，函数返回 None"
+   },
+   "when": "img.getexif() 正常返回（EXIF 可读）"
+  }
+ ],
+ "divergence": "saleor/graphql/core/validators/file.py:206-218 与 saleor/thumbnail/validators.py:28-36 对同一张坏 EXIF 图片捕获同一组异常、抛出同一段文案和同一 INVALID code，但前者把 ValidationError 包在 {field_name: ...} 字典里（file.py:210-216），后者直接抛裸字符串（validators.py:32-36）；调用方无法用同一方式读取错误归属字段。",
+ "evidence": [
+  "saleor/graphql/core/validators/file.py:208 调用 img.getexif()，与 thumbnail 侧同一取数动作",
+  "saleor/graphql/core/validators/file.py:209 捕获元组 (SyntaxError, TypeError, UnidentifiedImageError) 与 thumbnail 侧完全一致",
+  "saleor/graphql/core/validators/file.py:213-215 错误文案与 code=error_class.INVALID.value 与 thumbnail 侧同文案同码",
+  "saleor/thumbnail/validators.py:30-36 同样的 getexif()/except/文案，但直接抛 ValidationError(msg, code=error_code) 无 field_name 包装"
+ ],
+ "extra_reads": 0,
+ "fact": "两处都在实现同一条规则：调用 img.getexif()，捕获 (SyntaxError, TypeError, UnidentifiedImageError)，并抛出 code 为 INVALID/error_code、文案为 'Invalid file. The following error was raised during the attempt of getting the exchangeable image file data: ...' 的 ValidationError。差异仅在异常载荷结构（带 field_name 的字典 vs 裸字符串）。",
+ "impact": "同一张 EXIF 损坏的图片，GraphQL 侧抛出 {field_name: ValidationError} 的字典载荷，thumbnail 侧抛出裸字符串载荷，下游按字段定位错误时只有一处能拿到字段路径。",
+ "judged_at": "2026-12-22T12:50:44Z",
+ "key": "09452a99d2d3f0a7",
+ "model": "group/standard",
+ "prompt_sha": "2c2b6a46d7615a024ce3af66b75393b36278a127",
+ "severity": "medium",
+ "title": "EXIF 校验两处实现，异常载荷结构不同",
+ "verdict": "fork",
+ "versions": {
+  "judge": 2
+ }
+}

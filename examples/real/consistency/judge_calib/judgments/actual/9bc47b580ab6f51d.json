@@ -1,0 +1,41 @@
+{
+ "bundle_sha": "549928117b977654a52fb19ee33b07eb5a7f01aa",
+ "canonical": "packages/desktop-client/src/components/sort.tsx:191",
+ "cid": "c009",
+ "confidence": "high",
+ "consistent": "no",
+ "diff_points": [
+  {
+   "a": {
+    "ref": "packages/desktop-client/src/components/sort.tsx:191",
+    "result": "isTop=true，样式为 { top: 2 }，高亮在顶部"
+   },
+   "b": {
+    "ref": "packages/desktop-client/src/hooks/useDragDrop.tsx:503",
+    "result": "pos !== 'before'，样式为 { bottom: 0 }，高亮在底部"
+   },
+   "when": "pos='top'，offset 未传，itemPos='first'"
+  }
+ ],
+ "divergence": "packages/desktop-client/src/components/sort.tsx:191 把 'top' 也当作顶部位置（与 'before' 等价），而 packages/desktop-client/src/hooks/useDragDrop.tsx:503 只把 'before' 当顶部，'top' 落入底部分支；同传 pos='top' 时两者高亮位置相反（sort.tsx 顶部、useDragDrop.tsx 底部）。",
+ "evidence": [
+  "packages/desktop-client/src/components/sort.tsx:191 isTop = pos === 'top' || pos === 'before'",
+  "packages/desktop-client/src/hooks/useDragDrop.tsx:503 posStyle = pos === 'before' ? { top } : { bottom }",
+  "packages/desktop-client/src/components/sort.tsx:170 类型支持 legacy('top'/'bottom') 与 aria('before'/'after'/'on')",
+  "packages/desktop-client/src/hooks/useDragDrop.tsx:477 类型只支持 legacy('top'/'bottom')",
+  "packages/desktop-client/src/components/select/RecurringSchedulePicker.tsx:75 parsePatternValue 把 'last' 转 -1，与高亮定位无关"
+ ],
+ "extra_reads": 0,
+ "fact": "sort.tsx 与 useDragDrop.tsx 各实现一份 DropHighlight，都在把落点位置 pos 与首末项偏移换算成高亮条的绝对定位样式；RecurringSchedulePicker.tsx 的 parsePatternValue 与高亮位置无关，属于组污染成员（同名/字段字面量 'last' 的巧合）。",
+ "impact": "当 pos 为 'top' 时，sort.tsx 把高亮画在顶部，useDragDrop.tsx 却画在底部，拖拽落点指示线位置会相反。",
+ "judged_at": "2026-12-22T12:56:58Z",
+ "key": "9bc47b580ab6f51d",
+ "model": "group/standard",
+ "prompt_sha": "2c2b6a46d7615a024ce3af66b75393b36278a127",
+ "severity": "high",
+ "title": "DropHighlight位置映射分歧",
+ "verdict": "fork",
+ "versions": {
+  "judge": 2
+ }
+}

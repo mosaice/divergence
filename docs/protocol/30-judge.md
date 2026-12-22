@@ -16,14 +16,29 @@
   待判：批量时跳过并报数；`--only` 指向它会报用法错（退出码 2）。
 - 落盘：`50-judge/<key>.json`，在模型回复基础上加：
   `key`、`cid`（展示用）、`bundle_sha`（当前 `bundles.json[key]`）、`model`、
-  `versions: {"judge": VERSIONS["judge"]}`、`judged_at`。**按稳定 `key` 命名，不按 `cid`。**
+  `prompt_sha`（冻结 `prompt.md` 的 sha1 40 hex）、
+  `versions: {"judge": VERSIONS["judge"]}`（v2）、`judged_at`。**按稳定 `key` 命名，不按 `cid`。**
 
 配置（全部是运营旋钮，不进口径指纹）：`judge.endpoint`（或 `--endpoint`）、
 `judge.model`（或 `--model`）、`judge.api_key_env`（默认 `OPENAI_API_KEY`；密钥只从环境变量读）、
 `judge.parallel`、`judge.timeout_sec`、`judge.retries`。
+
+**运维：大材料包超时**：`timeout_sec` 默认 120s。真实 magpie 运行中 refine 的 ~40KB 大材料包
+按默认 120s 会请求超时，改为 **600s** 后成功。建议对大仓/大 bundle 设 `judge.timeout_sec: 600`
+（或 300–600），并发按端点能力设 `judge.parallel`；后续可考虑按 bundle 字节数自适应超时
+（当前未实现，先以配置建议记录）。
 证据校验窗口的 `context` 来自生效的 `bundle` 参数（与生成材料包时同一个值）。
 
 > 模型只读材料包：`extra_reads` 必须为 `0`。材料包里没有的事实不要猜。
+
+## 冻结 prompt 与 R-A/R-B/R-C
+
+`src/divergence/judge/prompt.md` 全文是 system prompt；其 sha1 记作 `prompt_sha`。
+prompt 已冻结，改动必须同步 `VERSIONS["judge"]` / `VERSIONS["snapshot"]` 与文档，并让旧判断失效：
+- prompt 内含与 eval 同口径的三条仲裁规则：
+  - **R-A 组边界**：≥2 成员实现同规则即可对子集判 fork；无关多出的成员是组污染 mixed；
+  - **R-B inconsistent 边界**：同输入结果/分支/条件/错误码不同 = inconsistent；仅错误文案/日志不同 = consistent；
+  - **R-C 同规则 vs 并行实现**：per-type/per-provider 同类实现规则相同 = 同规则；按类型本就不同 = not_fork。
 
 ## 输出字段与口径
 
@@ -77,13 +92,14 @@
 （人只确认是 `fork`、没确认一致性 → 待复核，不回退到 AI 的 `consistent`）。
 人工判成别的，说明 AI 判错；快照里 `ai` 与 `human` 都保留。
 
-## 判断与材料包的绑定（stale）
+## 判断与材料包 / prompt 的绑定（stale）
 
-`50-judge/<key>.json` 带 `key` 与 `bundle_sha`（= 生成它时材料包的 sha1）。
-生成 `states.json`、`judged.jsonl` 与快照时，若 `key` 或 `bundle_sha` 不等于当前值
-（源码、参数或材料包参数变过），这份 AI 判断视为**过期**：条目记 `stale: true`、`ai` 记空，
+`50-judge/<key>.json` 带 `key`、`bundle_sha`（生成时材料包的 sha1）与 `prompt_sha`
+（生成时冻结 prompt 的 sha1）。生成 `states.json`、`judged.jsonl` 与快照时，若 `key`、
+`bundle_sha` 或 `prompt_sha` 任一不等于当前值（源码/参数/材料包变过，或 prompt 改过），
+这份 AI 判断视为**过期**：条目记 `stale: true`、`ai` 记空，
 `state` 退回人工结论或「未判断」。重跑 `dv judge` 即重新判断。
-判断按 `key` 归属，所以换算法版本 / 重排 `cid` 不影响仍新鲜（`bundle_sha` 相同）的判断。
+判断按 `key` 归属，所以换算法版本 / 重排 `cid` 不影响仍新鲜（`bundle_sha` + `prompt_sha` 相同）的判断。
 
 ## 人工结论：`feedback.jsonl`
 
@@ -108,6 +124,21 @@
 | 缺 endpoint/model、用法错 | 2 |
 | 调模型失败，或重试后仍不合规（至少一组） | 4 |
 
-## 还没做的
+## 校准脚本与参照结论（magpie group/standard）
 
+- `scripts/judge_calib.py`：在独立双标 50 + c075 + 6 仓 top-10 上核对 judge，输出
+  `model` / `prompt_sha` / token / 耗时 / `validate` 通过率 / 混淆矩阵 / 一致率 / 各 split
+  指标 / c075 判定 / disagreement；也支持 `--judgments-root` 对已保存 50-judge JSON 汇总。
+- **已跑参照结论**（`examples/real/consistency/judge_calib/`）：model=`group/standard`
+  （magpie 路由组；保存响应未含上游模型名），prompt_sha=`2c2b6a46d7615a024ce3af66b75393b36278a127`，
+  106/106 validate 通过。映射：fork+no=inconsistent，其余 fork=consistent，shared-shape/unrelated=not_fork。
+  - top-10（60 条）：三分类一致 46/60=76.7%，kappa 0.649；inconsistent ref 13 / judge 16 /
+    TP 12 / FP 4 / FN 1 → **precision 75.0%、recall 92.3%**；fork binary 一致 47/60=78.3%，
+    precision 73.3%、recall 97.1%。
+  - 独立 50（负样本为主）：三分类一致 29/50=58.0%，kappa 0.253；judge inconsistent 10 vs ref 1
+    （FP 9）→ 二元 fork **precision 29.6%、recall 100%**，过度判 fork（R-C 并行实现不稳定）。
+  - 全部 106 条：三分类一致 73/106=68.9%，kappa 0.521；inconsistent precision 54.2% / recall 92.9%。
+  - c075：`fork/no/high`，标题「两条 getSyncError 分支覆盖不一致」，3 条 diff_points；与仲裁一致。
+  - **定位：top-10 区域一筛 / 待复核入口，不是终审**；高置信 fork 仍须人工复核；两组数字必须同时报告。
+- 无端点时脚本仍可生成占位报告（`verified: false`，reason 缺端点），不假装跑过。
 - 判断模型的选择（bench）：多模型在同一批材料上的对比不在当前范围内；用配置/`--model` 指定。

@@ -1,0 +1,63 @@
+{
+ "bundle_sha": "0d05d494fec62a17c06ac30e73dd2324514e7ce5",
+ "canonical": "saleor/checkout/calculations.py:724",
+ "cid": "c682",
+ "confidence": "medium",
+ "consistent": "no",
+ "diff_points": [
+  {
+   "a": {
+    "ref": "saleor/checkout/calculations.py:736-742",
+    "result": "line.total_price 经 quantize_price 变为 10.01 / 10.00"
+   },
+   "b": {
+    "ref": "saleor/order/calculations.py:608-612",
+    "result": "order_line.total_price 直接存原始值 10.005 / 10.004"
+   },
+   "when": "tax_line.total_net_amount/total_gross_amount 的小数位超过 currency 精度（例如 net=10.005, gross=10.004 且币种只有 2 位小数）"
+  },
+  {
+   "a": {
+    "ref": "saleor/checkout/calculations.py:746-752",
+    "result": "checkout.shipping_price 被 quantize_price 量化"
+   },
+   "b": {
+    "ref": "saleor/order/calculations.py:589-594",
+    "result": "order.shipping_price 保留未量化的 TaxedMoney"
+   },
+   "when": "同上一份 TaxData 的 shipping_price_net_amount/gross_amount 超出币种精度"
+  },
+  {
+   "a": {
+    "ref": "saleor/checkout/calculations.py:753",
+    "result": "subtotal = _calculate_checkout_subtotal(lines, currency)，内部 quantize_price(sum(...), currency) 后输出量化值"
+   },
+   "b": {
+    "ref": "saleor/order/calculations.py:605-635",
+    "result": "subtotal 逐行累加未量化的 TaxedMoney，无 quantize_price，输出未量化合计"
+   },
+   "when": "多行 tax_line 金额未量化，累加后需要舍入"
+  }
+ ],
+ "divergence": "saleor/checkout/calculations.py:736-752、753 对行总价、运费价和 subtotal 均做 quantize_price；saleor/order/calculations.py:589-594、608-612、618-635 对同样的输入不做量化。当 tax_data 金额的小数位多于币种精度时，两处写入单据与行的金额、以及由它们累加出的 subtotal 会不同。",
+ "evidence": [
+  "saleor/checkout/calculations.py:724 与 saleor/order/calculations.py:578 同名 _apply_tax_data，均把 TaxData 落到单据与行：写 total_price、tax_rate、shipping_price、shipping_tax_rate 并重算 subtotal/total",
+  "saleor/checkout/calculations.py:736-742 行 total_price 由 TaxedMoney + quantize_price 生成；:746-752 shipping_price 同样 quantize_price",
+  "saleor/order/calculations.py:608-612 行 total_price 直接由 TaxedMoney 构造，无 quantize_price；:589-594 shipping_price 亦无 quantize_price",
+  "saleor/checkout/calculations.py:753 subtotal 走 _calculate_checkout_subtotal（含 quantize_price）；saleor/order/calculations.py:618、635 subtotal 是未量化行金额的累加",
+  "saleor/order/calculations.py:613-615、620-633 额外推导 unit_price 与 undiscounted_*，属 Order 模型特有字段，非共享字段口径的分叉"
+ ],
+ "extra_reads": 0,
+ "fact": "两处同名 _apply_tax_data 都在做同一条规则：把 TaxData 写回单据——按 tax_line 的 total_net/gross 金额构造 TaxedMoney 写入每行 total_price、用 normalize_tax_rate_for_db 写入行税率、写运费价与运费税率、再由行金额汇总 subtotal/total。组内 2 个成员都命中该规则，无污染成员；order 版额外推导 unit_price 与 undiscounted_* 属于 Order 模型特有的附加字段，不构成对共享字段口径的分叉点。",
+ "impact": "同一份 TaxData 应用到单据时，checkout 版把行总价、运费价和 subtotal 量化到货币精度，order 版保留原始小数，导致两类单据落库金额精度不同，进一步影响 API 输出与后续合计。",
+ "judged_at": "2026-12-22T12:51:21Z",
+ "key": "c60bca20f9e598bd",
+ "model": "group/standard",
+ "prompt_sha": "2c2b6a46d7615a024ce3af66b75393b36278a127",
+ "severity": "medium",
+ "title": "_apply_tax_data 两处量化不一致",
+ "verdict": "fork",
+ "versions": {
+  "judge": 2
+ }
+}

@@ -17,7 +17,7 @@ forks.json.gz   这期所有候选条目（含 AI 判断与人工结论）
 
 ```json
 {
- "versions": {"candidates": 2, "bundle": 2, "judge": 1, "snapshot": 2},
+ "versions": {"candidates": 2, "bundle": 2, "judge": 2, "snapshot": 3},
  "name": "20261220-933eaa169e",
  "commit": "<sha>", "commit_short": "933eaa169e",
  "branch": "main", "commit_date": "…", "commit_subject": "…",
@@ -34,13 +34,18 @@ forks.json.gz   这期所有候选条目（含 AI 判断与人工结论）
             "types": true, "limit": 0},
  "index": {"include": ["src/"], "exclude": ["…"], "profile": "ts"},
  "counts": {"要处理": 1, "未判断": 2}, "total": 3, "stale": 0,
- "created_at": "…"
+ "created_at": "…",
+ "judge": {"prompt_sha": "…", "models": ["…"], "prompt_shas": ["…"], "judged": 1}
 }
 ```
 
 `fingerprint` 来自 `settings.resolve`（与 `work/meta.json` 同值）：候选协议版本、算法
 （name/version/params/impl_sha，含 merge）、源码口径、bundle 影响内容的参数。
-运营旋钮（adapter/judge/bundle.limit）不进。
+运营旋钮（adapter/judge/bundle.limit）不进。`judge` 是审计块（当前冻结 prompt_sha、
+本期新鲜 AI 判断用过的 model/prompt_shas、judged 数）：**不进 fingerprint**（换 prompt/模型不影响
+候选可比性），但 `diff.comparability` 会对两期 `judge.prompt_sha` 或 `models` 不同给出 warning：
+候选仍可比，AI 判定来自不同 prompt/模型不可直接对比；旧 prompt 的判断在生成快照时已按
+`prompt_sha` 判 stale。
 
 ### `forks.json.gz` 条目
 
@@ -59,15 +64,19 @@ forks.json.gz   这期所有候选条目（含 AI 判断与人工结论）
  "stale": false,
  "ai": {"verdict": "fork", "consistent": "no", "severity": "high", "title": "…",
         "impact": "…", "fact": "…", "diff_points": [...], "divergence": "…",
-        "evidence": ["…", "…"], "confidence": "high", "canonical": "…"},
+        "evidence": ["…", "…"], "confidence": "high", "canonical": "…",
+        "model": "…", "prompt_sha": "…", "judged_at": "…"},
  "human": {"verdict": "fork", "consistent": "no", "severity": "high", "note": "…", "at": "…"}
 }
 ```
 
 - `state`：由 `state_of(ai, human)` 算出的五态（见 `30-judge.md`）；快照是事实，报告是渲染。
 - `ai` / `human` 为空对象表示没有。
-- `stale`：存在 `50-judge/<key>.json` 但 `key`/`bundle_sha` 与当前不符（材料包变过、未重判）
-  时为 `true`，此时 `ai` 记空（旧判断不参与状态）。`meta.json` 的 `stale` 是计数。
+- `stale`：存在 `50-judge/<key>.json` 但 `key`/`bundle_sha`/`prompt_sha` 与当前不符
+  （材料包变过、prompt 改过、未重判）时为 `true`，此时 `ai` 记空（旧判断不参与状态）。
+  `meta.json` 的 `stale` 是计数。
+- `ai` 保留 `model` / `prompt_sha` / `judged_at` 审计字段（不再被剔除），便于追踪判定来源；
+  它们不参与 `state_of`。
 - `human` 只按稳定 `key` 归属；`ai` 按 key + `bundle_sha` 绑定。
 - `extra`：候选若带 `extra` 也保留。
 - 没有「质量指标」字段：本工具只记录分叉。
@@ -104,6 +113,7 @@ forks.json.gz   这期所有候选条目（含 AI 判断与人工结论）
 | 同版本但 `impl_sha` 不同 | 不可比（明确写「同版本实现已变（忘了升 VERSION？）」） |
 | 同版本同实现但 `params` 不同 | 不可比（列出参数差异：`top: 2000 → 10`） |
 | `adapter_version` 不同 | 可比，只提示 |
+| `judge.prompt_sha` / `judge.models` 不同 | 候选可比，只提示（AI 判定 prompt/模型不同，不可直接比较） |
 
 不可比时 `dv diff` 仍输出差异，但**退出码 2**。
 

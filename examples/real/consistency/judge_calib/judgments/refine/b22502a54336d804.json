@@ -1,0 +1,26 @@
+{
+ "bundle_sha": "ac739c19aa302236880347ab6f2ea107d6baff49",
+ "canonical": "packages/mui/src/definitions/dataGrid/index.ts:102",
+ "cid": "c005",
+ "confidence": "medium",
+ "consistent": "yes",
+ "evidence": [
+  "packages/mui/src/definitions/dataGrid/index.ts:114 transformCrudOperatorToMuiOperator：columnType=number 时 gt→'>'、gte→'>='（:116）、lt→'<'（:118）、lte→'<='（:120）",
+  "packages/mui/src/definitions/dataGrid/index.ts:57 transformMuiOperatorToCrudOperator：'>'/'after'→'gt'、'>='/'onOrAfter'→'gte'（:60）、'<'/'before'→'lt'（:63）、'<='/'onOrBefore'→'lte'（:66），与正向表互逆",
+  "packages/mui/src/definitions/dataGrid/index.ts:142 / :145 同一对应关系（eq↔equals、null↔isEmpty）在正向与反向函数中分别硬编码一次",
+  "packages/cli/src/commands/check-updates/index.tsx:107 只在 package.json 版本字符串上做 [\">\",\"<\",\">=\",\"<=\",\"||\"].some(char => versionInPackageJson.includes(char)) 判断，属不同规则（污染成员）"
+ ],
+ "extra_reads": 0,
+ "fact": "子集 packages/mui/src/definitions/dataGrid/index.ts:102-187（transformCrudOperatorToMuiOperator）与 :35-80（transformMuiOperatorToCrudOperator）在实现同一张 CRUD 操作符↔MUI Grid 操作符对应表，只是一个正向（带 columnType 分支）、一个反向：'>':114 ↔ 'gt':57、'>=':116 ↔ 'gte':60、'<':118 ↔ 'lt':63、'<=':120 ↔ 'lte':66，往返结果当前一致。第三个成员 packages/cli/src/commands/check-updates/index.tsx:84-132 是在 package.json 版本范围字符串里检测是否包含 '>' '<' '>=' '<=' '||' 字符来决定是否原样返回版本号，与操作符语义无关，仅字面量重合，属组污染（mixed）。",
+ "impact": "两处各维护一份 CRUD↔MUI 操作符对应表（gt↔>、gte↔>=、lt↔<、lte↔<= 等），目前双向一致；任一处新增/修改映射（如新增 gte 的别名）而另一处漏改，就会出现过滤条件往返后语义变化（用户可见筛选结果错位）。cli 成员仅在版本字符串里检测比较符号，是本组污染，不影响该结论。",
+ "judged_at": "2026-12-22T13:05:11Z",
+ "key": "b22502a54336d804",
+ "model": "group/standard",
+ "prompt_sha": "2c2b6a46d7615a024ce3af66b75393b36278a127",
+ "severity": "low",
+ "title": "MUI 操作符映射表正反向各写一遍",
+ "verdict": "fork",
+ "versions": {
+  "judge": 2
+ }
+}

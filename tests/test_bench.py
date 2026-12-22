@@ -7,6 +7,7 @@ import unittest
 from tests.helpers import SRC, copy_tiny, dv  # noqa: F401
 
 from divergence import store
+from divergence.judge import provider as judge_provider
 from divergence.jsonio import write_json
 from divergence.layout import Layout
 
@@ -89,6 +90,7 @@ class BenchTest(unittest.TestCase):
         sha = store.read_bundles_hashes(lay)[key]
         write_json(lay.verdict_path(key), {
             "key": key, "cid": cand["cid"], "bundle_sha": sha,
+            "prompt_sha": judge_provider.prompt_sha(),
             "verdict": "fork", "consistent": "no"})
         write_json(os.path.join(lay.judge_dir, "deadbeefdeadbeef.json"),
                    {"key": "deadbeefdeadbeef", "verdict": "unrelated"})
@@ -103,6 +105,7 @@ class BenchTest(unittest.TestCase):
         # 过期的判断（bundle_sha 不符）不计入，只计 stale
         write_json(lay.verdict_path(key), {
             "key": key, "cid": cand["cid"], "bundle_sha": "0" * 40,
+            "prompt_sha": judge_provider.prompt_sha(),
             "verdict": "fork", "consistent": "no"})
         labels = json.loads(self._bench("--json").stdout)["labels"]
         self.assertEqual(labels["ai_judged"], 0)

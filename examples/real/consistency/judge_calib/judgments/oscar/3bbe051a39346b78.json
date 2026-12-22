@@ -1,0 +1,26 @@
+{
+ "bundle_sha": "7e6d13bbf67f04a1674c1a709b222b968d7a6faf",
+ "canonical": "src/oscar/apps/order/processing.py:78",
+ "cid": "c005",
+ "confidence": "medium",
+ "consistent": "yes",
+ "evidence": [
+  "src/oscar/apps/order/processing.py:78-97 validate_shipping_event：遍历 zip(lines, line_quantities)，对每行做 is_shipping_event_permitted 判断并聚合错误，最后 raise InvalidShippingEvent",
+  "src/oscar/apps/order/processing.py:100-112 validate_payment_event：同一结构与同一错误文案，改为 is_payment_event_permitted 并 raise InvalidPaymentEvent",
+  "src/oscar/apps/order/processing.py:92 与 src/oscar/apps/order/processing.py:107-109 使用完全相同的错误文案 'The selected quantity for line #%(line_id)s is too large'",
+  "src/oscar/apps/customer/views.py:594-598 get_object 仅按 request.user/order_number 查订单并按 line_id 取行，只是共享 line_id 字段名，与数量校验无关"
+ ],
+ "extra_reads": 0,
+ "fact": "processing.py 的 validate_shipping_event 与 validate_payment_event 实现同一条规则：逐行比较 (line, qty)，调用 line.is_*_event_permitted(event_type, qty) 判断数量是否超限，不满足则收集同一文案的消息并在末尾抛出对应非法事件异常；差别只是按事件类型调用不同的模型方法和不同的异常类。customer/views.py 的 OrderLineView.get_object 只是按 line_id 取订单行，属于该组的污染成员，不参与该规则。",
+ "impact": "两处校验规则当前等价，仅异常类型按事件类型区分；若今后只改一处（如新增阈值或改变错误聚合方式），发货与支付事件的行数量校验会给出不同结论。",
+ "judged_at": "2026-12-22T12:52:14Z",
+ "key": "3bbe051a39346b78",
+ "model": "group/standard",
+ "prompt_sha": "2c2b6a46d7615a024ce3af66b75393b36278a127",
+ "severity": "low",
+ "title": "发货/支付事件行数量校验重复实现",
+ "verdict": "fork",
+ "versions": {
+  "judge": 2
+ }
+}

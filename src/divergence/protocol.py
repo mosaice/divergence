@@ -11,8 +11,8 @@
 VERSIONS = {
     "candidates": 2,   # candidates.jsonl（含 sources）
     "bundle": 2,       # 材料包 Markdown（v2：截断时列出被省略成员）
-    "judge": 1,        # 判断 JSON 字段集
-    "snapshot": 2,     # 快照 meta / forks 条目（含 versions/algorithms/sources）
+    "judge": 2,        # 判断 JSON 字段集（v2: +prompt_sha）
+    "snapshot": 3,     # 快照 meta / forks 条目（v3: +judge 审计 / AI model+prompt_sha）
 }
 
 # 协议标准（冻结，不可配置；代码只 import，不许再写字面量）

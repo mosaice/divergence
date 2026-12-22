@@ -1,0 +1,28 @@
+{
+ "bundle_sha": "f081a0cae7909af23cb683d987048a46a81f6130",
+ "canonical": "packages/fields-media-multipart/src/image/views/index.tsx:56",
+ "cid": "c009",
+ "confidence": "medium",
+ "consistent": "yes",
+ "evidence": [
+  "packages/cloudinary/src/views/index.tsx:33 缺失值统一返回 {kind:'empty'}",
+  "packages/fields-media-multipart/src/file/views/index.tsx:44 同一 empty 分支：if (!value) return { kind: 'empty' }",
+  "packages/fields-media-multipart/src/image/views/index.tsx:65 同一 empty 分支：if (!value) return { kind: 'empty' }",
+  "packages/cloudinary/src/views/index.tsx:43 kind==='remove' 序列化为 { [config.fieldKey]: null }",
+  "packages/fields-media-multipart/src/file/views/index.tsx:60 kind==='remove' 序列化为 { [config.fieldKey]: null }",
+  "packages/fields-media-multipart/src/image/views/index.tsx:75 kind==='remove' 序列化为 { [config.fieldKey]: null }"
+ ],
+ "extra_reads": 0,
+ "fact": "子集为三个 FieldController：cloudinary 图片（packages/cloudinary/src/views/index.tsx:23）、multipart 文件（packages/fields-media-multipart/src/file/views/index.tsx:36）、multipart 图片（packages/fields-media-multipart/src/image/views/index.tsx:56），它们实现同一套字段值生命周期规则：item[fieldKey] 缺失 → {kind:'empty'}；服务端已有值 → {kind:'from-server', data}；serialize 时 kind==='remove' → { [fieldKey]: null }，其余情况返回 {}。同组的 FileView（file/views/Field.tsx:92）、ImageView（image/views/Field.tsx:81）、useFileData（file/views/Field.tsx:216）只是渲染/展示组件，不实现该流转规则，属组污染。注：upload 分支的载荷包装在 cloudinary（直接 value.data.file）与本地方案（{ upload: value.data.file }）之间不同，那是各自后端上传协议差异，不属于本条共享的状态流转规则。",
+ "impact": "三处 controller 复制了同一套 empty/from-server/remove 状态规则，若改动只落在一处（例如清空字段不再发 null），对应字段的保存/清除行为会与其它字段不一致。",
+ "judged_at": "2026-12-22T13:00:00Z",
+ "key": "0f039f7d2b06a05c",
+ "model": "group/standard",
+ "prompt_sha": "2c2b6a46d7615a024ce3af66b75393b36278a127",
+ "severity": "low",
+ "title": "媒体字段值状态机三处重复实现",
+ "verdict": "fork",
+ "versions": {
+  "judge": 2
+ }
+}

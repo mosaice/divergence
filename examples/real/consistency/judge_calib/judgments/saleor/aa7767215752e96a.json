@@ -1,0 +1,28 @@
+{
+ "bundle_sha": "0e8a97da9007f9bbcc789b0e7ec022a2bd79488b",
+ "canonical": "saleor/webhook/transport/synchronous/transport.py:261-324",
+ "cid": "c008",
+ "confidence": "high",
+ "consistent": "yes",
+ "evidence": [
+  "saleor/webhook/transport/asynchronous/transport.py:113-117 不可订阅 event_type 时记录日志并返回空列表",
+  "saleor/webhook/transport/asynchronous/transport.py:161-166 异步路径 payload 为空时跳过创建 EventDelivery",
+  "saleor/webhook/transport/synchronous/transport.py:283-287 同步单对象路径在不可订阅时记录同一日志并返回 None",
+  "saleor/webhook/transport/synchronous/transport.py:304-310 同步单对象路径 payload 为空时返回 None，不创建交付",
+  "saleor/webhook/transport/synchronous/transport.py:349-353 Promise 路径使用相同 WEBHOOK_TYPES_MAP 校验并返回 Promise.resolve(None)",
+  "saleor/graphql/webhook/subscription_types.py:132-134 Event.get_type 仅执行 WEBHOOK_TYPES_MAP.get，属于类型映射查询而非交付生成规则"
+ ],
+ "extra_reads": 0,
+ "fact": "核心子集为异步多对象、同步单对象、同步Promise单对象三条入口，均实现同一规则：event_type 不在 WEBHOOK_TYPES_MAP 时跳过订阅 webhook；生成 payload 为空时不创建 EventDelivery。Event.get_type 只读取 WEBHOOK_TYPES_MAP，做 GraphQL 类型解析，不参与该交付规则，是污染成员。",
+ "impact": "核心子集目前对不可订阅事件和空payload都一致地跳过交付；重复实现后续可能漂移；第1个成员只是映射查询，属污染成员。",
+ "judged_at": "2026-12-22T12:50:33Z",
+ "key": "aa7767215752e96a",
+ "model": "group/standard",
+ "prompt_sha": "2c2b6a46d7615a024ce3af66b75393b36278a127",
+ "severity": "low",
+ "title": "订阅webhook交付校验重复实现",
+ "verdict": "fork",
+ "versions": {
+  "judge": 2
+ }
+}

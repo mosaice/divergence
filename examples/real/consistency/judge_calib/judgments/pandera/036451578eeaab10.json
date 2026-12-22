@@ -1,0 +1,62 @@
+{
+ "bundle_sha": "9a1eb3eef1b6f0b428e1ee4d8eeecfa5d918d828",
+ "canonical": "pandera/backends/narwhals/container.py:916",
+ "cid": "c005",
+ "confidence": "high",
+ "consistent": "no",
+ "diff_points": [
+  {
+   "a": {
+    "ref": "pandera/backends/narwhals/container.py:912",
+    "result": "将 NaN 视为无默认值，抛 ADD_MISSING_COLUMN_NO_DEFAULT"
+   },
+   "b": {
+    "ref": "pandera/backends/polars/container.py:512",
+    "result": "只判 default is None，NaN 被视为有默认值，补列且不报错"
+   },
+   "when": "缺失列非 nullable 且 default=float('nan')"
+  },
+  {
+   "a": {
+    "ref": "pandera/backends/pandas/container.py:538",
+    "result": "pd.isna(NaN) 为真，抛 ADD_MISSING_COLUMN_NO_DEFAULT"
+   },
+   "b": {
+    "ref": "pandera/backends/polars/container.py:512",
+    "result": "NaN 不触发错误，补列"
+   },
+   "when": "缺失列非 nullable 且 default=float('nan')（Pandas 后端）"
+  },
+  {
+   "a": {
+    "ref": "pandera/backends/narwhals/container.py:981",
+    "result": "汇总全部错误后抛 SchemaErrors"
+   },
+   "b": {
+    "ref": "pandera/backends/polars/container.py:513",
+    "result": "遇到首个错误立即抛单个 SchemaError"
+   },
+   "when": "多个缺失列同时无默认值且非 nullable，非 lazy 模式"
+  }
+ ],
+ "divergence": "在 pandera/backends/narwhals/container.py:912 和 pandera/backends/pandas/container.py:538 中 NaN 默认值会被判为无默认值并报错，而 pandera/backends/polars/container.py:512 仅判断是否为 None，导致同一缺失列输入下 Polars 不报错。",
+ "evidence": [
+  "pandera/backends/narwhals/container.py:908 _has_default 将 None 和 NaN 视为无默认值，并在 945-946 触发 ADD_MISSING_COLUMN_NO_DEFAULT",
+  "pandera/backends/pandas/container.py:538 使用 pd.isna(col_schema.default) 判定无默认值，同样拦截 NaN",
+  "pandera/backends/polars/container.py:512 只判断 col_schema.default is None，NaN 不会触发该错误",
+  "pandera/backends/narwhals/container.py:981 汇总所有缺失列错误抛 SchemaErrors，而 pandera/backends/polars/container.py:513 首个错误即抛 SchemaError"
+ ],
+ "extra_reads": 0,
+ "fact": "三个后端的 add_missing_columns 都在缺失列既无默认值又非 nullable 时抛出 ADD_MISSING_COLUMN_NO_DEFAULT，否则按默认值或空值补列，属于同一条业务规则。",
+ "impact": "同一 schema 下默认值为 NaN 的非 nullable 缺失列，Narwhals/Pandas 报错，Polars 却正常补列，跨后端校验结果不一致。",
+ "judged_at": "2026-12-22T12:53:08Z",
+ "key": "036451578eeaab10",
+ "model": "group/standard",
+ "prompt_sha": "2c2b6a46d7615a024ce3af66b75393b36278a127",
+ "severity": "high",
+ "title": "缺失列默认值判定不一致",
+ "verdict": "fork",
+ "versions": {
+  "judge": 2
+ }
+}

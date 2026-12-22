@@ -19,10 +19,12 @@ import subprocess
 import time
 
 from .jsonio import load_json, load_jsonl, write_json, write_jsonl
+from .judge import provider as judge_provider
 from .judge import state_of
 from .protocol import (STATUS_ACTION, STATUS_PENDING, STATUSES, STATUS_UNJUDGED, VERSIONS)
 
-AI_META_KEYS = ("bundle_sha", "model", "judged_at", "key", "cid")
+# 快照条目 ai 里保留 model/prompt_sha/judged_at 供审计；只剔掉身份绑定字段。
+AI_META_KEYS = ("bundle_sha", "key", "cid")
 
 
 # ---------- git ----------
@@ -82,12 +84,14 @@ def append_feedback(layout, row):
 
 
 def _fresh_ai(layout, cand, bundles):
-    """取这个候选的 AI 判断；材料包变了（bundle_sha 不符）或 key 不符 -> (None, stale=True)。"""
+    """取这个候选的 AI 判断；key/bundle_sha/prompt_sha 任一不符 -> (None, stale=True)。"""
     key = cand["key"]
     raw = load_json(layout.verdict_path(key))
     if not raw:
         return None, False
     if raw.get("key") != key or raw.get("bundle_sha") != bundles.get(key):
+        return None, True
+    if raw.get("prompt_sha") != judge_provider.prompt_sha():
         return None, True
     ai = {k: v for k, v in raw.items() if k not in AI_META_KEYS}
     return ai, False
@@ -228,6 +232,14 @@ def save_snapshot(layout, repo, cfg, force=False, log=None, extra_meta=None):
         "total": len(forks),
         "stale": sum(1 for f in forks if f.get("stale")),
         "created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "judge": {
+            "prompt_sha": judge_provider.prompt_sha(),
+            "models": sorted({(f.get("ai") or {}).get("model") for f in forks
+                              if (f.get("ai") or {}).get("model")}),
+            "prompt_shas": sorted({(f.get("ai") or {}).get("prompt_sha") for f in forks
+                                   if (f.get("ai") or {}).get("prompt_sha")}),
+            "judged": sum(1 for f in forks if (f.get("ai") or {}).get("model")),
+        },
     }
     if extra_meta:
         meta.update(extra_meta)

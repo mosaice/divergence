@@ -1,0 +1,22 @@
+{
+ "bundle_sha": "2c11a3b82b143e427bed4afcae5dddccc7cf18be",
+ "canonical": "",
+ "cid": "c117",
+ "confidence": "medium",
+ "evidence": [
+  "packages/core/src/lib/context/graphql.ts:148 getSourceGivenOutputType 在叶子分支返回 value[rawField]，是 rawField 的唯一消费点",
+  "packages/core/src/lib/context/graphql.ts:197 makeContextDbFn 构造的 selectionSet 只选择名为 rawField 的字段，是 rawField 的生产点",
+  "packages/core/src/lib/context/graphql.ts:255 makeContextDbFn 把 execute 结果交给 getSourceGivenOutputType 解包，说明两者是调用链而非并行实现",
+  "packages/core/src/lib/context/graphql.ts:141-147 getSourceGivenOutputType 的递归分支只存在于该函数中，makeContextDbFn 内没有任何等价解包逻辑"
+ ],
+ "extra_reads": 0,
+ "fact": "两成员不是同一规则的重复实现，而是同一功能的调用方与被调用方：makeContextDbFn（graphql.ts:176-256）构造只选 rawField 的 GraphQL 文档（graphql.ts:197）并在末尾调用 getSourceGivenOutputType（graphql.ts:255），后者（graphql.ts:140-149）递归剥离 GraphQLNonNull/GraphQLList 并取出 value[rawField]。二者通过共享常量 rawField 形成生产/消费的协作关系，不存在两处各自推导同一结果的并行逻辑，因此不属于 fork，也不属同形状的重复搬运（一侧生成选择集，一侧解包返回值）。",
+ "judged_at": "2026-12-22T13:00:00Z",
+ "key": "9e2684c36c7bc9f7",
+ "model": "group/standard",
+ "prompt_sha": "2c2b6a46d7615a024ce3af66b75393b36278a127",
+ "verdict": "unrelated",
+ "versions": {
+  "judge": 2
+ }
+}

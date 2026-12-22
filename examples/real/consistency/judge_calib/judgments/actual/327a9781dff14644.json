@@ -1,0 +1,26 @@
+{
+ "bundle_sha": "f48d68f45d6f465d21f2195c7be9de5548de0711",
+ "canonical": "packages/desktop-client/src/components/admin/UserDirectory/UserDirectory.tsx:32-71",
+ "cid": "c005",
+ "confidence": "high",
+ "consistent": "yes",
+ "evidence": [
+  "packages/desktop-client/src/components/admin/UserDirectory/UserDirectory.tsx:37-64 switch(reason) 覆盖上述 7 个 case + default，返回 t() 文案",
+  "packages/desktop-client/src/components/modals/EditUser.tsx:31-59 同一组 case 与同一组默认文案，switch 结构一一对应",
+  "packages/desktop-client/src/components/modals/EditUser.tsx:50-53 role-does-not-exists 返回 'Selected role does not exists, possibly a bug? …'，而 UserDirectory.tsx:56-59 为 'Selected role does not exist, possibly a bug? …'（仅措辞/标点差异）",
+  "packages/desktop-client/src/util/error.ts:247-266 getUserAccessErrors 是文件访问类 reason 的映射，分支集合与默认文案之外的 case 均不同，属无关成员"
+ ],
+ "extra_reads": 0,
+ "fact": "组内子集（UserDirectory.tsx 的 useGetUserDirectoryErrors 与 EditUser.tsx 的 useGetUserDirectoryErrors，作为 hook 返回）实现同一条规则：把用户目录/用户保存接口返回的 reason 映射成 translated 错误文案（unauthorized / token-expired / user-cant-be-empty / role-cant-be-empty / user-already-exists / not-all-deleted / role-does-not-exists + default）。第三名成员 util/error.ts 的 getUserAccessErrors 是另一条规则（文件/共享访问错误：invalid-file-id、file-denied、user-already-have-access 等，且 user-cant-be-empty 映射为 'Please select a user.'），属于组污染，不参与分叉判定。",
+ "impact": "同一 reason 下两处返回值一致；但 role-does-not-exists 的文案有一处拼写/标点差异，且分支列表需人工同步，漏改会让用户目录页与编辑用户弹窗提示不一致。",
+ "judged_at": "2026-12-22T12:56:52Z",
+ "key": "327a9781dff14644",
+ "model": "group/standard",
+ "prompt_sha": "2c2b6a46d7615a024ce3af66b75393b36278a127",
+ "severity": "low",
+ "title": "用户目录错误文案两处重复",
+ "verdict": "fork",
+ "versions": {
+  "judge": 2
+ }
+}

@@ -1,0 +1,30 @@
+{
+ "bundle_sha": "9373f4117645df07c701dd20dcc3857523462c93",
+ "canonical": "pandera/backends/pandas/builtin_checks.py:88",
+ "cid": "c012",
+ "confidence": "medium",
+ "consistent": "yes",
+ "evidence": [
+  "pandera/backends/pandas/builtin_checks.py:88-94 registered name/alias ne/error not_equal_to({value}) + `return data != value`",
+  "pandera/backends/polars/builtin_checks.py:34-41 `pl.col(data.key).ne(value)`，同别名与 error 模板",
+  "pandera/backends/narwhals/builtin_checks.py:39-45 `return col_expr != value`，同别名与 error 模板",
+  "pandera/backends/xarray/builtin_checks.py:140-148 DataArray 走 `data != value`，Dataset 走 _dataset_reduce_bool(da != value)",
+  "pandera/backends/ibis/builtin_checks.py:68-78 先 _infer_interval_with_mixed_units，datetime.time 走 _time_col(c) != value，否则 `_ != value`",
+  "pandera/backends/pyspark/builtin_checks.py:61-69 `cond = col(column_name) != value` 后 filter(~cond).limit(1).count() == 0",
+  "pandera/api/checks.py:294-305 仅组装 Check 工厂（error=f\"not_equal_to({value})\", defaults determined_by_unique），不实现比较逻辑",
+  "pandera/backends/base/builtin_checks.py:25-26 抽象注册桩直接 raise NotImplementedError"
+ ],
+ "extra_reads": 0,
+ "fact": "子集 = pandas/polars/narwhals/ibis/xarray/pyspark 六个后端注册的 builtin check:not_equal_to（同注册名、同别名 ne、同 error 模板 not_equal_to({value})，语义均为逐元素 `!= value`，pyspark 侧再做 ~cond 取反后判是否存在反例）。污染成员：#1 pandera/api/checks.py:294-305 是构造 Check 对象的 classmethod 工厂（负责 error/defaults={'determined_by_unique': True}），#7 pandera/backends/base/builtin_checks.py:25-26 仅是 raise NotImplementedError 的抽象注册桩，二者都不计算该规则。",
+ "impact": "各后端都实现同一条“列元素 != value”的规则，当前语义一致，只是重复实现；ibis 额外对 datetime.time 做单位推断属于输入类型差异，非同一输入下的分歧。",
+ "judged_at": "2026-12-22T12:53:58Z",
+ "key": "cb2a34e2db27ec42",
+ "model": "group/standard",
+ "prompt_sha": "2c2b6a46d7615a024ce3af66b75393b36278a127",
+ "severity": "low",
+ "title": "not_equal_to 各后端重复实现",
+ "verdict": "fork",
+ "versions": {
+  "judge": 2
+ }
+}

@@ -1,0 +1,25 @@
+{
+ "bundle_sha": "54ff1bbe7efe099ec9a3713e1a4ebd38af469def",
+ "canonical": "pandera/backends/pandas/parsers.py:18",
+ "cid": "c010",
+ "confidence": "high",
+ "consistent": "yes",
+ "evidence": [
+  "pandera/backends/pandas/parsers.py:18-23 断言 _parser_fn 非空并用 partial 绑定 kwargs",
+  "pandera/backends/polars/parsers.py:17-22 执行相同的断言与 partial 初始化",
+  "pandera/backends/xarray/parsers.py:15-19 执行相同的断言与 partial 初始化"
+ ],
+ "extra_reads": 0,
+ "fact": "三处 __init__ 都实现同一初始化规则：调用父类初始化、断言 parser._parser_fn 非 None、保存 parser，并用 partial 绑定 _parser_kwargs 生成 self.parser_fn。",
+ "impact": "目前三处逻辑一致，仅重复维护；若后续只改其中一个后端，解析函数绑定或空值校验行为可能分歧。",
+ "judged_at": "2026-12-22T12:53:49Z",
+ "key": "37641f3a73cb4ba0",
+ "model": "group/standard",
+ "prompt_sha": "2c2b6a46d7615a024ce3af66b75393b36278a127",
+ "severity": "low",
+ "title": "三个后端重复初始化 parser_fn",
+ "verdict": "fork",
+ "versions": {
+  "judge": 2
+ }
+}
