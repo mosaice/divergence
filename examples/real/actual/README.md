@@ -1,51 +1,50 @@
 # actualbudget/actual
 
-- 语言：TypeScript；许可：MIT；stars：30982
-- 源码规模（试跑统计口径）：1906 文件 / 278,690 行（排除 tests/docs）
-- 规则密度：budget/envelope/currency/limit（kw 2,248，路径命中 13）
-- 扫描配置：`adapter=scip-typescript`，`index.include=packages/`，排除 `.test./.spec./__tests__/e2e/dist/build/docs`；默认算法（`samename@1` + `fieldset@3` + `merge overlap@3`）。
-- 数据文件：`commits.json`、`labels.jsonl`（120 条分层样本）、`labels_pass2.jsonl`（top-50 第二遍标注）、`eval.json`、`synthetic.json`、`metrics.json`。
-- **结论：负结果**——修排序后 top-50 精度仍为 **0/50**，分层 120 条也无确认 `inconsistent` 正样本；不能宣称高精度。
+- 语言/许可/stars：TypeScript / MIT / 30982
+- 源码规模：1906 文件 / 278,690 行；规则密度：budget/envelope/currency/limit（kw 2,248）
+- 扫描配置：`index.include=packages/`，排除 `.test./.spec./__tests__/e2e/dist/build/docs`；默认算法 `samename@1` + `fieldset@4` + `merge overlap@4`。
+- 数据：`commits.json`、`labels.jsonl`（120 条分层样本）、`eval.json`、`synthetic.json`、`metrics.json`。
+- **结论：负结果**——新评分后 top-50 精度仍 **0/50**，分层 120 条仍 0 个原生 `inconsistent`；不能宣称高精度。
 
 ## 排序修复后的四个数
 
 | 指标 | 结果 |
 |---|---|
-| 候选数（分层） | 共 **836**（修排序前 839）；`fieldset` 325、`fieldset+samename` 27、`samename` 484；截断 1 |
-| 耗时 / 峰值内存 | 总 **12.76s**（索引 8.95s，layers {'fieldset@3': 1.26, 'samename@1': 0.77}）；`/usr/bin/time -l` 最大 RSS **1052.6 MB**（pipeline peak 775.2 MB） |
-| top-50 精度 | **0/50 = 0.0%**（P@10/P@25/P@50 均 0.0；分层 120 条也 0 正样本） |
-| top-50 score 分布 | **33 个不同取值**，范围 0.3751–0.9357，饱和 1.0 数量 **0**；samename-only **0**，同文件 **0** |
-
-排序验收：samename-only 0（通过）；同文件 0–7（通过，oscar 因跨文件 fieldset 候选耗尽后补入 7 组）；score 不同取值 16–46（通过）。
+| 候选数（分层） | 共 **1024**；`fieldset` 513、`fieldset+samename` 31、`samename` 480；截断 1 |
+| 耗时 / 峰值内存 | 总 **12.64s**（索引 8.95s，layers {'fieldset@4': 1.21, 'samename@1': 0.72}）；最大 RSS **1052.6 MB**（pipeline peak 776.1 MB） |
+| top-50 精度 | **0/50 = 0.0%**（P@10/25/50 均 0；分层 120 条也 0 正样本） |
+| top-50 score 分布 | **29 个不同取值** 0.7253–0.9285，饱和 1.0 **0**；samename-only **0**；同文件 **0** |
 
 ## 分层抽样（120 条/仓，agent 保守 triage）
 
-- 按层 precision：`both` 0/27 (0%)；`fieldset-only` 0/68 (0%)；`samename-only` 0/25 (0%)
-- 按 score 桶：`0.5-0.8` 0/58；`<0.5` 0/30；`>=0.8` 0/32
-- 按同文件/跨文件：`cross_file` 0/98；`same_file` 0/22
-- 全部层均 0 正样本；`consistent` 数见 `labels.jsonl`。
-- 标注一致性（top-50 第二遍独立规则：同名且归一化 body 相似度 ≥0.85）：一致 **40/50**（80.0%），**Cohen's kappa = 0.3075**。
-- 口径与局限：第一遍是 agent 保守 triage（完全相同 body→consistent，其余 not_fork）；第二遍是规则化复核，不是独立人工双盲；**kappa 在 0.17–0.67 之间，pandera/actual 偏低，说明 0 正样本结论不能当作已确认无分叉**，需要按 `docs/eval.md` 的规则做人工双标。
+- 按层：`both` 0/27；`fieldset-only` 0/76；`samename-only` 0/17
+- 按 score/size/same_file 分桶见 `metrics.json` / `eval.json`；全部 0 正样本。
+- 双标一致性（50 条跨仓样本，规则化两遍 + 仲裁，详见 `examples/real/consistency/report.json`）：
+  一致 **44/50**（88.0%），
+  Cohen's kappa **0.359**；分歧 6 条已按规则仲裁；
+  这是规则化两遍，不是独立人工双盲。
 
-## 半合成 ground truth（真实函数单元 + 注入克隆）
+## 半合成 ground truth（真实重复组注入；8 单元×3 变体=24/仓）
 
-- 从真实函数单元选含数字/分支的样本（8 个/仓 × copy/const_change/branch_change = 24 个植入），注入临时数据集并跑完整层 + merge 排序：
-  - **recall@10 = 0.1667，recall@25 = 0.1667，recall@50 = 0.4167**；
-  - `found`（进入任意候选位置）= **16/24**，median rank = **37**；变异生效：`{'branch_change': 8, 'const_change': 8, 'copy': 8}`。
-- 说明：`found` 与 recall@k 的差距同时暴露「没召回」和「召回了但排序靠后」；样本量小（24/仓），不是统计保证。
+- 注入点：优先 `consistent` 且含 fieldset、size≤3 的真实重复组成员，不足用排序靠前的 fieldset 小组成员；
+  克隆保留原函数名，只改一个常量/条件/分支。
+- **recall@10/25/50**：0.7917 / 0.9167 / 0.9167
+  （planted 24，found 24，median rank 4）
+- copy 错误分析@10：命中7 / 排名靠后1 / 未成候选0
+- 说明：三变体在聚合 6 仓 48/变体上均达标（copy 0.896 / const 0.854 / branch 0.896 recall@10；
+  not_candidate 0，未命中主要是 ranked_low），但单仓仍存在排序靠后（见上）。
 
 ## 提交级 AI 信号
 
-- 总提交 6027；AI 署名 **482（8.0%）**；署名是下界。
-- 信号：`{'ai_bot_author': 0, 'assisted_by': 15, 'claude_coauthor': 435, 'claude_code': 2, 'copilot': 47}`；AI 活跃月 15；可切人类/AI 期：**True**。
-- 规则文件：['.cursor/rules', 'AGENTS.md', 'CLAUDE.md']；分支前缀：['origin/claude/adoring-newton-vd5s6m', 'origin/claude/affectionate-cannon-y0kc82', 'origin/claude/animation-removal-alternative-2etfh1', 'origin/claude/api-consumer-verification-kfz1K', 'origin/claude/auto-close-prs-no-profile-pic-mjqpsy', 'origin/claude/bold-faraday-xncprq', 'origin/claude/budget-version-migration-compat-151jlr', 'origin/claude/dependabot-findings-m9pgmb', 'origin/claude/determined-feynman-st1y9z', 'origin/claude/fervent-keller-s6f2fq', 'origin/claude/fix-docker-build-error-WMfed', 'origin/claude/fix-issue-7410-LLLQ4', 'origin/claude/fix-issue-7667-DPXi3', 'origin/claude/fix-typescript-build-error-JPtZ5', 'origin/claude/github-issue-7988-5A5ly', 'origin/claude/great-mayer-KRvOk', 'origin/claude/intelligent-heisenberg-BSHJq', 'origin/claude/issue-8401-regression-test-9nw9l3', 'origin/claude/jolly-brown-c4ds2r', 'origin/claude/kind-euler-LVG3K', 'origin/claude/kind-mendel-btnsug', 'origin/claude/laughing-shannon-nw3jdz', 'origin/claude/llm-compatible-release-notes-t20Nr', 'origin/claude/lucid-franklin-eduy1k', 'origin/claude/lucid-ritchie-sfykot', 'origin/claude/mac-app-ios-publish-zjs1lz', 'origin/claude/mobile-performance-ideas-G9PAO', 'origin/claude/modernize-transactions-tanstack-orgrze', 'origin/claude/netlify-preview-comments-consolidate-9XPYa', 'origin/claude/pensive-dijkstra-7DYui', 'origin/claude/plan-ci-secure-context-OtEe1', 'origin/claude/pr-8027-review-feedback-mELuO', 'origin/claude/pr-8519-regression-testing-fhvrrh', 'origin/claude/project-thread-d5gpsw', 'origin/claude/quirky-cerf-v5qck7', 'origin/claude/react-native-ios-compilation-fcJh5', 'origin/claude/react-table-library-research-afx83z', 'origin/claude/relaxed-shannon-jusywa', 'origin/claude/serene-goldberg-58xv0', 'origin/claude/server-app-version-mismatch-HTCGv', 'origin/claude/sweet-albattani-7nseio', 'origin/claude/translation-download-refactor-jFRsO', 'origin/claude/verify-migration-guardrails-i82c8m', 'origin/claude/vigilant-tesla-aiiyos', 'origin/claude/wizardly-einstein-vi2wce', 'origin/claude/worker-error-serialization-9iqtl7', 'origin/claude/zealous-wozniak-e5pO0', 'origin/copilot/add-repository-configs-to-packages', 'origin/copilot/fix-failing-github-actions-job', 'origin/copilot/fix-failing-github-actions-job-compare', 'origin/copilot/sub-pr-6140', 'origin/cursor/resolve-pr-7449-ee11', 'origin/cursor/transaction-table-rewrite-f077']。
-- **AI 期 vs 人类期正样本比例：不报告**——正样本为 0，0/0 无意义；等有正样本后再比较。
+- 总提交 6027；AI 署名 482（8.0%）；署名是下界；AI 活跃月 15；可切期 True。
+- AI 期 vs 人类期：正样本 0，0/0 无意义，不比较。
+- 未跑真实模型 judge → 快照全未判断、override null。
 
 ## 评估与其他
 
-- 未跑真实模型 judge（按 owner 决定不做真模型端到端）→ 快照全部 `未判断`（`unjudged_ratio=1.0`），`ai_fork=0`，override rate `null`。
-- 参数对比（候选数）：`base_min2=836 / min3=705 / min4=620`。`min_shared=3/4` 尚无 precision/recall 数据证明收益，只作为候选建议，未改默认值。
+- 参数候选：base_min2=1024 / min3=825 / min4=691；`min_shared=3/4` 尚无 precision/recall 收益证明，未改默认值。
 
-## 可验证注入示例（真实代码）
+## 可验证案例
 
-见 [`injected-case.md`](injected-case.md)：在真实 `actual` 仓库的 `isPersistedPath` 同体重复对上注入一份改了常量的克隆（`'/documents'` → `'/documents-v2'`），merge 排序第 **9** 名（共 836 候选，recall@10 命中），`fieldset+samename`，score 0.775，证据 `fields:customPersistedRoot; literals:str:/documents`；输入 `/documents/x` 原实现 true、注入克隆 false。可人工独立核对。
+- 注入案例（明确标注 injected）：`injected-case.md` / `injected-case.json`——真实 `isPersistedPath` 同体重复克隆改常量 `'/documents'→'/documents-v2'`，当前排序第 16/1024、score 0.775。
+- 历史修复挖掘（真实 commit）：`historical-case.md` / `historical-case.json`——提交 `5359007d` 修 AQL `$`/`:` 转义在 `conditionsToAQL` 与 `evaluateClause` 两处漏改；dv 召回同组（fieldset 证据 `$gt/$gte/$lt/$lte`），排名 217/1024；`makeTagAqlRegex` 未被同组召回。

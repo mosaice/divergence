@@ -1,0 +1,68 @@
+{
+ "candidate": {
+  "cid": "c217",
+  "evidence": "fieldset:literals:str:$gt,str:$gte,str:$lt,str:$lte",
+  "extra": {
+   "has_literals": true,
+   "literal_diff": true,
+   "merged": {
+    "fieldset": {
+     "full_equal": false,
+     "has_literals": true,
+     "idf": 29.7394,
+     "literal_diff": true,
+     "literal_diff_signal": 1.0,
+     "shared": 4,
+     "shared_literals": 4,
+     "shared_symbols": 0,
+     "symbol_sim": 0.0
+    }
+   },
+   "norm_score": 0.5429,
+   "rank_strength": 0.4383,
+   "same_file": false,
+   "strength": 0.4433,
+   "truncated": false
+  },
+  "key": "2c9a2e0b80acd4c9",
+  "layers": [
+   "fieldset"
+  ],
+  "members": [
+   "packages/desktop-client/src/components/reports/spreadsheets/countFilteredIntervals.ts:102-124:matchesDateConstraint",
+   "packages/loot-core/src/server/forecast/forecast-filters.ts:163-267:evaluateClause",
+   "packages/loot-core/src/server/transactions/transaction-rules.ts:527-930:conditionsToAQL"
+  ],
+  "score": 0.4433,
+  "size": 3,
+  "sources": [
+   {
+    "evidence": "literals:str:$gt,str:$gte,str:$lt,str:$lte",
+    "extra": {
+     "full_equal": false,
+     "has_literals": true,
+     "idf": 29.7394,
+     "literal_diff": true,
+     "literal_diff_signal": 1.0,
+     "shared": 4,
+     "shared_literals": 4,
+     "shared_symbols": 0,
+     "symbol_sim": 0.0
+    },
+    "kind": "layer",
+    "name": "fieldset",
+    "score": 0.4433,
+    "version": 4
+   }
+  ]
+ },
+ "commit": "5359007d5bbfee60a99d88be3681a3d8fdffd857",
+ "commit_subject": "Fix filters, rules and schedules with a text condition that starts with `$` or `:` (#9869)",
+ "files": [
+  "packages/loot-core/src/server/forecast/forecast-filters.ts",
+  "packages/loot-core/src/server/transactions/transaction-rules.ts",
+  "packages/loot-core/src/shared/tags.ts",
+  "packages/loot-core/src/shared/query.ts"
+ ],
+ "rank": 217
+}

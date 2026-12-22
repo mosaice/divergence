@@ -1,7 +1,7 @@
 {
  "candidate_origin_all": {
-  "ai": 5,
-  "human": 444
+  "ai": 7,
+  "human": 598
  },
  "commits": {
   "ai_commits": 1,
@@ -29,82 +29,93 @@
   },
   "total_commits": 9270
  },
+ "consistency_50": {
+  "adjudicated_disagreements": 6,
+  "agreement": {
+   "agree": 44,
+   "agree_rate": 0.88,
+   "common": 50,
+   "kappa": 0.359
+  },
+  "disagreements": [
+   5,
+   6,
+   9,
+   34,
+   36,
+   49
+  ],
+  "final_consistent": 8,
+  "note": "rule-based independent double pass + adjudication; not independent human annotators",
+  "pass1_consistent": 2,
+  "pass2_consistent": 8,
+  "sample": 50
+ },
  "eval": {
   "by_layers": {
    "fieldset-only": {
-    "labeled": 75,
+    "labeled": 96,
     "positive": 0,
     "precision": 0.0
    },
    "samename-only": {
-    "labeled": 45,
+    "labeled": 24,
     "positive": 0,
     "precision": 0.0
    }
   },
   "by_origin": {
-   "ai": {
-    "labeled": 1,
-    "positive": 0,
-    "rate": 0.0
-   },
    "human": {
-    "labeled": 119,
+    "labeled": 120,
     "positive": 0,
     "rate": 0.0
    }
   },
   "by_same_file": {
    "cross_file": {
-    "labeled": 88,
+    "labeled": 92,
     "positive": 0,
     "precision": 0.0
    },
    "same_file": {
-    "labeled": 32,
+    "labeled": 28,
     "positive": 0,
     "precision": 0.0
    }
   },
   "by_score": {
    "0.5-0.8": {
-    "labeled": 56,
+    "labeled": 73,
     "positive": 0,
     "precision": 0.0
    },
    "<0.5": {
-    "labeled": 52,
+    "labeled": 28,
     "positive": 0,
     "precision": 0.0
    },
    ">=0.8": {
-    "labeled": 12,
+    "labeled": 19,
     "positive": 0,
     "precision": 0.0
    }
   },
   "by_size": {
    "2-3": {
-    "labeled": 86,
+    "labeled": 72,
     "positive": 0,
     "precision": 0.0
    },
    "4-6": {
-    "labeled": 24,
+    "labeled": 40,
     "positive": 0,
     "precision": 0.0
    },
    "7+": {
-    "labeled": 10,
+    "labeled": 8,
     "positive": 0,
     "precision": 0.0
    }
-  },
-  "label_agreement": {
-   "agree": 49,
-   "agree_rate": 0.98,
-   "common": 50,
-   "kappa": 0.6575
   },
   "labeled": 120,
   "override": {
@@ -143,90 +154,163 @@
   "states": {
    "一致": 0,
    "待复核": 0,
-   "未判断": 449,
+   "未判断": 605,
    "要处理": 0,
    "非分叉": 0
   },
-  "total": 449,
+  "total": 605,
   "unjudged_ratio": 1.0
  },
  "repo": "oscar",
  "scan": {
   "by_layers": {
-   "fieldset": 168,
+   "fieldset": 324,
    "samename": 281
   },
-  "candidates": 449,
+  "candidates": 605,
   "external_max_rss_mb": 1004.1,
   "index_sec": 6.92,
   "layers_sec": {
-   "fieldset@3": 0.23,
+   "fieldset@4": 0.23,
    "samename@1": 0.15
   },
-  "pipeline_peak_rss_mb": 176.8,
+  "pipeline_peak_rss_mb": 177.9,
   "source_membership": {
-   "fieldset": 168,
+   "fieldset": 324,
    "samename": 281
   },
-  "total_sec": 7.74,
+  "total_sec": 7.76,
   "truncated_candidates": 0
  },
  "sorting": {
-  "distinct_scores": 42,
-  "same_file": 7,
+  "distinct_scores": 21,
+  "same_file": 0,
   "samename_only": 0,
   "sat_1_0": 0,
-  "score_max": 0.8208,
-  "score_min": 0.3243,
-  "tier0_cross_file": 0
+  "score_max": 0.86,
+  "score_min": 0.5145
  },
  "synthetic": {
-  "found": 21,
-  "median_rank": 4,
+  "error_analysis": {
+   "10": {
+    "by_variant": {
+     "branch_change": {
+      "hit": 8,
+      "not_candidate": 0,
+      "ranked_low": 0
+     },
+     "const_change": {
+      "hit": 6,
+      "not_candidate": 1,
+      "ranked_low": 1
+     },
+     "copy": {
+      "hit": 8,
+      "not_candidate": 0,
+      "ranked_low": 0
+     }
+    },
+    "hit": 22,
+    "not_candidate": 1,
+    "ranked_low": 1
+   },
+   "25": {
+    "by_variant": {
+     "branch_change": {
+      "hit": 8,
+      "not_candidate": 0,
+      "ranked_low": 0
+     },
+     "const_change": {
+      "hit": 7,
+      "not_candidate": 1,
+      "ranked_low": 0
+     },
+     "copy": {
+      "hit": 8,
+      "not_candidate": 0,
+      "ranked_low": 0
+     }
+    },
+    "hit": 23,
+    "not_candidate": 1,
+    "ranked_low": 0
+   },
+   "50": {
+    "by_variant": {
+     "branch_change": {
+      "hit": 8,
+      "not_candidate": 0,
+      "ranked_low": 0
+     },
+     "const_change": {
+      "hit": 7,
+      "not_candidate": 1,
+      "ranked_low": 0
+     },
+     "copy": {
+      "hit": 8,
+      "not_candidate": 0,
+      "ranked_low": 0
+     }
+    },
+    "hit": 23,
+    "not_candidate": 1,
+    "ranked_low": 0
+   }
+  },
+  "found": 23,
+  "median_rank": 3,
   "mutated": {
    "branch_change": 8,
    "const_change": 8,
    "copy": 8
   },
   "planted": 24,
+  "pool": {
+   "consistent_members": 0,
+   "eligible_units": 54,
+   "fallback_units": 651,
+   "preferred_units": 0
+  },
   "recall_at": {
    "10": {
     "by_variant": {
-     "branch_change": 0.875,
-     "const_change": 0.875,
-     "copy": 0.875
+     "branch_change": 1.0,
+     "const_change": 0.75,
+     "copy": 1.0
     },
-    "hits": 21,
-    "overall": 0.875,
+    "hits": 22,
+    "overall": 0.9167,
     "total": 24
    },
    "25": {
     "by_variant": {
-     "branch_change": 0.875,
+     "branch_change": 1.0,
      "const_change": 0.875,
-     "copy": 0.875
+     "copy": 1.0
     },
-    "hits": 21,
-    "overall": 0.875,
+    "hits": 23,
+    "overall": 0.9583,
     "total": 24
    },
    "50": {
     "by_variant": {
-     "branch_change": 0.875,
+     "branch_change": 1.0,
      "const_change": 0.875,
-     "copy": 0.875
+     "copy": 1.0
     },
-    "hits": 21,
-    "overall": 0.875,
+    "hits": 23,
+    "overall": 0.9583,
     "total": 24
    }
   },
   "samples": 8,
-  "seconds": 2.77
+  "seconds": 3.22
  },
  "tuning_candidates": {
-  "base_min2": 449,
-  "min3": 337,
-  "min4": 312
+  "base_min2": 605,
+  "min3": 422,
+  "min4": 334
  }
 }

@@ -34,6 +34,10 @@ class SyntheticEvalTest(unittest.TestCase):
         self.assertEqual(doc["samples"], 2)
         self.assertGreaterEqual(doc["planted"], doc["samples"])
         self.assertEqual(set(doc["recall_at"]), {"10", "25", "50"})
+        self.assertIn("error_analysis", doc)
+        self.assertIn("copy", doc["error_analysis"]["10"]["by_variant"])
+        self.assertEqual(set(doc["error_analysis"]["10"]["by_variant"]["copy"]),
+                         {"hit", "ranked_low", "not_candidate"})
         for k in ("10", "25", "50"):
             self.assertIn("copy", doc["recall_at"][k]["by_variant"])
             self.assertIn("branch_change", doc["recall_at"][k]["by_variant"])

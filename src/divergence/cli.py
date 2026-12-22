@@ -50,7 +50,7 @@ def _print_json(doc):
 
 
 def _parse_algo_list(text, where):
-    """CLI 简写：'fieldset@3,samename' -> [{'name': 'fieldset', 'version': 2}, {'name': 'samename'}]"""
+    """CLI 简写：'fieldset@4,samename' -> [{'name': 'fieldset', 'version': 4}, {'name': 'samename'}]"""
     if not text:
         return None
     out = []

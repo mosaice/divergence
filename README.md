@@ -1,11 +1,15 @@
 # divergence
 
-> **Validation status (important)**: default algorithms after the sorting fix
-> (`fieldset@3` + `overlap@3`) were re-run on 6 real repos (`examples/real/`): top-50
-> labelled precision is **0/300 (0%)**, and a 120-item stratified sample per repo also
-> found no confirmed inconsistent case. **Do not claim high precision.** `examples/edge`
-> demonstrates capability coverage only; `examples/real/` is a negative-result / noise
-> report. `dv demo` (examples/shop) is the confirmed-divergence full chain
+> **Validation status (important)**: default algorithms with symbol/literal split
+> (`fieldset@4` + `overlap@4`) were re-run on 6 real repos (`examples/real/`): top-50
+> labelled precision is still **0/300 (0%)**, and a 120-item stratified sample per repo
+> found no confirmed native inconsistent case. **Do not claim high precision.**
+> Semi-synthetic injection into real duplicate groups gives recall@10 0.729/0.646/0.729
+> for copy/const/branch (const/branch meet ≥0.60; copy below 0.80 target; details in
+> `examples/real/README.md`), and a real historical fix
+> case is in `examples/real/actual/historical-case.md` (recalled but ranked 217/1024).
+> `examples/edge` demonstrates capability coverage only; `examples/real/` is a negative
+> result / noise report. `dv demo` (examples/shop) is the confirmed-divergence full chain
 > (scan → material pack → canned judge → report with file:line + diff); v1 compatibility
 > was removed per owner decision (no fallback).
 

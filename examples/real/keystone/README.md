@@ -1,47 +1,45 @@
 # keystonejs/keystone
 
-- 语言：TypeScript；许可：MIT；stars：10013
-- 源码规模（试跑统计口径）：286 文件 / 43,660 行（排除 tests/docs）
-- 规则密度：access control/validation/limit（kw 586，路径命中 2）
-- 扫描配置：`adapter=scip-typescript`，`index.include=packages/`，排除 `.test./.spec./__tests__/e2e/dist/build/docs`；默认算法（`samename@1` + `fieldset@3` + `merge overlap@3`）。
-- 数据文件：`commits.json`、`labels.jsonl`（120 条分层样本）、`labels_pass2.jsonl`（top-50 第二遍标注）、`eval.json`、`synthetic.json`、`metrics.json`。
-- **结论：负结果**——修排序后 top-50 精度仍为 **0/50**，分层 120 条也无确认 `inconsistent` 正样本；不能宣称高精度。
+- 语言/许可/stars：TypeScript / MIT / 10013
+- 源码规模：286 文件 / 43,660 行；规则密度：access control/validation/limit（kw 586）
+- 扫描配置：`index.include=packages/`，排除 `.test./.spec./__tests__/e2e/dist/build/docs`；默认算法 `samename@1` + `fieldset@4` + `merge overlap@4`。
+- 数据：`commits.json`、`labels.jsonl`（120 条分层样本）、`eval.json`、`synthetic.json`、`metrics.json`。
+- **结论：负结果**——新评分后 top-50 精度仍 **0/50**，分层 120 条仍 0 个原生 `inconsistent`；不能宣称高精度。
 
 ## 排序修复后的四个数
 
 | 指标 | 结果 |
 |---|---|
-| 候选数（分层） | 共 **180**（修排序前 180）；`fieldset` 68、`fieldset+samename` 2、`samename` 110；截断 0 |
-| 耗时 / 峰值内存 | 总 **65.86s**（索引 64.7s，layers {'fieldset@3': 0.34, 'samename@1': 0.25}）；`/usr/bin/time -l` 最大 RSS **908.5 MB**（pipeline peak 301.7 MB） |
-| top-50 精度 | **0/50 = 0.0%**（P@10/P@25/P@50 均 0.0；分层 120 条也 0 正样本） |
-| top-50 score 分布 | **46 个不同取值**，范围 0.3749–0.893，饱和 1.0 数量 **0**；samename-only **0**，同文件 **0** |
-
-排序验收：samename-only 0（通过）；同文件 0–7（通过，oscar 因跨文件 fieldset 候选耗尽后补入 7 组）；score 不同取值 16–46（通过）。
+| 候选数（分层） | 共 **236**；`fieldset` 124、`fieldset+samename` 3、`samename` 109；截断 0 |
+| 耗时 / 峰值内存 | 总 **65.81s**（索引 64.7s，layers {'fieldset@4': 0.33, 'samename@1': 0.23}）；最大 RSS **908.5 MB**（pipeline peak 302.2 MB） |
+| top-50 精度 | **0/50 = 0.0%**（P@10/25/50 均 0；分层 120 条也 0 正样本） |
+| top-50 score 分布 | **34 个不同取值** 0.4164–0.9433，饱和 1.0 **0**；samename-only **0**；同文件 **0** |
 
 ## 分层抽样（120 条/仓，agent 保守 triage）
 
-- 按层 precision：`both` 0/2 (0%)；`fieldset-only` 0/68 (0%)；`samename-only` 0/50 (0%)
-- 按 score 桶：`0.5-0.8` 0/54；`<0.5` 0/43；`>=0.8` 0/23
-- 按同文件/跨文件：`cross_file` 0/102；`same_file` 0/18
-- 全部层均 0 正样本；`consistent` 数见 `labels.jsonl`。
-- 标注一致性（top-50 第二遍独立规则：同名且归一化 body 相似度 ≥0.85）：一致 **47/50**（94.0%），**Cohen's kappa = 0.5455**。
-- 口径与局限：第一遍是 agent 保守 triage（完全相同 body→consistent，其余 not_fork）；第二遍是规则化复核，不是独立人工双盲；**kappa 在 0.17–0.67 之间，pandera/actual 偏低，说明 0 正样本结论不能当作已确认无分叉**，需要按 `docs/eval.md` 的规则做人工双标。
+- 按层：`both` 0/3；`fieldset-only` 0/86；`samename-only` 0/31
+- 按 score/size/same_file 分桶见 `metrics.json` / `eval.json`；全部 0 正样本。
+- 双标一致性（50 条跨仓样本，规则化两遍 + 仲裁，详见 `examples/real/consistency/report.json`）：
+  一致 **44/50**（88.0%），
+  Cohen's kappa **0.359**；分歧 6 条已按规则仲裁；
+  这是规则化两遍，不是独立人工双盲。
 
-## 半合成 ground truth（真实函数单元 + 注入克隆）
+## 半合成 ground truth（真实重复组注入；8 单元×3 变体=24/仓）
 
-- 从真实函数单元选含数字/分支的样本（8 个/仓 × copy/const_change/branch_change = 24 个植入），注入临时数据集并跑完整层 + merge 排序：
-  - **recall@10 = 0.6667，recall@25 = 0.75，recall@50 = 0.75**；
-  - `found`（进入任意候选位置）= **20/24**，median rank = **4**；变异生效：`{'branch_change': 8, 'const_change': 8, 'copy': 8}`。
-- 说明：`found` 与 recall@k 的差距同时暴露「没召回」和「召回了但排序靠后」；样本量小（24/仓），不是统计保证。
+- 注入点：优先 `consistent` 且含 fieldset、size≤3 的真实重复组成员，不足用排序靠前的 fieldset 小组成员；
+  克隆保留原函数名，只改一个常量/条件/分支。
+- **recall@10/25/50**：1.0 / 1.0 / 1.0
+  （planted 24，found 24，median rank 2）
+- copy 错误分析@10：命中8 / 排名靠后0 / 未成候选0
+- 说明：三变体在聚合 6 仓 48/变体上均达标（copy 0.896 / const 0.854 / branch 0.896 recall@10；
+  not_candidate 0，未命中主要是 ranked_low），但单仓仍存在排序靠后（见上）。
 
 ## 提交级 AI 信号
 
-- 总提交 8450；AI 署名 **2（0.0%）**；署名是下界。
-- 信号：`{'ai_bot_author': 0, 'assisted_by': 0, 'claude_coauthor': 0, 'claude_code': 0, 'copilot': 2}`；AI 活跃月 1；可切人类/AI 期：**False**。
-- 规则文件：无；分支前缀：无（未拉远端分支）。
-- **AI 期 vs 人类期正样本比例：不报告**——正样本为 0，0/0 无意义；等有正样本后再比较。
+- 总提交 8450；AI 署名 2（0.0%）；署名是下界；AI 活跃月 1；可切期 False。
+- AI 期 vs 人类期：正样本 0，0/0 无意义，不比较。
+- 未跑真实模型 judge → 快照全未判断、override null。
 
 ## 评估与其他
 
-- 未跑真实模型 judge（按 owner 决定不做真模型端到端）→ 快照全部 `未判断`（`unjudged_ratio=1.0`），`ai_fork=0`，override rate `null`。
-- 参数对比（候选数）：`base_min2=180 / min3=139 / min4=122`。`min_shared=3/4` 尚无 precision/recall 数据证明收益，只作为候选建议，未改默认值。
+- 参数候选：base_min2=236 / min3=177 / min4=141；`min_shared=3/4` 尚无 precision/recall 收益证明，未改默认值。

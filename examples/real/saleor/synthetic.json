@@ -1,47 +1,121 @@
 {
- "found": 17,
- "median_rank": 11,
+ "error_analysis": {
+  "10": {
+   "by_variant": {
+    "branch_change": {
+     "hit": 4,
+     "not_candidate": 1,
+     "ranked_low": 3
+    },
+    "const_change": {
+     "hit": 4,
+     "not_candidate": 1,
+     "ranked_low": 3
+    },
+    "copy": {
+     "hit": 4,
+     "not_candidate": 1,
+     "ranked_low": 3
+    }
+   },
+   "hit": 12,
+   "not_candidate": 3,
+   "ranked_low": 9
+  },
+  "25": {
+   "by_variant": {
+    "branch_change": {
+     "hit": 7,
+     "not_candidate": 1,
+     "ranked_low": 0
+    },
+    "const_change": {
+     "hit": 7,
+     "not_candidate": 1,
+     "ranked_low": 0
+    },
+    "copy": {
+     "hit": 7,
+     "not_candidate": 1,
+     "ranked_low": 0
+    }
+   },
+   "hit": 21,
+   "not_candidate": 3,
+   "ranked_low": 0
+  },
+  "50": {
+   "by_variant": {
+    "branch_change": {
+     "hit": 7,
+     "not_candidate": 1,
+     "ranked_low": 0
+    },
+    "const_change": {
+     "hit": 7,
+     "not_candidate": 1,
+     "ranked_low": 0
+    },
+    "copy": {
+     "hit": 7,
+     "not_candidate": 1,
+     "ranked_low": 0
+    }
+   },
+   "hit": 21,
+   "not_candidate": 3,
+   "ranked_low": 0
+  }
+ },
+ "found": 21,
+ "median_rank": 6,
  "mutated": {
   "branch_change": 8,
   "const_change": 8,
   "copy": 8
  },
  "planted": 24,
+ "pool": {
+  "consistent_members": 6,
+  "eligible_units": 142,
+  "fallback_units": 1230,
+  "preferred_units": 6
+ },
  "recall_at": {
   "10": {
    "by_variant": {
-    "branch_change": 0.125,
-    "const_change": 0.0,
-    "copy": 0.75
+    "branch_change": 0.5,
+    "const_change": 0.5,
+    "copy": 0.5
    },
-   "hits": 7,
-   "overall": 0.2917,
+   "hits": 12,
+   "overall": 0.5,
    "total": 24
   },
   "25": {
    "by_variant": {
-    "branch_change": 0.625,
-    "const_change": 0.375,
-    "copy": 0.75
+    "branch_change": 0.875,
+    "const_change": 0.875,
+    "copy": 0.875
    },
-   "hits": 14,
-   "overall": 0.5833,
+   "hits": 21,
+   "overall": 0.875,
    "total": 24
   },
   "50": {
    "by_variant": {
-    "branch_change": 0.75,
-    "const_change": 0.625,
-    "copy": 0.75
+    "branch_change": 0.875,
+    "const_change": 0.875,
+    "copy": 0.875
    },
-   "hits": 17,
-   "overall": 0.7083,
+   "hits": 21,
+   "overall": 0.875,
    "total": 24
   }
  },
  "repo": "saleor",
  "samples": 8,
- "seconds": 13.64,
+ "seconds": 14.47,
  "seed": 0,
  "variants": [
   "copy",

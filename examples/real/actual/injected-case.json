@@ -1,57 +1,73 @@
 {
  "behavior": "input '/documents/x': original isPersistedPath true; injected clone false (wrong root constant)",
  "candidate": {
-  "cid": "c009",
-  "evidence": "fieldset:fields:customPersistedRoot;literals:str:/documents | samename:name:isPersistedPath;files:3",
+  "cid": "c016",
+  "evidence": "samename:name:isPersistedPath;files:3 | fieldset:fields:customPersistedRoot",
   "extra": {
-   "has_literals": true,
+   "has_literals": false,
+   "literal_diff": false,
    "merged": {
     "fieldset": {
-     "has_literals": true,
+     "full_equal": true,
+     "has_literals": false,
      "idf": 14.0716,
-     "shared": 2
+     "literal_diff": false,
+     "literal_diff_signal": 0.0,
+     "shared": 2,
+     "shared_literals": 1,
+     "shared_symbols": 1,
+     "symbol_sim": 1.0
     }
    },
-   "norm_score": 0.9467,
+   "norm_score": 0.9587,
+   "rank_strength": 0.865,
    "same_file": false,
-   "strength": 0.775,
+   "strength": 0.85,
    "truncated": false
   },
-  "key": "45e0640a43aee317",
+  "key": "604655bd4ec70360",
   "layers": [
-   "fieldset",
-   "samename"
+   "samename",
+   "fieldset"
   ],
   "members": [
    "packages/loot-core/src/platform/server/fs/fs.legacy.ts:58-64:isPersistedPath",
    "packages/loot-core/src/platform/server/fs/fs.web.ts:35-41:isPersistedPath",
-   "packages/loot-core/src/platform/server/fs/injected.ts:35-41:isPersistedPath"
+   "packages/loot-core/src/platform/server/fs/injected.ts:35-41:isPersistedPath",
+   "packages/loot-core/src/platform/server/fs/fs.legacy.ts:66-75:_setDocumentDir",
+   "packages/loot-core/src/platform/server/fs/fs.web.ts:43-49:_setDocumentDir"
   ],
-  "score": 0.775,
-  "size": 3,
+  "score": 0.85,
+  "size": 5,
   "sources": [
-   {
-    "evidence": "fields:customPersistedRoot;literals:str:/documents",
-    "extra": {
-     "has_literals": true,
-     "idf": 14.0716,
-     "shared": 2
-    },
-    "kind": "layer",
-    "name": "fieldset",
-    "score": 0.775,
-    "version": 3
-   },
    {
     "evidence": "name:isPersistedPath;files:3",
     "kind": "layer",
     "name": "samename",
     "score": 0.6667,
     "version": 1
+   },
+   {
+    "evidence": "fields:customPersistedRoot",
+    "extra": {
+     "full_equal": true,
+     "has_literals": false,
+     "idf": 14.0716,
+     "literal_diff": false,
+     "literal_diff_signal": 0.0,
+     "shared": 2,
+     "shared_literals": 1,
+     "shared_symbols": 1,
+     "symbol_sim": 1.0
+    },
+    "kind": "layer",
+    "name": "fieldset",
+    "score": 0.85,
+    "version": 4
    }
   ]
  },
  "injected_path": "packages/loot-core/src/platform/server/fs/injected.ts",
  "mutation": "'/documents' -> '/documents-v2'",
- "rank": 9
+ "rank": 16
 }

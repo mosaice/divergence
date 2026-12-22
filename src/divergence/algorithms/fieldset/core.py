@@ -400,17 +400,30 @@ def score_pairs(data, params):
         rare[i] = 1
         idf[i] = math.log(float(n) / d) if d < n else 0.0
 
+    feat_kind = data["feat_kind"]
+    feat_sets = [set(fl) for fl in unit_feats]
+    sym_sets, lit_sets = [], []
+    sym_idf_sum = [0.0] * n
+    lit_idf_sum = [0.0] * n
+    for u, fl in enumerate(unit_feats):
+        ss, ls = set(), set()
+        for f in fl:
+            if not rare[f - 1]:
+                continue
+            if feat_kind[f - 1] == "lit":
+                ls.add(f); lit_idf_sum[u] += idf[f - 1]
+            else:
+                ss.add(f); sym_idf_sum[u] += idf[f - 1]
+        sym_sets.append(ss); lit_sets.append(ls)
+
     post = defaultdict(list)
-    unit_rare_idf_sum = [0.0] * n
+    unit_rare_idf_sum = [sym_idf_sum[u] + lit_idf_sum[u] for u in range(n)]
     for u, fl in enumerate(unit_feats):
         if not fl:
             continue
-        s = 0.0
         for f in fl:
             if rare[f - 1]:
                 post[f].append(u)
-                s += idf[f - 1]
-        unit_rare_idf_sum[u] = s
     cnt = {}
     for _f, us in post.items():
         L = len(us)
@@ -425,10 +438,9 @@ def score_pairs(data, params):
                 k = a * n + b if a < b else b * n + a
                 cnt[k] = cnt.get(k, 0) + 1
     min_shared = params["min_shared"]
-    feat_sets = [set(fl) for fl in unit_feats]
     scored = []
     for k, c in cnt.items():
-        if c < min_shared:
+        if c < 1:
             continue
         a, b = divmod(k, n)
         sa, sb = feat_sets[a], feat_sets[b]
@@ -439,21 +451,45 @@ def score_pairs(data, params):
             if f in sb and rare[f - 1]:
                 shared.append(f)
                 sidf += idf[f - 1]
-        if len(shared) < min_shared or sidf <= 0.0:
+        if not shared or sidf <= 0.0:
             continue
-        ta, tb = unit_rare_idf_sum[a], unit_rare_idf_sum[b]
-        if ta <= 0.0 or tb <= 0.0:
+        shared_sym = [f for f in shared if feat_kind[f - 1] != "lit"]
+        shared_lit = [f for f in shared if feat_kind[f - 1] == "lit"]
+        c_sym, c_lit = len(shared_sym), len(shared_lit)
+        if c_sym < 1 and c_lit < 1:
             continue
-        # 非饱和证据分：weighted Jaccard（相对并集）+ 共享稀有特征数 + 字面量加成。
-        # 不再用 min(sidf/ta, sidf/tb)：较小单元被完全覆盖时会恒为 1.0，排序失效。
-        union_idf = ta + tb - sidf
-        wj = sidf / union_idf if union_idf > 0 else 0.0
-        count_term = len(shared) / float(len(shared) + 2.0)
-        feat_kind = data["feat_kind"]
-        has_lit = any(feat_kind[f - 1] == "lit" for f in shared)
-        score = min(1.0, 0.45 * wj + 0.45 * count_term + (0.1 if has_lit else 0.0))
+        lit_a, lit_b = lit_sets[a], lit_sets[b]
+        literal_diff = bool(lit_a | lit_b) and lit_a != lit_b
+        evidence_count = c_sym + c_lit + (1 if literal_diff else 0)
+        if evidence_count < min_shared:
+            continue
+        sym_sidf = sum(idf[f - 1] for f in shared_sym)
+        sym_ta, sym_tb = sym_idf_sum[a], sym_idf_sum[b]
+        sym_union = sym_ta + sym_tb - sym_sidf
+        symbol_sim = sym_sidf / sym_union if sym_union > 0 else 0.0
+        lit_sidf = sum(idf[f - 1] for f in shared_lit)
+        lit_union = lit_idf_sum[a] + lit_idf_sum[b] - lit_sidf
+        literal_sim = lit_sidf / lit_union if lit_union > 0 else 0.0
+        base_sim = symbol_sim if sym_union > 0 else literal_sim
+        count_term = (c_sym + c_lit) / float(c_sym + c_lit + 2.0)
+        literal_diff_signal = 1.0 if literal_diff else 0.0
+        score = min(1.0, 0.45 * base_sim + 0.35 * literal_sim
+                    + 0.10 * count_term + 0.10 * literal_diff_signal)
         shared.sort(key=lambda f: -idf[f - 1])
-        scored.append((score, sidf, a, b, tuple(shared), has_lit))
+        sym_equal = sym_sets[a] == sym_sets[b]
+        lit_equal = lit_a == lit_b
+        meta = {
+            "shared": len(shared),
+            "shared_symbols": c_sym,
+            "shared_literals": c_lit,
+            "symbol_sim": round(symbol_sim, 4),
+            "literal_diff_signal": round(literal_diff_signal, 4),
+            "literal_diff": bool(literal_diff),
+            "full_equal": bool(sym_equal and lit_equal),
+            "idf": round(sidf, 4),
+            "has_literals": bool(lit_a | lit_b),
+        }
+        scored.append((score, sidf, a, b, tuple(shared), bool(lit_a | lit_b), meta))
     scored.sort(key=lambda x: (-x[0], -len(x[4]), -x[1]))
     pairs = scored[:params["top"]]
     return {"pairs": pairs, "rare": rare, "idf": idf,
@@ -469,7 +505,11 @@ def cluster(pairs, data, st, params):
     max_group = params["max_group"]
     rare = st["rare"]
     unit_feats = data["unit_feats"]
-    rare_sets = [{int(f) for f in fl if rare[int(f) - 1]} for fl in unit_feats]
+    feat_kind = data["feat_kind"]
+    sym_sets = [{int(f) for f in fl if rare[int(f) - 1] and feat_kind[int(f) - 1] != "lit"}
+                for fl in unit_feats]
+    lit_sets = [{int(f) for f in fl if rare[int(f) - 1] and feat_kind[int(f) - 1] == "lit"}
+                for fl in unit_feats]
 
     parent = {}
     members = {}
@@ -486,21 +526,27 @@ def cluster(pairs, data, st, params):
 
     def coherent(a, b):
         for u in a:
-            su = rare_sets[u]
+            su, lu = sym_sets[u], lit_sets[u]
             for v in b:
-                if len(su & rare_sets[v]) < min_shared:
+                sv, lv = sym_sets[v], lit_sets[v]
+                c_sym = len(su & sv)
+                c_lit = len(lu & lv)
+                if c_sym < 1 and c_lit < 1:
+                    return False
+                diff = bool(lu | lv) and lu != lv
+                if c_sym + c_lit + (1 if diff else 0) < min_shared:
                     return False
         return True
 
     accepted = []
     blocked = 0
-    for score, sidf, a, b, shared, has_lit in pairs:
+    for score, sidf, a, b, shared, has_lit, meta in pairs:
         for u in (a, b):
             parent.setdefault(u, u)
             members.setdefault(u, [u])
         ra, rb = find(a), find(b)
         if ra == rb:
-            accepted.append((score, sidf, a, b, shared, has_lit))
+            accepted.append((score, sidf, a, b, shared, has_lit, meta))
             continue
         ma, mb = members[ra], members[rb]
         if len(ma) + len(mb) > max_group or not coherent(ma, mb):
@@ -509,18 +555,17 @@ def cluster(pairs, data, st, params):
         parent[rb] = ra
         members[ra] = ma + mb
         members.pop(rb, None)
-        accepted.append((score, sidf, a, b, shared, has_lit))
+        accepted.append((score, sidf, a, b, shared, has_lit, meta))
 
     best = {}
     best_meta = {}
     comp_feats = defaultdict(lambda: defaultdict(int))
     shared_sample = {}
-    for score, sidf, a, _b, shared, has_lit in accepted:
+    for score, sidf, a, _b, shared, has_lit, meta in accepted:
         r = find(a)
         if score > best.get(r, -1.0):
             best[r] = score
-            best_meta[r] = {"shared": len(shared), "idf": round(sidf, 4),
-                            "has_literals": bool(has_lit)}
+            best_meta[r] = dict(meta)
         shared_sample.setdefault(r, shared)
         for f in shared:
             comp_feats[r][f] += 1
