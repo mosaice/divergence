@@ -106,3 +106,19 @@ same logic/copy-paste 等）找「同一修复跨多处相似实现」的提交�
 - 当前结果未达目标（recall@10 0.10、median 55），根因与调排序尝试见该 README；precision@10 见 `precision10.jsonl`（0/60 命中已知历史修复对）。
 - 自检噪声逐条归类：`examples/self-check/classification.md`（74 条，无确认同规则不同行为）。
 - 一致性报告含混淆矩阵与 raw agreement（88%）；独立人类双标未完成（本机无第二个认证标注者），当前为规则化两遍，标记 unverified。
+
+
+## 7. 独立双标与 R-A/R-B/R-C 仲裁规则
+
+- 独立双标材料：`examples/real/consistency/independent/`（两个独立 pi 会话，非 human double-blind；
+  worker A/B 互不通气、不读旧 labels）。A：inconsistent 6/consistent 4/not_fork 40；
+  B：3/1/46；一致 42/50=84%，Cohen's kappa 0.373；仲裁后 **inconsistent 1 / consistent 7 / not_fork 42**。
+- 旧单 agent 两遍基线的 `labels.jsonl` 已改名为 `labels_legacy.jsonl`（`legacy:true`）；新
+  `labels.jsonl` 只来自独立双标 `adjudicated.jsonl`（其余未标注）。旧 0/720 不再作为可信基线。
+- **R-A 组边界**：组内存在 ≥2 成员实现同一规则 → 组算 fork（consistency 看该子集）；
+  多出的无关成员记为「组污染 mixed」，不改变组标签但要求修 merge union。
+- **R-B inconsistent 边界**：结果/分支/条件/错误类型（code）不同 → inconsistent；
+  仅错误文案/日志措辞不同 → consistent（note 注明）。
+- **R-C 同规则 vs 并行实现**：per-type/per-provider/per-entity 同类实现，规则内容相同
+  （同条件/同阈值）→ 同规则；参数/规则按类型本就不同 → not_fork。
+- 唯一确认 inconsistent：`actual c075`（`examples/real/actual/real-case-c075.md`），top-100 内（rank 75）。

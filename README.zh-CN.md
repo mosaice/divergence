@@ -1,6 +1,6 @@
 # divergence
 
-> **验证状态（重要）**：符号/字面量分离的新评分默认算法（`fieldset@4` + `overlap@4`）在 6 个
+> **验证状态（重要）**：符号/字面量分离的新评分默认算法（`fieldset@4` + `overlap@5`）在 6 个
 > 真实仓库（`examples/real/`）上重跑：top-50 标注精度仍 **0/300（0%）**，每仓 120 条分层抽样
 > 也未确认到原生 `inconsistent` 正样本。**不能宣称高精度**。半合成注入（真实重复组）三变体
 > recall@10 为 copy 0.729 / const 0.646 / branch 0.729（const/branch 达标，copy 未达 0.80；见 `examples/real/README.md`）；真实历史修复案例见

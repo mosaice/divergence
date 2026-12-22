@@ -21,14 +21,14 @@ class RegistryTest(unittest.TestCase):
         names_ = {(r["name"], r["version"]) for r in rows}
         # 只注册当前（最新）版本，不保留旧版本实现
         self.assertEqual(names_, {("samename", 1), ("fieldset", 4),
-                                  ("name_sim", 1), ("overlap", 4)})
+                                  ("name_sim", 1), ("overlap", 5)})
         for r in rows:
             self.assertEqual(len(r["impl_sha"]), 12)
             self.assertTrue(r["title"])
             self.assertIsInstance(r["params"], dict)
         # 每个参数声明都是 Spec
         for kind, name, version in (("layer", "samename", 1), ("layer", "fieldset", 4),
-                                    ("layer", "name_sim", 1), ("merge", "overlap", 4)):
+                                    ("layer", "name_sim", 1), ("merge", "overlap", 5)):
             algo = algorithms.get(kind, name, version)
             for key, spec in algo.PARAMS.items():
                 self.assertIsInstance(spec, Spec, "%s.%s" % (name, key))
@@ -65,9 +65,9 @@ class RegistryTest(unittest.TestCase):
         # 行为版本仍记录在注册项里，但旧实现不注册、不兼容
         self.assertEqual(algorithms.get("layer", "samename").VERSION, 1)
         self.assertEqual(algorithms.get("layer", "fieldset").VERSION, 4)
-        self.assertEqual(algorithms.get("merge", "overlap").VERSION, 4)
+        self.assertEqual(algorithms.get("merge", "overlap").VERSION, 5)
         with self.assertRaises(algorithms.AlgorithmError):
-            algorithms.get("merge", "overlap", 3)
+            algorithms.get("merge", "overlap", 4)
 
 
 class ContractTest(unittest.TestCase):
@@ -388,6 +388,27 @@ class MergeV2Test(unittest.TestCase):
         self.assertTrue(cand["extra"]["truncated"])
         self.assertEqual(len(cand["extra"]["omitted"]), 3)
         self.assertIn("省略:", cand["evidence"])
+
+    def test_complete_link_group_merge_avoids_chain_pollution(self):
+        # G1~G2 (3/5=.6)、G2~G3 (3/5=.6)，但 G1~G3=2/6=.33 < .5；
+        # 旧连通分量会把三组合并成 {a..f}（引入无关 a/f），complete-link 不会。
+        def grp(name, mems):
+            return {"source": {"name": name, "version": 1},
+                    "group": {"members": mems, "score": 0.7, "evidence": "x"}}
+        groups = [
+            grp("fieldset", ["src/a.ts:1-2:a", "src/b.ts:1-2:b", "src/c.ts:1-2:c",
+                             "src/d.ts:1-2:d"]),
+            grp("samename", ["src/b.ts:1-2:b", "src/c.ts:1-2:c", "src/d.ts:1-2:d",
+                             "src/e.ts:1-2:e"]),
+            grp("name_sim", ["src/c.ts:1-2:c", "src/d.ts:1-2:d", "src/e.ts:1-2:e",
+                             "src/f.ts:1-2:f"]),
+        ]
+        out, _ = self._v2(groups)
+        cands = contract.validate_candidates(out["candidates"])
+        for cand in cands:
+            names = {m.rsplit(":", 1)[-1] for m in cand["members"]}
+            self.assertFalse("a" in names and "f" in names, names)
+        self.assertEqual(len(cands), 2)
 
     def test_duplicate_keys_are_dropped_and_output_stays_valid(self):
         # 同一文件多个同名定义（不同行号）会得到相同 member_key/key：只保留排序靠前的一条

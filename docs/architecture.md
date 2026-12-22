@@ -76,7 +76,7 @@ cli ─┬─ pipeline ─┬─ adapters ── indexfile
 | `algorithms/contract.py` | 输出格式合同：`normalize_group(s)`、`validate_candidate(s)` |
 | `algorithms/samename/v1.py` | 同名顶层定义层 |
 | `algorithms/fieldset/core.py` + `v2.py` | 同字段 + 字面量层：`extract / extract_literals / build_features / score_pairs / cluster` + 参数与注册 |
-| `algorithms/merge/overlap_v4.py` | merge：Jaccard 跨层合并、分层保覆盖截断（报告省略成员）、来源内分数归一化、排序、`cid/key`、`sources` |
+| `algorithms/merge/overlap_v5.py` | merge：Jaccard 跨层合并、分层保覆盖截断（报告省略成员）、来源内分数归一化、排序、`cid/key`、`sources` |
 | `algorithms/name_sim/v1.py` | 标识符 token containment 相似层（改名线索，opt-in，不进默认 layers） |
 | `profiles.py` | 语言档案：类型声明识别 + 签名扫描（核心唯一允许语言语法的地方；内置 `ts` / `py`） |
 | `adapters/*` | 索引产出：`scip-typescript`、`scip-python`、`prebuilt`（共享 `run_tool` 跑外部命令） |

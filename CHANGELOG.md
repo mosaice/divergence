@@ -3,7 +3,7 @@
 ## 未发布
 
 ### 破坏性变化（不保留兼容）
-- 候选算法只保留当前版本实现：`fieldset@4`、`overlap@4`、`name_sim@1`、`samename@1`。
+- 候选算法只保留当前版本实现：`fieldset@4`、`overlap@5`、`name_sim@1`、`samename@1`。
   旧版 `fieldset@1` / `overlap@1` 代码与注册已删除，配置里显式写 `"version": 1` 会报错；
   不提供旧版本切换或迁移代码。
 - `protocol.VERSIONS["bundle"]` 1→2（成员超上限时列出被省略成员 `文件:行:名字`），
@@ -15,7 +15,7 @@
   跳过模板字符串与正则字面量、TS `#private` 不当注释、Python `#` 注释、Python `//`
   不当注释；过滤 0/1/布尔/null）、同文件单元配对、complete-link 聚类防链式混合；
   诊断 `literals_missing_files` / `literals_truncated_units`。
-- `overlap@4`：跨层 Jaccard 重叠、按来源分层保覆盖截断并报告省略成员、
+- `overlap@5`：跨层 Jaccard 重叠、按来源分层保覆盖截断并报告省略成员、
   来源内分数归一化（组数 <5 时百分位与绝对分各半，单组用绝对分，避免误排序）；
   真实仓库验证修复：排序后按稳定 `key` 去重（同文件多个同名定义导致 key 冲突），
   去重后不足 2 个成员的组丢弃（`duplicate_keys_dropped` / `dropped_small` 诊断）。
@@ -37,12 +37,12 @@
   `merge/overlap_v1.py` / 旧 `fieldset/core.py`；`core_v2.py` 合并为 `fieldset/core.py`。
 - 修复 `literal_tokens` 解析缺陷、单组来源归一化误排序、`name_sim` 默认值抓不到
   文档示例、`name_sim` 合并重复计数、`bench._new_literal` 对 0/1 空变异。
-- 文档/协议示例同步到当前版本（`bundle: 2`、`fieldset@4`、`overlap@4`）。
+- 文档/协议示例同步到当前版本（`bundle: 2`、`fieldset@4`、`overlap@5`）。
 
 ### 排序修复与评估升级（PR #5 后续）
 - `fieldset@4`：配对/组 score 改为非饱和证据分（weighted Jaccard + 共享特征数 + 字面量加成），
   修复旧 `min(sidf/ta, sidf/tb)` 恒为 1.0；group extra 带 `shared/idf/has_literals`。
-- `overlap@4`：evidence tier（fieldset∩samename > fieldset > 其它；仅 samename 降后）→
+- `overlap@5`：evidence tier（fieldset∩samename > fieldset > 其它；仅 samename 降后）→
   跨文件优先（同文件降权）→ 证据分 → 字面量 → 归一化 → `size` 升序；候选 `score` 为证据强度，
   `extra` 标 `same_file/has_literals/strength`。
 - 评估：`dv eval` 增加分层 precision（layer/score/size/same_file/strata）与
@@ -56,7 +56,7 @@
   `literal_sim` 分开，`literal_diff_signal` 对字面量缺失/不同单独加分；不再用混合特征
   weighted Jaccard 让改常量拉低相似度；配对资格允许「共享符号 + 字面量差异」；group extra
   增加 `shared_symbols/shared_literals/symbol_sim/literal_diff_signal/full_equal`。
-- `overlap@4`：排序按证据强度 `rank_strength = strength - 0.005*(size-2)
+- `overlap@5`：排序按证据强度 `rank_strength = strength - 0.005*(size-2)
   + 0.03*(fieldset∩samename)`（size 弱惩罚），tier 只把无 fieldset 的 samename-only 降后；
   候选 extra 增加 `rank_strength`。
 - `scripts/synthetic_eval.py`：注入点改为真实重复组（consistent fieldset size≤3 + 排序靠前
@@ -65,12 +65,12 @@
 - `examples/real/consistency/`：50 条规则化两遍双标 + 分歧仲裁（一致 88%，kappa 0.359；
   非独立人工双标）；`actual/historical-case.md`：历史修复提交 5359007d（AQL 转义）被召回但
   排名 217/1024；`actual/injected-case.md` 更新为当前排序第 16/1024。
-- 真实仓库 top-50 精度仍 0/300（负结果基线保留）；自检基线随 fieldset@4/overlap@4 更新。
+- 真实仓库 top-50 精度仍 0/300（负结果基线保留）；自检基线随 fieldset@4/overlap@5 更新。
 
 ### 历史修复基准 + 噪声归类（PR #7 跟进）
 - `scripts/historical_bench.py` + `examples/real/historical/`：在 6 仓库历史中挖出 20 个
   「同一修复触及 ≥2 函数」的提交，替换 repair 相关文件为 `commit^` 版本重建索引后扫描；
-  结果（fieldset@4+overlap@4）：found 11/20，recall@10/25/50 = 0.10/0.25/0.25，median 55
+  结果（fieldset@4+overlap@5）：found 11/20，recall@10/25/50 = 0.10/0.25/0.25，median 55
   （目标 ≥0.5/≤30 未达标，诚实记录）；记录每条 case 的 matched/missing（漏第几处）与调排序尝试。
 - `examples/real/historical/README.md` 根因：9/20 函数仅共享对称但不同的字面量/1 个字段；
   同组候选常被 symbol-rich 并行后端压到 100+；score 调权（generic 惩罚/同名/literal_diff boost/
@@ -81,3 +81,16 @@
 - `examples/real/consistency/report.json` 补混淆矩阵与 raw agreement（88%，kappa 0.359）；
   说明无法启动两个独立人类标注者（codex 无认证），当前仍为规则化两遍，已标记未验证。
 - `examples/real/historical/precision10.jsonl`：6 仓 top-10 逐条规则/人工判，0/60 命中已知历史修复对。
+
+### 独立双标 + 真实正样本 c075 + merge 组污染修复
+- 独立双标落库 `examples/real/consistency/independent/`（两个独立 pi 会话，非 human double-blind）：
+  A 6/4/40、B 3/1/46、一致 42/50=84%（kappa 0.373）；仲裁后 inconsistent 1 / consistent 7 / not_fork 42。
+  唯一确认真实正样本：actual c075 `getSyncError`（分支/参数缺失，rank 75/1024，top-100 内），
+  写入 `examples/real/actual/real-case-c075.md`；旧 labels 改名 `labels_legacy.jsonl`（legacy:true），
+  新 `labels.jsonl` 仅采用独立双标 sample；旧 0/720 降级 legacy。
+- `R-A/R-B/R-C` 三条仲裁规则写入 `docs/eval.md`；`precision10.jsonl` 改为 labels 口径（top-10 已覆盖
+  仅 4 条/unlabeled 56，precision 0/4）；历史基准只报 recall（cancel 旧 0/60 错口径）。
+- `overlap@5`：跨层 merge 改 cluster 级 **complete-link**（两 cluster 内任意两条来源组两两重叠
+  ≥阈值才合并），修复组污染链式合并；`fieldset@4` 不变；219 tests（+1 组污染测试）OK；自检 74/74。
+- 历史基准（overlap@5）：found 11/20，recall@10 0.10、@25 0.25、@50 0.25，median 55；
+  c075 rank 75，仍未进 top-10（目标未达，如实记录）。

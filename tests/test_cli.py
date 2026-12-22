@@ -94,7 +94,7 @@ class CliTest(unittest.TestCase):
         rows = json.loads(p.stdout)
         kinds = {(r["kind"], r["name"], r["version"]) for r in rows}
         self.assertEqual(kinds, {("layer", "samename", 1), ("layer", "fieldset", 4),
-                                 ("layer", "name_sim", 1), ("merge", "overlap", 4)})
+                                 ("layer", "name_sim", 1), ("merge", "overlap", 5)})
         latest = {}
         for r in rows:
             self.assertEqual(len(r["impl_sha"]), 12)
@@ -104,7 +104,7 @@ class CliTest(unittest.TestCase):
         self.assertTrue(all(latest.values()), latest)
         p = dv(self.repo, "layers")
         self.assertIn("samename@1", p.stdout)
-        self.assertIn("overlap@4", p.stdout)
+        self.assertIn("overlap@5", p.stdout)
 
         p = dv(self.repo, "adapters", "--json")
         names = [r["name"] for r in json.loads(p.stdout)]
@@ -212,7 +212,7 @@ class CliTest(unittest.TestCase):
         self.assertEqual([(l["name"], l["version"]) for l in info["layers"]],
                          [("samename", 1)])
         self.assertEqual(info["candidates"], 1)
-        p = self._scan("--layers", "fieldset@4", "--merge", "overlap@4", "--json")
+        p = self._scan("--layers", "fieldset@4", "--merge", "overlap@5", "--json")
         info = json.loads(p.stdout)
         self.assertEqual([l["name"] for l in info["layers"]], ["fieldset"])
         # 复用索引
@@ -456,7 +456,7 @@ class CliTest(unittest.TestCase):
             "merge": {"name": "overlap", "params": {"max_members": 7}},
         })
         p = dv(self.repo, "scan", "--index", "index.json", "--quiet", "--json",
-               "--layers", "fieldset@4", "--merge", "overlap@4")
+               "--layers", "fieldset@4", "--merge", "overlap@5")
         self.assertEqual(p.returncode, 0, p.stderr)
         info = json.loads(p.stdout)
         self.assertEqual(info["layers"][0]["params"]["top"], 3)
@@ -483,14 +483,14 @@ class CliTest(unittest.TestCase):
         self._scan()
         ldir = os.path.join(self.repo, ".divergence", "work", "20-layers")
         self.assertEqual(sorted(os.listdir(ldir)),
-                         ["fieldset@4", "merge-overlap@4", "samename@1"])
+                         ["fieldset@4", "merge-overlap@5", "samename@1"])
         with open(os.path.join(ldir, "fieldset@4", "junk.txt"), "w") as fh:
             fh.write("x")
         p = dv(self.repo, "scan", "--index", "index.json", "--layers", "samename@1",
                "--quiet")
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertEqual(sorted(os.listdir(ldir)),
-                         ["merge-overlap@4", "samename@1"])
+                         ["merge-overlap@5", "samename@1"])
         with open(os.path.join(ldir, "samename@1", "stale.txt"), "w") as fh:
             fh.write("x")
         self._scan()
