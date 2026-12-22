@@ -295,7 +295,7 @@ class SingleSourceTest(unittest.TestCase):
         self.assertEqual(d["bundle"], {})
         for entry in d["layers"]:
             self.assertNotIn("params", entry)
-            self.assertNotIn("version", entry)   # 默认跟最高版本（不写死版本号）
+            self.assertNotIn("version", entry)   # 默认跟当前版本（不写死版本号）
         self.assertEqual(d["merge"], {"name": "overlap"})
         self.assertNotIn("fieldset", d)
 
@@ -344,7 +344,7 @@ class SingleSourceTest(unittest.TestCase):
             self.assertEqual(a.name, n)
             for m in ("available", "version", "build"):
                 self.assertTrue(callable(getattr(a, m)))
-        self.assertEqual(algorithms.names("layer"), ["fieldset", "samename"])
+        self.assertEqual(algorithms.names("layer"), ["fieldset", "name_sim", "samename"])
         self.assertEqual(algorithms.names("merge"), ["overlap"])
         for kind in ("layer", "merge"):
             for row in algorithms.describe(kind):
@@ -353,8 +353,8 @@ class SingleSourceTest(unittest.TestCase):
                 for k, v in row["params"].items():
                     self.assertIn("default", v, "%s.%s" % (row["name"], k))
                     self.assertIn("type", v)
-        for kind, name, version in (("layer", "samename", 1), ("layer", "fieldset", 1),
-                                    ("merge", "overlap", 1)):
+        for kind, name, version in (("layer", "samename", 1), ("layer", "fieldset", 2),
+                                    ("merge", "overlap", 2)):
             algo = algorithms.get(kind, name, version)
             for k, spec in algo.PARAMS.items():
                 self.assertIsInstance(spec, Spec)

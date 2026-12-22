@@ -25,7 +25,7 @@
 <repo>/.divergence/
   work/
     10-index/                    scip.json  meta.json
-    20-layers/<name>@<版本>/      diagnostics.json (+ artifacts：pairs.tsv/groups.tsv/units.tsv 等)
+    20-layers/<name>@<版本>/      diagnostics.json (+ 可选 artifacts 文本)
     20-layers/merge-<name>@<版本>/ diagnostics.json
     30-candidates/               candidates.jsonl  candidates.tsv
     40-bundles/                  <key>.md …  bundles.json
@@ -45,21 +45,21 @@
 
 ```json
 {
- "versions": {"candidates": 2, "bundle": 1, "judge": 1, "snapshot": 2},
+ "versions": {"candidates": 2, "bundle": 2, "judge": 1, "snapshot": 2},
  "repo": "...", "commit": "<sha>", "branch": "main",
  "adapter": "scip-typescript", "adapter_version": "…",
  "algorithms": {
    "layers": [{"name": "samename", "version": 1, "params": {"min_files": 2}, "impl_sha": "…"},
-              {"name": "fieldset", "version": 1, "params": {"top": 2000, "…": "…"}, "impl_sha": "…"}],
-   "merge": {"name": "overlap", "version": 1, "params": {"cross_layer_overlap_min": 0.5,
+              {"name": "fieldset", "version": 2, "params": {"top": 2000, "…": "…"}, "impl_sha": "…"}],
+   "merge": {"name": "overlap", "version": 2, "params": {"cross_layer_overlap_min": 0.5,
                                                           "max_members": 30}, "impl_sha": "…"}
  },
  "fingerprint": "61fefb81d13c",
- "bundle": {"context": 15, "member_lines": 120, "max_members": 8, "max_lines": 900,
+ "bundle": {"context": 15, "member_lines": 120, "max_members": 16, "max_lines": 900,
             "types": true, "limit": 0},
  "index": {"include": ["src/", "scripts/"], "exclude": ["…"], "profile": "ts"},
  "counts": {"candidates": 1, "bundles": 1},
- "timings": {"index_sec": 0.0, "layers_sec": {"samename@1": 0.0, "fieldset@1": 0.0},
+ "timings": {"index_sec": 0.0, "layers_sec": {"samename@1": 0.0, "fieldset@2": 0.0},
              "merge_sec": 0.0, "bundles_sec": 0.0, "total_sec": 0.0},
  "peak_rss_mb": 27.8,
  "finished_at": "…"
@@ -78,7 +78,7 @@ bundle 的 `context/member_lines/max_members/max_lines/types`。**不含** `adap
 ```json
 {"cid":"c001","key":"933eaa169efe2ff0",
  "layers":["fieldset","samename"],
- "sources":[{"kind":"layer","name":"fieldset","version":1,"score":1.0,
+ "sources":[{"kind":"layer","name":"fieldset","version":2,"score":1.0,
              "evidence":"fields:heightTwips,heightRule"},
             {"kind":"layer","name":"samename","version":1,"score":0.6667,
              "evidence":"name:rowHeightPx;files:3"}],
@@ -98,18 +98,20 @@ bundle 的 `context/member_lines/max_members/max_lines/types`。**不含** `adap
 | `size` | 成员数（= `len(members)`） |
 | `evidence` | 各来源证据串，`名字:证据` 用 ` \| ` 连接 |
 | `members` | 成员串 `<相对路径>:<起>-<止>:<名字>`，1 基含首尾；排序去重 |
-| `extra` | 可选；merge 写的 `{"merged": {层: {...}}, "truncated": bool}` |
+| `extra` | 可选；merge 写的 `{"merged": {层: {...}}, "truncated": bool, "norm_score": float, "omitted": [...]?}` |
 
 `candidates.tsv` 同内容的表格式：`cid / key / layers(含版本) / score / size / evidence / members(;分隔)`。
 
-## merge（阶段 3）语义（默认 `overlap@1`；参数见 `docs/algorithm.md`）
+## merge（阶段 3）语义（`overlap@2`；参数见 `docs/algorithm.md`）
 
 1. 成员按「文件:名字」比对（行号不参与）。
-2. 不同来源（name@version 不同）的组重叠 ≥ `cross_layer_overlap_min`（默认 0.5）
-   并成一组（可传递）；同来源不合并。
+2. 不同来源（name@version 不同）的组用 **Jaccard**（`|交|/|并|`）重叠 ≥
+   `cross_layer_overlap_min`（默认 0.5）并成一组（可传递）；同来源不合并。
 3. 成员取并集（按「文件:名字」去重，保留先出现的一处行号）；超过 `max_members`（默认 30）
-   按“出现在几个来源”降序截断，`evidence` 写 `成员并集截断:N->M`，`extra.truncated=true`。
-4. 排序：来源数降序 → 最高分降序 → 成员数降序 → 成员串；依次编号 `cid`。
+   时按来源分层轮转保覆盖，`evidence` 写 `成员并集截断:N->M;省略:…`，被省略成员写入
+   `extra.omitted`，`extra.truncated=true`。
+4. 排序：来源数降序 → 来源内归一化分降序（组数 ≥5 用百分位；<5 与绝对分各半；单组用绝对分）
+   → 最高原始分降序 → 成员数降序 → 成员串；依次编号 `cid`。
 
 ## 判断落盘（阶段 5）
 

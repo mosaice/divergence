@@ -80,14 +80,16 @@ class DemoTest(unittest.TestCase):
 
     def test_shop_bench_baseline(self):
         shop = os.path.join(ROOT, "examples", "shop")
-        p = dv(shop, "bench", "--index", os.path.join(shop, "scip.json"),
+        p = dv(shop, "bench", "--repo", shop, "--index", os.path.join(shop, "scip.json"),
                "--json", "--quiet")
         self.assertEqual(p.returncode, 0, p.stderr)
         report = json.loads(p.stdout)
-        self.assertEqual(report["recall"]["fieldset@1"]["by_variant"],
-                         {"copy": 1.0, "rename": 1.0})
+        self.assertEqual(report["recall"]["fieldset@2"]["by_variant"],
+                         {"copy": 1.0, "rename": 1.0, "rename_fields": 1.0,
+                          "const_change": 1.0, "rename_fields_const": 0.25})
         self.assertEqual(report["recall"]["samename@1"]["by_variant"],
-                         {"copy": 1.0, "rename": 0.0})
+                         {"copy": 1.0, "rename": 0.0, "rename_fields": 0.0,
+                          "const_change": 0.0, "rename_fields_const": 0.0})
         self.assertEqual(report["clone_units"], 4)
 
 

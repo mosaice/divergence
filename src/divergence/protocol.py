@@ -10,7 +10,7 @@
 # 命名协议版本：每类数据的结构版本，互不牵动
 VERSIONS = {
     "candidates": 2,   # candidates.jsonl（含 sources）
-    "bundle": 1,       # 材料包 Markdown
+    "bundle": 2,       # 材料包 Markdown（v2：截断时列出被省略成员）
     "judge": 1,        # 判断 JSON 字段集
     "snapshot": 2,     # 快照 meta / forks 条目（含 versions/algorithms/sources）
 }

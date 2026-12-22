@@ -3,6 +3,9 @@
 参数默认值在 `PARAMS`（唯一来源）；渲染时传入 `params.resolve` 后的完整参数。
 文件名 `<key>.md`，内容不依赖 cid（cid 只是展示位置号），所以换算法/换顺序重排 cid
 不会让已有的判断无谓失效——材料没变，`bundle_sha` 就不变。
+
+成员超上限时**列出被省略成员的 `文件:行:名字`**，不让 judge 在不知情下判断
+（`VERSIONS["bundle"] == 2`；默认 `max_members=16`）。
 """
 import hashlib
 import os
@@ -16,7 +19,7 @@ from .params import Spec
 PARAMS = {
     "context": Spec(int, 15, min=0, doc="成员本体前后各带几行上下文"),
     "member_lines": Spec(int, 120, min=1, doc="每个成员本体最多显示几行"),
-    "max_members": Spec(int, 8, min=1, doc="最多列几个成员"),
+    "max_members": Spec(int, 16, min=1, doc="最多列几个成员（超出时列出被省略者）"),
     "max_lines": Spec(int, 900, min=10, doc="整包上限（不含类型定义一节）"),
     "types": Spec(bool, True, doc="末尾是否带类型定义一节"),
     "limit": Spec(int, 0, min=0, doc="只给前 N 个候选写材料包（0=全部）"),
@@ -98,13 +101,18 @@ def render(repo, cand, params, type_index=None):
     def assemble(count):
         note = []
         if len(members) > count:
-            note = ["（共 %d 个成员，下面只列前 %d 个）" % (len(members), count), ""]
+            omitted = members[count:]
+            shown_omitted = "、".join(omitted[:30]) + ("…" if len(omitted) > 30 else "")
+            note = ["（共 %d 个成员，下面只列前 %d 个；未列出：%s）"
+                    % (len(members), count, shown_omitted), ""]
         out = head + note
         for block in blocks[:count]:
             out.extend(block)
         if count < len(blocks):
-            out.append("（整包 %d 行上限，后续 %d 个成员未列出）"
-                       % (max_lines, len(blocks) - count))
+            rest = members[count:]
+            out.append("（整包 %d 行上限，后续 %d 个成员未列出：%s）"
+                       % (max_lines, len(blocks) - count,
+                          "、".join(rest[:30]) + ("…" if len(rest) > 30 else "")))
             out.append("")
         return out
 

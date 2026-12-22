@@ -28,12 +28,13 @@ class BenchTest(unittest.TestCase):
         report = json.loads(p.stdout)
         self.assertEqual(report["seed"], 0)
         self.assertGreaterEqual(report["clone_units"], 2)
-        self.assertEqual(report["clone_docs"], report["clone_units"] * 2)
-        self.assertEqual(set(report["recall"]), {"fieldset@1", "samename@1"})
+        self.assertEqual(report["clone_docs"],
+                         report["clone_units"] * len(report["variants"]))
+        self.assertEqual(set(report["recall"]), {"fieldset@2", "samename@1"})
         same = report["recall"]["samename@1"]
         self.assertEqual(same["by_variant"]["rename"], 0.0)   # 同名层抓不到改名
         self.assertGreater(same["by_variant"]["copy"], 0.0)
-        fs = report["recall"]["fieldset@1"]
+        fs = report["recall"]["fieldset@2"]
         self.assertGreater(fs["by_variant"]["copy"], 0.0)
         self.assertGreater(fs["overall"], 0.0)
         for label in report["recall"]:
@@ -70,11 +71,14 @@ class BenchTest(unittest.TestCase):
         """字段不算单元后：夹具里 3 个函数单元；预期精确分数。"""
         report = json.loads(self._bench("--json").stdout)
         self.assertEqual(report["clone_units"], 3)
-        self.assertEqual(report["clone_docs"], 6)
+        self.assertEqual(report["clone_docs"],
+                         report["clone_units"] * len(report["variants"]))
         self.assertEqual(report["recall"]["samename@1"]["by_variant"],
-                         {"copy": 1.0, "rename": 0.0})
-        self.assertEqual(report["recall"]["fieldset@1"]["by_variant"],
-                         {"copy": 0.6667, "rename": 0.6667})
+                         {"copy": 1.0, "rename": 0.0, "rename_fields": 0.0,
+                          "const_change": 0.0, "rename_fields_const": 0.0})
+        self.assertEqual(report["recall"]["fieldset@2"]["by_variant"],
+                         {"copy": 0.6667, "rename": 0.6667, "rename_fields": 0.6667,
+                          "const_change": 0.6667, "rename_fields_const": 0.0})
 
     def test_labels_ignore_orphan_and_stale(self):
         p = dv(self.repo, "scan", "--index", "index.json", "--quiet")
@@ -110,10 +114,10 @@ class BenchTest(unittest.TestCase):
         with open(os.path.join(self.repo, "divergence.json"), "w", encoding="utf-8") as fh:
             json.dump({"layers": [{"name": "fieldset",
                                    "params": {"min_shared": 5}}]}, fh)
-        p = self._bench("--json", "--layers", "fieldset@1")
+        p = self._bench("--json", "--layers", "fieldset@2")
         self.assertEqual(p.returncode, 0, p.stderr)
         report = json.loads(p.stdout)
-        self.assertEqual(report["recall"]["fieldset@1"]["overall"], 0.0)
+        self.assertEqual(report["recall"]["fieldset@2"]["overall"], 0.0)
 
     def test_errors(self):
         p = dv(self.repo, "bench", "--index", "nope.json", "--quiet")
