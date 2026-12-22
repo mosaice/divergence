@@ -66,9 +66,10 @@ def extract(iter_docs, keep):
         if not local_units:
             continue
         local_units.sort(key=lambda u: (u[0], -u[1]))
-        order = sorted(range(len(occs)),
-                       key=lambda i: (occs[i]["range"][0],
-                                      occs[i]["range"][1] if len(occs[i]["range"]) > 1 else 0))
+        order = sorted(
+            (i for i in range(len(occs)) if occs[i].get("range")),
+            key=lambda i: (occs[i]["range"][0],
+                           occs[i]["range"][1] if len(occs[i]["range"]) > 1 else 0))
         stack = []
         ui = 0
         nu = len(local_units)
@@ -107,10 +108,14 @@ _COMMON_LITERALS = frozenset({
     "0", "1", "true", "false", "null", "undefined", "none", "",
 })
 _NUM_RE = re.compile(
-    r"0[xX][0-9a-fA-F_]+|0[bB][01_]+|0[oO][0-7_]+|\d[\d_]*(?:\.\d+)?(?:[eE][+-]?\d+)?")
+    r"0[xX][0-9a-fA-F_]+|0[bB][01_]+|0[oO][0-7_]+|"
+    r"(?:\d[\d_]*(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?"
+)
 _MAX_UNIT_LINES = 400
 _REGEX_PREV = set("=(:,[!&|?{};+-*%<>~^")
 _SIGN_KEYWORDS = frozenset({"return", "case", "yield", "throw", "in", "of", "new"})
+_ESCAPES = {"n": "\n", "t": "\t", "r": "\r", "\\": "\\", "'": "'", '"': '"'}
+_MAX_DECIMAL_EXP = 30
 
 
 def _number_value(tok):
@@ -128,12 +133,19 @@ def _number_value(tok):
         return None
 
 
+def _fmt_decimal(val):
+    norm = val.normalize()
+    if -_MAX_DECIMAL_EXP <= norm.adjusted() <= _MAX_DECIMAL_EXP:
+        return format(norm, "f")
+    return str(norm)
+
+
 def _norm_number(tok):
     val = _number_value(tok)
     if val is None:
         return None
     if isinstance(val, Decimal):
-        return format(val.normalize(), "f")
+        return _fmt_decimal(val)
     return str(val)
 
 
@@ -147,24 +159,40 @@ def bump_number(tok):
         return None
     out = val + (2 if val in (0, 1) else 1)
     if isinstance(out, Decimal):
-        return format(out.normalize(), "f")
+        return _fmt_decimal(out)
     return str(out)
 
 
 def literal_tokens(lines, hash_comments=False):
     """从一个单元源码行里取数字 / 字符串字面量集合。
 
-    - `hash_comments=True`（Python 文件）时 `#` 才是行注释；TS 的 `this.#priv` 不当注释
+    - `hash_comments=True`（Python 文件）时 `#` 才是行注释，并跳过三引号 docstring/字符串；
+      TS 的 `this.#priv` 不当注释
     - 跳过正则字面量 `/.../`（避免 `/"/` 吞掉整行）
-    - 支持 0xFF / 1_000 / 1e3；保留负号（`-0.13` 与 `0.13` 不同；`a-1` 不误判为 -1）
+    - 支持 0xFF / 1_000 / 1e3 / .5；保留负号（`-0.13` 与 `0.13` 不同；`a-1` 不误判为 -1）
     - 模板字符串（含跨行）整体跳过，口径一致
     """
     out = set()
     in_block = False
     in_template = False
+    in_triple = None
     for line in lines:
         j = 0
         n = len(line)
+        # Python 跨行三引号字符串 / docstring：直接跳过
+        if in_triple is not None:
+            k = 0
+            while k < n:
+                if line[k] == "\\":
+                    k += 2
+                    continue
+                if line.startswith(in_triple, k):
+                    j = k + 3
+                    in_triple = None
+                    break
+                k += 1
+            if in_triple is not None:
+                continue
         # 跨行模板字符串：找到收尾的反引号前都跳过
         if in_template:
             k = 0
@@ -228,6 +256,23 @@ def literal_tokens(lines, hash_comments=False):
                 # TS 私有成员 `#name` 在标识符前：跳过 `#` 继续扫
                 j += 1
                 continue
+            if hash_comments and ch in "'\"" and line.startswith(ch * 3, j):
+                delim = ch * 3
+                j += 3
+                closed = False
+                while j < n:
+                    if line[j] == "\\":
+                        j += 2
+                        continue
+                    if line.startswith(delim, j):
+                        j += 3
+                        closed = True
+                        break
+                    j += 1
+                if not closed:
+                    in_triple = delim
+                    break
+                continue
             if ch in "'\"":
                 quote = ch
                 j += 1
@@ -236,7 +281,8 @@ def literal_tokens(lines, hash_comments=False):
                     c = line[j]
                     if c == "\\":
                         if j + 1 < n:
-                            buf.append(line[j + 1])
+                            nxt = line[j + 1]
+                            buf.append(_ESCAPES.get(nxt, nxt))
                         j += 2
                         continue
                     if c == quote:
@@ -264,7 +310,12 @@ def literal_tokens(lines, hash_comments=False):
                     in_template = True          # 跨行模板字符串：后续行继续跳过
                     break
                 continue
-            if ch.isdigit() or (ch == "-" and j + 1 < n and line[j + 1].isdigit()):
+            is_dot_num = (ch == "." and j + 1 < n and line[j + 1].isdigit()
+                          and (j == 0 or not (line[j - 1].isalnum() or line[j - 1] in "_$")))
+            is_neg_num = (ch == "-" and j + 1 < n and (
+                line[j + 1].isdigit()
+                or (line[j + 1] == "." and j + 2 < n and line[j + 2].isdigit())))
+            if ch.isdigit() or is_dot_num or is_neg_num:
                 start_j = j
                 neg = False
                 if ch == "-":
@@ -417,7 +468,6 @@ def score_pairs(data, params):
         sym_sets.append(ss); lit_sets.append(ls)
 
     post = defaultdict(list)
-    unit_rare_idf_sum = [sym_idf_sum[u] + lit_idf_sum[u] for u in range(n)]
     for u, fl in enumerate(unit_feats):
         if not fl:
             continue
@@ -459,7 +509,7 @@ def score_pairs(data, params):
         if c_sym < 1 and c_lit < 1:
             continue
         lit_a, lit_b = lit_sets[a], lit_sets[b]
-        literal_diff = bool(lit_a | lit_b) and lit_a != lit_b
+        literal_diff = bool(lit_a) and bool(lit_b) and lit_a != lit_b
         evidence_count = c_sym + c_lit + (1 if literal_diff else 0)
         if evidence_count < min_shared:
             continue
@@ -470,11 +520,14 @@ def score_pairs(data, params):
         lit_sidf = sum(idf[f - 1] for f in shared_lit)
         lit_union = lit_idf_sum[a] + lit_idf_sum[b] - lit_sidf
         literal_sim = lit_sidf / lit_union if lit_union > 0 else 0.0
-        base_sim = symbol_sim if sym_union > 0 else literal_sim
         count_term = (c_sym + c_lit) / float(c_sym + c_lit + 2.0)
         literal_diff_signal = 1.0 if literal_diff else 0.0
-        score = min(1.0, 0.45 * base_sim + 0.35 * literal_sim
-                    + 0.10 * count_term + 0.10 * literal_diff_signal)
+        if sym_union > 0:
+            score = min(1.0, 0.45 * symbol_sim + 0.35 * literal_sim
+                        + 0.10 * count_term + 0.10 * literal_diff_signal)
+        else:
+            score = min(1.0, 0.55 * literal_sim + 0.15 * count_term
+                        + 0.10 * literal_diff_signal)
         shared.sort(key=lambda f: -idf[f - 1])
         sym_equal = sym_sets[a] == sym_sets[b]
         lit_equal = lit_a == lit_b
@@ -495,8 +548,7 @@ def score_pairs(data, params):
     return {"pairs": pairs, "rare": rare, "idf": idf,
             "candidate_pairs": len(cnt), "passing": len(scored),
             "units": n, "features_total": nfeat, "dropped": dropped,
-            "threshold": thr, "df_cut": df_cut,
-            "unit_rare_idf_sum": unit_rare_idf_sum}
+            "threshold": thr, "df_cut": df_cut}
 
 
 def cluster(pairs, data, st, params):
@@ -533,7 +585,7 @@ def cluster(pairs, data, st, params):
                 c_lit = len(lu & lv)
                 if c_sym < 1 and c_lit < 1:
                     return False
-                diff = bool(lu | lv) and lu != lv
+                diff = bool(lu) and bool(lv) and lu != lv
                 if c_sym + c_lit + (1 if diff else 0) < min_shared:
                     return False
         return True

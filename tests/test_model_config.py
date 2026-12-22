@@ -188,8 +188,8 @@ class ConfigTest(unittest.TestCase):
 class SettingsTest(unittest.TestCase):
     def test_resolve_defaults(self):
         st = settings.resolve(Config())
-        self.assertEqual([r.label for r in st.layers], ["samename@1", "fieldset@4"])
-        self.assertEqual(st.merge.label, "overlap@5")
+        self.assertEqual([r.label for r in st.layers], ["samename@1", "fieldset@5"])
+        self.assertEqual(st.merge.label, "overlap@6")
         self.assertEqual(st.bundle_params["context"], 15)
         self.assertEqual(st.profile_name, "ts")
         self.assertEqual(len(st.fingerprint), 12)

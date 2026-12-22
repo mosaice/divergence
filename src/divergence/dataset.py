@@ -1,6 +1,21 @@
 """算法看到的输入：索引文档流 + 源码口径 + 只读源码行（纯数据访问，无配置文件写）。"""
+from collections import OrderedDict
+
 from . import indexfile
 from .files import read_lines
+
+_CACHE_MAX = 256
+
+
+def _get_cached_lines(cache, repo, path):
+    if path in cache:
+        cache.move_to_end(path)
+        return cache[path]
+    if len(cache) >= _CACHE_MAX:
+        cache.popitem(last=False)
+    lines = read_lines(repo, path) if repo else None
+    cache[path] = lines
+    return lines
 
 
 class Dataset(object):
@@ -17,7 +32,7 @@ class Dataset(object):
         self.scip_json = scip_json
         self._kept = kept
         self.repo = repo
-        self._cache = {}
+        self._cache = OrderedDict()
 
     def documents(self):
         return indexfile.iter_documents(self.scip_json)
@@ -26,9 +41,7 @@ class Dataset(object):
         return bool(self._kept(path))
 
     def lines(self, path):
-        if path not in self._cache:
-            self._cache[path] = read_lines(self.repo, path) if self.repo else None
-        return self._cache[path]
+        return _get_cached_lines(self._cache, self.repo, path)
 
 
 class ListDataset(object):
@@ -41,7 +54,7 @@ class ListDataset(object):
         self._kept = kept
         self.repo = repo
         self._sources = dict(sources or {})
-        self._cache = {}
+        self._cache = OrderedDict()
 
     def documents(self):
         return iter(self._docs)
@@ -52,6 +65,4 @@ class ListDataset(object):
     def lines(self, path):
         if path in self._sources:
             return self._sources[path]
-        if path not in self._cache:
-            self._cache[path] = read_lines(self.repo, path) if self.repo else None
-        return self._cache[path]
+        return _get_cached_lines(self._cache, self.repo, path)

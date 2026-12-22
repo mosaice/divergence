@@ -1,8 +1,12 @@
 """同字段 + 字面量层：共享稀有字段 / 符号 / 字面量的定义单元聚类。
 
-v4 改动：把「符号相似」与「字面量差异」分开：symbol_sim 只算符号特征的 weighted
-Jaccard（不因字面量变化而下降）；literal_diff_signal 对「共享符号高但字面量缺失/不同」
-单独加分；另保留共享字面量项与共享符号数项。
+v5 改动：
+- `literal_tokens` 跳过 Python 三引号 docstring，支持 `.5` / `-.5` 浮点，准确解码常用转义；
+- `_norm_number` / `bump_number` 对超大/超小指数 Decimal 不展开定点数，防止 DoS；
+- `extract` 防护缺失/空的 `range`；
+- `literal_diff` 要求双边均有字面量且不同（消除单边空集噪声放大）；
+- 修复 `sym_union == 0` 时 `literal_sim` 0.80 双倍计权；
+- 删除未使用的 `unit_rare_idf_sum`。
 """
 from ...params import Spec
 from .. import register_layer
@@ -19,9 +23,9 @@ _BASE = {
 
 
 @register_layer
-class FieldsetV4(object):
+class FieldsetV5(object):
     NAME = "fieldset"
-    VERSION = 4
+    VERSION = 5
     TITLE = "多个函数读写同一批稀有字段/字面量"
     PARAMS = _BASE
     SOURCES = ("core.py",)
