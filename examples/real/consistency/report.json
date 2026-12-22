@@ -6,6 +6,12 @@
   "common": 50,
   "kappa": 0.359
  },
+ "confusion_matrix": {
+  "pass1_consistent__pass2_consistent": 2,
+  "pass1_consistent__pass2_not_fork": 0,
+  "pass1_not_fork__pass2_consistent": 6,
+  "pass1_not_fork__pass2_not_fork": 42
+ },
  "disagreements": [
   5,
   6,
@@ -15,8 +21,10 @@
   49
  ],
  "final_consistent": 8,
+ "independent_annotators": "未完成：本机无法启动两个独立人类标注者（codex CLI 无认证，未启动 Orca worker）；当前为同一 agent 规则化两遍 + 仲裁，非独立双标；需 owner 提供两位标注者",
  "note": "rule-based independent double pass + adjudication; not independent human annotators",
  "pass1_consistent": 2,
  "pass2_consistent": 8,
+ "raw_agreement": 0.88,
  "sample": 50
 }
