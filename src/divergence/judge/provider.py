@@ -93,10 +93,11 @@ def complete_meta(endpoint, api_key, model, system, user, timeout=120):
         try:
             body = exc.read(_MAX_ERROR_BYTES).decode("utf-8", "replace")[:500]
         finally:
-            try:
-                exc.close()
-            except OSError:
-                pass
+            if getattr(exc, "fp", None) is not None:
+                try:
+                    exc.close()
+                except (OSError, AttributeError, KeyError):
+                    pass
         raise ProviderError("HTTP %d：%s" % (exc.code, body))
     except urllib.error.URLError as exc:
         raise ProviderError("连不上 %s：%s" % (endpoint, exc))
