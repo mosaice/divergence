@@ -344,8 +344,8 @@ class SingleSourceTest(unittest.TestCase):
             self.assertEqual(a.name, n)
             for m in ("available", "version", "build"):
                 self.assertTrue(callable(getattr(a, m)))
-        self.assertEqual(algorithms.names("layer"), ["fieldset", "name_sim", "samename"])
-        self.assertEqual(algorithms.names("merge"), ["overlap"])
+        self.assertEqual(algorithms.names("layer"), ["fieldset", "fieldset_lab", "name_sim", "samename"])
+        self.assertEqual(algorithms.names("merge"), ["overlap", "overlap_lab"])
         for kind in ("layer", "merge"):
             for row in algorithms.describe(kind):
                 self.assertIsInstance(row["version"], int)

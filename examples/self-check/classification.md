@@ -1,6 +1,6 @@
-# 自检基线噪声归类（75 个候选）
+# 自检基线噪声归类（80 个候选）
 
-结论：**没有发现「同规则不同行为」的真实分叉**；75 条全部归类为自检噪声/工具形状/版本内并行 API。
+结论：**没有发现「同规则不同行为」的真实分叉**；80 条全部归类为自检噪声/工具形状/版本内并行 API。
 本轮净增 27 条（47→74）主要来自 fieldset@4 的「共享符号 + 字面量不同」证据；按以下类别逐条列出，
 若后续继续增长，建议把 `src/divergence/algorithms/` 与 `scripts/` 助手排除出自检范围（本轮先说明、不隐藏基线）。
 
@@ -97,3 +97,17 @@
 | key | 归类 | 说明 |
 |---|---|---|
 | `5a1023b556c50e95` | 评估/基准/渲染/对比工具形状 | `overlap_v5.py:67-271:run` 与 `eval.py:82-91:_layer_class` 仅共享通用循环/分层形状；接受为非业务规则分叉。另 3 条因 `overlap_v5`/`provider.complete_meta` 行号/路径更新已重新绑定（无真实行为分叉）；`scripts/judge_calib.py` 加入 self-check exclude 防止脚本噪声增长。 |
+
+
+## R1 实验新增（基线 75 → 80；opt-in 实验代码归类）
+
+| key | 归类 | 说明 |
+|---|---|---|
+| `16f5aff3e80899b5` | 实验算法副本 | overlap_lab `_DEFAULTS` vs overlap_v5 `_DEFAULTS`（实验 merge 参数表，非业务规则分叉） |
+| `402a54141365bf0a` | 实验算法副本 | fieldset_lab `_BASE` vs fieldset@4 `_BASE`（实验层参数表） |
+| `628185127f1fc2fd` | 实验算法副本 | overlap_lab / overlap_v5 `_MIN_GROUPS_FOR_PERCENTILE` |
+| `6b7ba0fe5dcd69e6` | 实验算法副本 | overlap_lab / overlap_v5 `_ratio` 辅助函数 |
+| `bd76e113fbfbc959` | 工具/辅助形状 | name_sim@2 `_anchors` / `_unit_info`（同一模块辅助函数） |
+| `d89bcbfed4ff8149` | 工具/辅助形状 | name_sim@2 `_shape_sim` / model.group_key（无共享 rule 特征） |
+
+另有 4 条 changed（行号/路径因新增实验文件/name_sim@2 重排）已重绑基线；removed 1 条为 name_sim@1 旧实现（v2 取代）。均无「同规则不同行为」。

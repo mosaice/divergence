@@ -94,7 +94,8 @@ class CliTest(unittest.TestCase):
         rows = json.loads(p.stdout)
         kinds = {(r["kind"], r["name"], r["version"]) for r in rows}
         self.assertEqual(kinds, {("layer", "samename", 1), ("layer", "fieldset", 4),
-                                 ("layer", "name_sim", 1), ("merge", "overlap", 5)})
+                                 ("layer", "fieldset_lab", 1), ("layer", "name_sim", 2),
+                                 ("merge", "overlap", 5), ("merge", "overlap_lab", 1)})
         latest = {}
         for r in rows:
             self.assertEqual(len(r["impl_sha"]), 12)

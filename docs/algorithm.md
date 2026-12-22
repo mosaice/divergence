@@ -20,7 +20,7 @@ src/divergence/algorithms/
   fieldset/core.py                extract / extract_literals / build_features / score_pairs / cluster
   fieldset/v4.py                  PARAMS + 调用 core（当前版本 v2）
   merge/overlap_v5.py             跨层合并（Jaccard）+ 分层截断 + 分数归一化 + cid/key
-  name_sim/v1.py                  标识符 token containment 相似（改名线索，opt-in）
+  name_sim/v2.py                  标识符 token containment 相似（改名线索，opt-in）
 src/divergence/bundle.py          PARAMS（材料包参数）
 src/divergence/diff.py            PARAMS（对比配对阈值）
 src/divergence/protocol.py        VERSIONS（协议命名版本）
@@ -81,7 +81,7 @@ class X:
   集合不同/缺失（共享符号 ≥1 或共享字面量 ≥1 时算一条证据），不再把字面量变化混进
   符号相似度。group `extra` 带 `shared/shared_symbols/shared_literals/symbol_sim/
   literal_diff_signal/literal_diff/full_equal/idf/has_literals`。
-- `name_sim@1`：顶层名字 token 集合的 containment 相似度（`|交|/min(两侧)`），
+- `name_sim@2`（opt-in 实验升级；默认仍不进 layers）：class 方法尾名 + token containment + 频次截断 + 锚点（同路径/共享 literal/field/body token-shape）+ token-IDF 稀有度分；
   默认不进默认 `layers`（改名线索、误报偏多，按需显式加入）。
 
 ### merge 算法（`@register_merge`）
@@ -183,7 +183,7 @@ Spec(type, default, min=None, max=None, choices=None, doc="")   # params.py（L0
 | | `max_group` | 30 | ≥2（合并后组大小上限，超过不再合并） |
 | `overlap@5`（merge） | `cross_layer_overlap_min` | 0.5 | 0~1（Jaccard） |
 | | `max_members` | 30 | ≥2（超出按来源分层保留并报告省略） |
-| `name_sim@1` | `min_score` / `min_shared_tokens` / `min_name_len` / `max_group` / `top_pairs` | 0.5 / 1 / 4 / 10 / 500 | containment=`\|交\|/min(两侧)`；默认**不进默认 layers** |
+| `name_sim@2` | `min_score` / `min_shared_tokens` / `min_name_len` / `max_group` / `top_pairs` / `max_df_ratio` / `max_df_abs` / `df_floor` / 锚点 / `rarity_weight` | 0.5 / 1 / 4 / 10 / 500 / 0.01 / 100 / 8 / 0.75,4,16 / 0.4 | class 方法尾名 + containment + 频次截断 + 锚点 + 稀有度分；默认**不进默认 layers** |
 | `bundle.PARAMS` | `context` / `member_lines` / `max_members` / `max_lines` / `types` / `limit` | 15 / 120 / 16 / 900 / true / 0 | 成员超上限时列出被省略成员 |
 | `diff.PARAMS` | `match_overlap_min` | 0.5 | 0~1（对比时参数，不进候选指纹） |
 
@@ -305,3 +305,15 @@ dv bench --repo R --index path/to/scip.json [--layers samename@1,fieldset@4] \
 - **已知局限**：`x*0.13` vs `x*0.15` 这类「字段改名+常量改名」无共享信号仍抓不到；
   `literal_tokens` 是基于行的轻量扫描，不解析跨行字符串拼接/正则边界；
   负号只在表达式开头语境保留（`return -0.13` 保留，`a-7` 不误判为 -7）。
+
+
+## 实验层（opt-in，非默认；Round 1 排序诊断用）
+
+- `fieldset_lab@1`（`algorithms/fieldset/lab.py`）：fieldset@4 的特征/聚类 + 可配 score 权重
+  （`symbol_weight/literal_sim_weight/count_weight/literal_diff_weight`）+ `fallback_pairs`
+  对 complete-link/组上限被 block 的高分 pair 输出保底二成员候选（默认关闭）；仅显式
+  `--layers fieldset_lab` 使用，不改默认 fieldset@4 指纹与行为。
+- `overlap_lab@1`（`algorithms/merge/overlap_lab.py`）：overlap@5 的行为 + `tier_mode`
+  消融（`hard` 复现 overlap@5；`penalty` / `name_mix` 测 tier 弱惩罚）；仅显式
+  `--merge overlap_lab` 使用，不改默认 overlap@5 指纹与行为。
+- Round 1 实验数据与结论：`examples/real/historical/experiments/2026-12-22-r1/`（未达验收，已止损）。

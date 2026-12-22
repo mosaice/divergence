@@ -15,20 +15,23 @@ from divergence.params import ParamError, Spec
 
 class RegistryTest(unittest.TestCase):
     def test_layers_and_merge_registered(self):
-        self.assertEqual(algorithms.names("layer"), ["fieldset", "name_sim", "samename"])
-        self.assertEqual(algorithms.names("merge"), ["overlap"])
+        self.assertEqual(algorithms.names("layer"), ["fieldset", "fieldset_lab", "name_sim", "samename"])
+        self.assertEqual(algorithms.names("merge"), ["overlap", "overlap_lab"])
         rows = algorithms.describe("layer") + algorithms.describe("merge")
         names_ = {(r["name"], r["version"]) for r in rows}
         # 只注册当前（最新）版本，不保留旧版本实现
         self.assertEqual(names_, {("samename", 1), ("fieldset", 4),
-                                  ("name_sim", 1), ("overlap", 5)})
+                                  ("fieldset_lab", 1), ("name_sim", 2),
+                                  ("overlap", 5), ("overlap_lab", 1)})
         for r in rows:
             self.assertEqual(len(r["impl_sha"]), 12)
             self.assertTrue(r["title"])
             self.assertIsInstance(r["params"], dict)
         # 每个参数声明都是 Spec
         for kind, name, version in (("layer", "samename", 1), ("layer", "fieldset", 4),
-                                    ("layer", "name_sim", 1), ("merge", "overlap", 5)):
+                                    ("layer", "fieldset_lab", 1),
+                                    ("layer", "name_sim", 2), ("merge", "overlap", 5),
+                                    ("merge", "overlap_lab", 1)):
             algo = algorithms.get(kind, name, version)
             for key, spec in algo.PARAMS.items():
                 self.assertIsInstance(spec, Spec, "%s.%s" % (name, key))
@@ -498,14 +501,14 @@ class MergeV2Test(unittest.TestCase):
         self.assertEqual(single["extra"]["norm_score"], 0.2)
 
     def test_name_sim_layer_is_opt_in_and_finds_token_overlap(self):
-        res = algorithms.resolve_layer({"name": "name_sim", "version": 1})
+        res = algorithms.resolve_layer({"name": "name_sim", "version": 2})
         data = _syn_dataset([
             _syn_doc("src/cart.ts", [("cartTax", ["s"], 0, 2)]),
             _syn_doc("src/invoice.ts", [("cartTaxPanel", ["s"], 0, 2)]),
             _syn_doc("src/zap.ts", [("handleClick", ["s"], 0, 2)]),
         ])
         out = res.algo.run(data, res.params)
-        groups = contract.normalize_groups(out["groups"], where="name_sim@1")
+        groups = contract.normalize_groups(out["groups"], where="name_sim@2")
         self.assertEqual(len(groups), 1)
         names = {m.rsplit(":", 1)[-1] for m in groups[0]["members"]}
         self.assertEqual(names, {"cartTax", "cartTaxPanel"})
@@ -513,7 +516,7 @@ class MergeV2Test(unittest.TestCase):
         self.assertNotIn("handleClick", groups[0]["evidence"])
 
     def test_name_sim_default_params_match_docstring_examples(self):
-        res = algorithms.resolve_layer({"name": "name_sim", "version": 1})
+        res = algorithms.resolve_layer({"name": "name_sim", "version": 2})
         data = _syn_dataset([
             _syn_doc("src/a.ts", [("cartTax", ["s"], 0, 2)]),
             _syn_doc("src/b.ts", [("checkoutTax", ["s"], 0, 2)]),
@@ -521,7 +524,7 @@ class MergeV2Test(unittest.TestCase):
             _syn_doc("src/d.ts", [("panelHeightPx", ["s"], 0, 2)]),
         ])
         out = res.algo.run(data, res.params)
-        groups = contract.normalize_groups(out["groups"], where="name_sim@1")
+        groups = contract.normalize_groups(out["groups"], where="name_sim@2")
         pairs = {frozenset(m.rsplit(":", 1)[-1] for m in g["members"]) for g in groups}
         self.assertEqual(pairs, {
             frozenset({"cartTax", "checkoutTax"}),
@@ -529,7 +532,7 @@ class MergeV2Test(unittest.TestCase):
         })
 
     def test_name_sim_max_group_counts_unique_members(self):
-        res = algorithms.resolve_layer({"name": "name_sim", "version": 1,
+        res = algorithms.resolve_layer({"name": "name_sim", "version": 2,
                                         "params": {"max_group": 3}})
         # 三个名字两两共享 tax，containment >= 0.5；组应是 3 个唯一成员
         data = _syn_dataset([
@@ -538,7 +541,7 @@ class MergeV2Test(unittest.TestCase):
             _syn_doc("src/c.ts", [("taxRate", ["s"], 0, 2)]),
         ])
         out = res.algo.run(data, res.params)
-        groups = contract.normalize_groups(out["groups"], where="name_sim@1")
+        groups = contract.normalize_groups(out["groups"], where="name_sim@2")
         self.assertEqual(len(groups), 1)
         members = groups[0]["members"]
         self.assertEqual(len(members), len(set(members)))
@@ -597,3 +600,68 @@ class LiteralTokensTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NameSimV2LabTest(unittest.TestCase):
+    def test_anchor_blocks_unrelated_and_shared_literal_allows(self):
+        res = algorithms.resolve_layer({"name": "name_sim", "version": 2})
+        docs = [
+            _syn_doc("src/a.ts", [("calcTax", [], 0, 2)]),
+            _syn_doc("src/b.ts", [("calcVat", [], 0, 2)]),
+        ]
+        empty = _syn_dataset(docs, {"src/a.ts": ["return 1;"], "src/b.ts": ["return 2;"]})
+        out = res.algo.run(empty, res.params)
+        self.assertEqual(out["groups"], [])
+        anchored = _syn_dataset(docs, {"src/a.ts": ["return 'CN';"],
+                                       "src/b.ts": ["return 'CN';"]})
+        out = res.algo.run(anchored, res.params)
+        self.assertEqual(len(out["groups"]), 1)
+        self.assertIn("literal", out["groups"][0]["extra"]["anchors"])
+
+    def test_frequency_cutoff_skips_common_token_pairs(self):
+        res = algorithms.resolve_layer({
+            "name": "name_sim", "version": 2,
+            "params": {"max_df_ratio": 0.0, "df_floor": 2, "max_df_abs": 2}})
+        docs = [_syn_doc("src/f%d.ts" % i, [("commonName%d" % i, [], 0, 2)])
+                for i in range(4)]
+        data = _syn_dataset(docs, {d["relative_path"]: [] for d in docs})
+        out = res.algo.run(data, res.params)
+        self.assertEqual(out["groups"], [])
+        self.assertGreater(out["diagnostics"]["df_threshold"], 0)
+
+    def test_fieldset_lab_fallback_emits_blocked_two_member_pair(self):
+        # A~B 共享 f1,f2；B~C 共享 f2,f3；A~C 只共享 f2 → complete-link 挡 B-C，
+        # fallback_pairs 应补出 B-C 二成员候选（带 fallback_pair 标记）。
+        docs = [
+            _syn_doc("src/a.ts", [("fnA", ["f1", "f2"], 0, 5)]),
+            _syn_doc("src/b.ts", [("fnB", ["f1", "f2", "f3"], 0, 5)]),
+            _syn_doc("src/c.ts", [("fnC", ["f2", "f3"], 0, 5)]),
+            _syn_doc("src/d.ts", [("other", [], 0, 5)]),
+        ]
+        data = _syn_dataset(docs, {d["relative_path"]: [] for d in docs})
+        res = algorithms.resolve_layer({
+            "name": "fieldset_lab", "version": 1,
+            "params": {"min_shared": 2, "top": 100, "fallback_pairs": True,
+                       "fallback_min_score": 0.0, "fallback_max_pairs": 5}})
+        out = res.algo.run(data, res.params)
+        groups = contract.normalize_groups(out["groups"], where="fieldset_lab@1")
+        self.assertTrue(any((g.get("extra") or {}).get("fallback_pair") for g in groups))
+
+    def test_overlap_lab_hard_matches_overlap_and_penalty_can_reorder(self):
+        def grp(name, mems, score):
+            return {"source": {"name": name, "version": 1},
+                    "group": {"members": mems, "score": score, "evidence": "x"}}
+        groups = [
+            grp("fieldset", ["src/a.ts:1-2:a", "src/b.ts:1-2:b"], 0.8),
+            grp("samename", ["src/c.ts:1-2:c", "src/d.ts:1-2:d"], 1.0),
+        ]
+        hard = algorithms.resolve_merge({"name": "overlap", "version": 5})
+        lab_hard = algorithms.resolve_merge({"name": "overlap_lab", "version": 1})
+        a = contract.validate_candidates(hard.algo.run(groups, hard.params)["candidates"])
+        b = contract.validate_candidates(lab_hard.algo.run(groups, lab_hard.params)["candidates"])
+        self.assertEqual([x["key"] for x in a], [x["key"] for x in b])
+        pen = algorithms.resolve_merge({"name": "overlap_lab", "version": 1,
+                                        "params": {"tier_mode": "penalty",
+                                                   "tier_penalty": 0.05}})
+        c = contract.validate_candidates(pen.algo.run(groups, pen.params)["candidates"])
+        self.assertEqual(c[0]["layers"], ["samename"])   # 1.0-0.05 > 0.8

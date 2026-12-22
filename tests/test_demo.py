@@ -48,8 +48,9 @@ class DemoTest(unittest.TestCase):
         self.assertTrue(caps["complete_link_no_chain"])
         self.assertTrue(caps["merge_truncated"])
         self.assertTrue(caps["omitted"])
-        self.assertEqual(caps["name_sim_candidates"], 2)
+        self.assertEqual(caps["name_sim_candidates"], 3)
         self.assertIn("name_sim:tokens:calc", caps["name_sim_tokens"])
+        self.assertIn("name_sim:tokens:local", caps["name_sim_tokens"])
         # 示例目录保持原样（没有在 examples 里留下工作目录）
         self.assertFalse(os.path.exists(os.path.join(ROOT, "examples", "shop",
                                                      ".divergence")))
