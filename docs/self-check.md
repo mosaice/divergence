@@ -119,3 +119,6 @@ SCIP 统一的是**符号/引用语法**（描述符、range、roles），不是
 - `tests/test_py_fixture.py` + `tests/fixtures/tiny_py/`：scip-python 形状 `prebuilt` 索引 +
   `index.profile: "py"` → 候选 + `class Row` 类型节；
 - `tests/test_self_check.py`：基线更新/通过/新增失败、消失报告、缺工具跳过、坏配置。
+
+
+噪声逐条归类见 `examples/self-check/classification.md`（74 条均为算法/脚本/工具/并行 API 共享形状，无确认同规则不同行为；若继续增长建议 exclude `src/divergence/algorithms/` 与 `scripts/` 助手）。

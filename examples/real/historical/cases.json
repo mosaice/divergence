@@ -1,0 +1,814 @@
+[
+ {
+  "repo": "saleor",
+  "commit": "ea4a69fa6faa22de77a30eaee0447dd7dacaadb3",
+  "date": "2026-11-10",
+  "subject": "Fix product filters generating SQL that makes Postgres scan the catalogue (#19998) (#20009)",
+  "functions": [
+   {
+    "path": "saleor/graphql/channel/filters.py",
+    "name": "get_currency_from_filter_data"
+   },
+   {
+    "path": "saleor/graphql/product/filters/product.py",
+    "name": "ProductFilter"
+   },
+   {
+    "path": "saleor/graphql/product/filters/product.py",
+    "name": "filter_variant_price"
+   },
+   {
+    "path": "saleor/graphql/product/filters/product.py",
+    "name": "filter_minimal_price"
+   },
+   {
+    "path": "saleor/graphql/product/filters/product.py",
+    "name": "filter_is_published"
+   },
+   {
+    "path": "saleor/graphql/product/filters/product.py",
+    "name": "filter_published_from"
+   },
+   {
+    "path": "saleor/graphql/product/filters/product.py",
+    "name": "filter_is_available"
+   },
+   {
+    "path": "saleor/graphql/product/filters/product.py",
+    "name": "filter_available_from"
+   },
+   {
+    "path": "saleor/graphql/product/filters/product.py",
+    "name": "filter_listed"
+   },
+   {
+    "path": "saleor/graphql/product/filters/product.py",
+    "name": "ProductWhere"
+   },
+   {
+    "path": "saleor/graphql/product/filters/product.py",
+    "name": "filter_is_listed"
+   },
+   {
+    "path": "saleor/graphql/product/filters/product_helpers.py",
+    "name": "filter_products_by_variant_price"
+   },
+   {
+    "path": "saleor/graphql/product/filters/product_helpers.py",
+    "name": "filter_products_by_minimal_price"
+   },
+   {
+    "path": "saleor/graphql/product/filters/product_helpers.py",
+    "name": "filter_products_by_categories"
+   },
+   {
+    "path": "saleor/graphql/product/filters/product_helpers.py",
+    "name": "filter_products_is_published"
+   },
+   {
+    "path": "saleor/graphql/product/filters/product_helpers.py",
+    "name": "filter_products_is_available"
+   },
+   {
+    "path": "saleor/graphql/product/filters/product_helpers.py",
+    "name": "filter_products_channel_field_from_date"
+   },
+   {
+    "path": "saleor/graphql/product/filters/product_helpers.py",
+    "name": "filter_products_visible_in_listing"
+   },
+   {
+    "path": "saleor/graphql/product/filters/product_helpers.py",
+    "name": "filter_variant_price"
+   },
+   {
+    "path": "saleor/graphql/product/filters/product_helpers.py",
+    "name": "filter_minimal_price"
+   },
+   {
+    "path": "saleor/graphql/product/filters/product_helpers.py",
+    "name": "where_filter_products_is_available"
+   },
+   {
+    "path": "saleor/graphql/product/filters/product_helpers.py",
+    "name": "where_filter_products_channel_field_from_date"
+   },
+   {
+    "path": "saleor/graphql/product/types/categories.py",
+    "name": "resolve_products"
+   },
+   {
+    "path": "saleor/graphql/product/types/categories.py",
+    "name": "_resolve_products"
+   }
+  ]
+ },
+ {
+  "repo": "saleor",
+  "commit": "6b6c73f4acd47bad77b5c04f4aab8c0ec0d59d98",
+  "date": "2026-04-29",
+  "subject": "fix: add GraphQL validation logs (#19175)",
+  "functions": [
+   {
+    "path": "saleor/graphql/core/validators/alias_count_limit_rule.py",
+    "name": "leave_Document"
+   },
+   {
+    "path": "saleor/graphql/core/validators/mutation_count_limit_rule.py",
+    "name": "leave_Document"
+   }
+  ]
+ },
+ {
+  "repo": "saleor",
+  "commit": "b8025bac2a0bdcf9f23e65be1db72e6b7ecfe043",
+  "date": "2026-11-16",
+  "subject": "Fix deadlock between order line mutations and order price recalculation (#20017) (#20030)",
+  "functions": [
+   {
+    "path": "saleor/graphql/order/mutations/order_line_delete.py",
+    "name": "perform_mutation"
+   },
+   {
+    "path": "saleor/graphql/order/mutations/order_line_discount_remove.py",
+    "name": "perform_mutation"
+   },
+   {
+    "path": "saleor/graphql/order/mutations/order_line_discount_update.py",
+    "name": "perform_mutation"
+   },
+   {
+    "path": "saleor/graphql/order/mutations/order_line_update.py",
+    "name": "save"
+   },
+   {
+    "path": "saleor/graphql/order/mutations/order_lines_create.py",
+    "name": "perform_mutation"
+   }
+  ]
+ },
+ {
+  "repo": "saleor",
+  "commit": "b0087d6d25b8252683457368b449f654efe915fa",
+  "date": "2026-08-04",
+  "subject": "Fix permission checks for attribute value and bulk mutations to respect attribute type (#19595)",
+  "functions": [
+   {
+    "path": "saleor/graphql/attribute/bulk_mutations.py",
+    "name": "Meta"
+   },
+   {
+    "path": "saleor/graphql/attribute/bulk_mutations.py",
+    "name": "perform_mutation"
+   },
+   {
+    "path": "saleor/graphql/attribute/mutations/attribute_bulk_create.py",
+    "name": "clean_attribute_input"
+   },
+   {
+    "path": "saleor/graphql/attribute/mutations/attribute_bulk_update.py",
+    "name": "clean_attribute_input"
+   },
+   {
+    "path": "saleor/graphql/attribute/mutations/attribute_create.py",
+    "name": "perform_mutation"
+   },
+   {
+    "path": "saleor/graphql/attribute/mutations/attribute_delete.py",
+    "name": "perform_mutation"
+   },
+   {
+    "path": "saleor/graphql/attribute/mutations/attribute_reorder_values.py",
+    "name": "Meta"
+   },
+   {
+    "path": "saleor/graphql/attribute/mutations/attribute_reorder_values.py",
+    "name": "perform_mutation"
+   },
+   {
+    "path": "saleor/graphql/attribute/mutations/attribute_update.py",
+    "name": "perform_mutation"
+   },
+   {
+    "path": "saleor/graphql/attribute/mutations/attribute_value_create.py",
+    "name": "Meta"
+   },
+   {
+    "path": "saleor/graphql/attribute/mutations/attribute_value_create.py",
+    "name": "perform_mutation"
+   },
+   {
+    "path": "saleor/graphql/attribute/mutations/attribute_value_delete.py",
+    "name": "Meta"
+   },
+   {
+    "path": "saleor/graphql/attribute/mutations/attribute_value_delete.py",
+    "name": "perform_mutation"
+   },
+   {
+    "path": "saleor/graphql/attribute/mutations/attribute_value_update.py",
+    "name": "Meta"
+   },
+   {
+    "path": "saleor/graphql/attribute/mutations/attribute_value_update.py",
+    "name": "perform_mutation"
+   }
+  ]
+ },
+ {
+  "repo": "saleor",
+  "commit": "e195e891c899daaf55227d405b9097a648c66aaf",
+  "date": "2026-04-24",
+  "subject": "Replace all sync webhook trigger with promise sync trigger (#19038)",
+  "functions": [
+   {
+    "path": "saleor/plugins/webhook/plugin.py",
+    "name": "WebhookPlugin"
+   },
+   {
+    "path": "saleor/plugins/webhook/plugin.py",
+    "name": "stored_payment_method_request_delete"
+   },
+   {
+    "path": "saleor/plugins/webhook/plugin.py",
+    "name": "list_stored_payment_methods"
+   },
+   {
+    "path": "saleor/plugins/webhook/plugin.py",
+    "name": "_handle_payment_tokenization_request"
+   },
+   {
+    "path": "saleor/plugins/webhook/plugin.py",
+    "name": "__run_payment_webhook"
+   },
+   {
+    "path": "saleor/plugins/webhook/plugin.py",
+    "name": "_payment_gateway_initialize_session_for_single_webhook"
+   },
+   {
+    "path": "saleor/plugins/webhook/plugin.py",
+    "name": "payment_gateway_initialize_session"
+   },
+   {
+    "path": "saleor/plugins/webhook/plugin.py",
+    "name": "store_payload"
+   },
+   {
+    "path": "saleor/plugins/webhook/plugin.py",
+    "name": "_transaction_session_base"
+   },
+   {
+    "path": "saleor/plugins/webhook/plugin.py",
+    "name": "get_payment_gateways"
+   },
+   {
+    "path": "saleor/webhook/circuit_breaker/breaker_board.py",
+    "name": "wrap_func"
+   },
+   {
+    "path": "saleor/webhook/circuit_breaker/breaker_board.py",
+    "name": "inner"
+   },
+   {
+    "path": "saleor/webhook/circuit_breaker/breaker_board.py",
+    "name": "BreakerBoard"
+   },
+   {
+    "path": "saleor/webhook/circuit_breaker/breaker_board.py",
+    "name": "wrap_promise_func"
+   },
+   {
+    "path": "saleor/webhook/transport/synchronous/transport.py",
+    "name": "trigger_webhook_sync_if_not_cached"
+   },
+   {
+    "path": "saleor/webhook/transport/synchronous/transport.py",
+    "name": "create_delivery_for_subscription_sync_event"
+   },
+   {
+    "path": "saleor/webhook/transport/synchronous/transport.py",
+    "name": "trigger_webhook_sync"
+   },
+   {
+    "path": "saleor/webhook/transport/synchronous/transport.py",
+    "name": "trigger_webhook_sync_promise"
+   }
+  ]
+ },
+ {
+  "repo": "actual",
+  "commit": "068222f51e5bbfbe281524b904654626a28ee6c1",
+  "date": "2026-12-03",
+  "subject": "fix report pages loading forever when opened without a widget id (#9807)",
+  "functions": [
+   {
+    "path": "packages/desktop-client/src/components/reports/reports/BudgetAnalysis.tsx",
+    "name": "BudgetAnalysis"
+   },
+   {
+    "path": "packages/desktop-client/src/components/reports/reports/Calendar.tsx",
+    "name": "Calendar"
+   },
+   {
+    "path": "packages/desktop-client/src/components/reports/reports/CashFlow.tsx",
+    "name": "CashFlow"
+   },
+   {
+    "path": "packages/desktop-client/src/components/reports/reports/Crossover.tsx",
+    "name": "Crossover"
+   },
+   {
+    "path": "packages/desktop-client/src/components/reports/reports/Formula.tsx",
+    "name": "Formula"
+   },
+   {
+    "path": "packages/desktop-client/src/components/reports/reports/Spending.tsx",
+    "name": "Spending"
+   },
+   {
+    "path": "packages/desktop-client/src/components/reports/reports/Summary.tsx",
+    "name": "Summary"
+   }
+  ]
+ },
+ {
+  "repo": "actual",
+  "commit": "02f1f724a8e6513bce9eaac0963de2d2b39b19ec",
+  "date": "2026-12-05",
+  "subject": "fix: skip wide left margin for compact report graphs (#9840)",
+  "functions": [
+   {
+    "path": "packages/desktop-client/src/components/reports/graphs/AreaGraph.tsx",
+    "name": "gradientOffset"
+   },
+   {
+    "path": "packages/desktop-client/src/components/reports/graphs/BarGraph.tsx",
+    "name": "getLeftMargin"
+   },
+   {
+    "path": "packages/desktop-client/src/components/reports/graphs/LineGraph.tsx",
+    "name": "LineGraph"
+   },
+   {
+    "path": "packages/desktop-client/src/components/reports/graphs/StackedBarGraph.tsx",
+    "name": "StackedBarGraph"
+   }
+  ]
+ },
+ {
+  "repo": "actual",
+  "commit": "5359007d5bbfee60a99d88be3681a3d8fdffd857",
+  "date": "2026-12-08",
+  "subject": "Fix filters, rules and schedules with a text condition that starts with `$` or `:` (#9869)",
+  "functions": [
+   {
+    "path": "packages/desktop-client/src/components/mobile/schedules/MobileScheduleEditPage.tsx",
+    "name": "onSave"
+   },
+   {
+    "path": "packages/desktop-client/src/components/reports/spreadsheets/age-of-money-spreadsheet.ts",
+    "name": "accountConditionToTransferAcctAql"
+   },
+   {
+    "path": "packages/desktop-client/src/components/schedules/ScheduleEditModal.tsx",
+    "name": "onSave"
+   },
+   {
+    "path": "packages/loot-core/src/server/aql/compiler.ts",
+    "name": "compileLiteral"
+   },
+   {
+    "path": "packages/loot-core/src/server/forecast/forecast-filters.ts",
+    "name": "normalizeComparisonValue"
+   },
+   {
+    "path": "packages/loot-core/src/server/forecast/forecast-filters.ts",
+    "name": "evaluateClause"
+   },
+   {
+    "path": "packages/loot-core/src/server/forecast/forecast-filters.ts",
+    "name": "matchesAQLFilter"
+   },
+   {
+    "path": "packages/loot-core/src/server/transactions/transaction-rules.ts",
+    "name": "conditionsToAQL"
+   },
+   {
+    "path": "packages/loot-core/src/shared/query.ts",
+    "name": "q"
+   },
+   {
+    "path": "packages/loot-core/src/shared/tags.ts",
+    "name": "makeTagAqlRegex"
+   }
+  ]
+ },
+ {
+  "repo": "actual",
+  "commit": "987c13da9c80b946a1c509ae92621b430d1ec420",
+  "date": "2026-12-20",
+  "subject": "Fix the mobile calculator's decimal key, caret, sign and between-key taps (#9896)",
+  "functions": [
+   {
+    "path": "packages/desktop-client/src/components/common/CalculatorButtons.tsx",
+    "name": "CalculatorButton"
+   },
+   {
+    "path": "packages/desktop-client/src/components/mobile/transactions/CalculatorAmountInput.tsx",
+    "name": "formatSettled"
+   },
+   {
+    "path": "packages/desktop-client/src/components/mobile/transactions/CalculatorAmountInput.tsx",
+    "name": "valueIsNegative"
+   },
+   {
+    "path": "packages/desktop-client/src/components/mobile/transactions/CalculatorAmountInput.tsx",
+    "name": "revertToValue"
+   },
+   {
+    "path": "packages/desktop-client/src/components/mobile/transactions/CalculatorAmountInput.tsx",
+    "name": "isInKeyboard"
+   },
+   {
+    "path": "packages/desktop-client/src/components/mobile/transactions/CalculatorAmountInput.tsx",
+    "name": "onEditBlur"
+   },
+   {
+    "path": "packages/desktop-client/src/components/mobile/transactions/CalculatorAmountInput.tsx",
+    "name": "onTypeExpression"
+   },
+   {
+    "path": "packages/desktop-client/src/components/mobile/transactions/CalculatorAmountInput.tsx",
+    "name": "apply"
+   },
+   {
+    "path": "packages/desktop-client/src/components/mobile/transactions/CalculatorAmountInput.tsx",
+    "name": "input"
+   },
+   {
+    "path": "packages/desktop-client/src/components/mobile/transactions/CalculatorAmountInput.tsx",
+    "name": "formatNumberAtCaret"
+   },
+   {
+    "path": "packages/desktop-client/src/components/mobile/transactions/CalculatorAmountInput.tsx",
+    "name": "findNumber"
+   },
+   {
+    "path": "packages/desktop-client/src/components/mobile/transactions/CalculatorAmountInput.tsx",
+    "name": "isNumberEdit"
+   },
+   {
+    "path": "packages/desktop-client/src/components/mobile/transactions/CalculatorKeyboard.tsx",
+    "name": "NonFocusableButton"
+   },
+   {
+    "path": "packages/desktop-client/src/hooks/useCaretAfterRender.ts",
+    "name": "caretBeforeDigits"
+   }
+  ]
+ },
+ {
+  "repo": "pandera",
+  "commit": "2901239d78d91d302c89f0f97b3b215ed601d524",
+  "date": "2026-12-11",
+  "subject": "fix(strategies): escape regex metacharacters in str_startswith and str_endswith strategies (#2566) (#2614)",
+  "functions": [
+   {
+    "path": "pandera/strategies/pandas_strategies.py",
+    "name": "str_startswith_strategy"
+   },
+   {
+    "path": "pandera/strategies/pandas_strategies.py",
+    "name": "str_endswith_strategy"
+   }
+  ]
+ },
+ {
+  "repo": "pandera",
+  "commit": "bf4fa9c9dabf0e87b76675f8ab332db67232db3b",
+  "date": "2026-09-23",
+  "subject": "fix(io): keep renamed built-in checks in serialized schemas (#2501)",
+  "functions": [
+   {
+    "path": "pandera/api/checks.py",
+    "name": "Check"
+   },
+   {
+    "path": "pandera/schema_statistics/common.py",
+    "name": "_has_custom_error"
+   },
+   {
+    "path": "pandera/schema_statistics/common.py",
+    "name": "parse_checks"
+   },
+   {
+    "path": "pandera/schema_statistics/polars.py",
+    "name": "_has_custom_error"
+   },
+   {
+    "path": "pandera/schema_statistics/polars.py",
+    "name": "parse_checks"
+   },
+   {
+    "path": "pandera/schema_statistics/xarray.py",
+    "name": "parse_checks"
+   }
+  ]
+ },
+ {
+  "repo": "pandera",
+  "commit": "d580cad55eadacf825b09c7d38f3dac993733ec5",
+  "date": "2026-12-09",
+  "subject": "fix(io): keep check title and description in serialized schemas (#2679)",
+  "functions": [
+   {
+    "path": "pandera/io/_flat_checks.py",
+    "name": "flatten_check_list_entry"
+   },
+   {
+    "path": "pandera/schema_statistics/common.py",
+    "name": "parse_checks"
+   },
+   {
+    "path": "pandera/schema_statistics/polars.py",
+    "name": "parse_checks"
+   }
+  ]
+ },
+ {
+  "repo": "pandera",
+  "commit": "7fc756c18aa8921797c5221faf48aec9983ac7aa",
+  "date": "2026-09-08",
+  "subject": "fix: correct get_metadata return annotation (#2424)",
+  "functions": [
+   {
+    "path": "pandera/api/dataframe/container.py",
+    "name": "get_metadata"
+   },
+   {
+    "path": "pandera/api/dataframe/model.py",
+    "name": "get_metadata"
+   }
+  ]
+ },
+ {
+  "repo": "pandera",
+  "commit": "5ef56c81a5a32e0d63bcdab852566f56d06a4843",
+  "date": "2026-10-09",
+  "subject": "fix(polars,ibis): ignore nulls in unique_values_eq (#2538)",
+  "functions": [
+   {
+    "path": "pandera/backends/ibis/builtin_checks.py",
+    "name": "unique_values_eq"
+   },
+   {
+    "path": "pandera/backends/polars/builtin_checks.py",
+    "name": "unique_values_eq"
+   }
+  ]
+ },
+ {
+  "repo": "pandera",
+  "commit": "857a3b2c2dccd5dcdb68b5c5f2b466d6dc7965e9",
+  "date": "2026-08-31",
+  "subject": "Warn when optional columns are missing via on_missing option (#2447)",
+  "functions": [
+   {
+    "path": "pandera/api/base/model_components.py",
+    "name": "BaseFieldInfo"
+   },
+   {
+    "path": "pandera/api/base/model_components.py",
+    "name": "__init__"
+   },
+   {
+    "path": "pandera/api/dataframe/container.py",
+    "name": "__init__"
+   },
+   {
+    "path": "pandera/api/dataframe/container.py",
+    "name": "_validate_attributes"
+   },
+   {
+    "path": "pandera/api/dataframe/container.py",
+    "name": "__repr__"
+   },
+   {
+    "path": "pandera/api/dataframe/container.py",
+    "name": "__str__"
+   },
+   {
+    "path": "pandera/api/dataframe/container.py",
+    "name": "add_columns"
+   },
+   {
+    "path": "pandera/api/dataframe/container.py",
+    "name": "remove_columns"
+   },
+   {
+    "path": "pandera/api/dataframe/container.py",
+    "name": "update_column"
+   },
+   {
+    "path": "pandera/api/dataframe/container.py",
+    "name": "update_columns"
+   },
+   {
+    "path": "pandera/api/dataframe/container.py",
+    "name": "rename_columns"
+   },
+   {
+    "path": "pandera/api/dataframe/container.py",
+    "name": "select_columns"
+   },
+   {
+    "path": "pandera/api/dataframe/container.py",
+    "name": "set_index"
+   },
+   {
+    "path": "pandera/api/dataframe/container.py",
+    "name": "reset_index"
+   },
+   {
+    "path": "pandera/api/dataframe/model.py",
+    "name": "__get__"
+   },
+   {
+    "path": "pandera/api/dataframe/model_components.py",
+    "name": "column_properties"
+   },
+   {
+    "path": "pandera/api/dataframe/model_components.py",
+    "name": "properties"
+   },
+   {
+    "path": "pandera/api/dataframe/model_components.py",
+    "name": "Field"
+   },
+   {
+    "path": "pandera/api/dataframe/model_config.py",
+    "name": "BaseConfig"
+   },
+   {
+    "path": "pandera/api/geopandas/container.py",
+    "name": "_from_dataframe_schema"
+   },
+   {
+    "path": "pandera/api/pandas/components.py",
+    "name": "__init__"
+   },
+   {
+    "path": "pandera/api/pandas/components.py",
+    "name": "properties"
+   },
+   {
+    "path": "pandera/api/pandas/container.py",
+    "name": "__init__"
+   },
+   {
+    "path": "pandera/backends/pandas/container.py",
+    "name": "validate"
+   },
+   {
+    "path": "pandera/backends/pandas/container.py",
+    "name": "DataFrameSchemaBackend"
+   }
+  ]
+ },
+ {
+  "repo": "oscar",
+  "commit": "954e1414d4936f14401f7c701f6823becce6383a",
+  "date": "2026-09-26",
+  "subject": "Fix Unicode slug redirect loop (#4599) (#4619)",
+  "functions": [
+   {
+    "path": "src/oscar/apps/catalogue/views.py",
+    "name": "redirect_if_necessary"
+   },
+   {
+    "path": "src/oscar/apps/search/views/catalogue.py",
+    "name": "redirect_if_necessary"
+   }
+  ]
+ },
+ {
+  "repo": "keystone",
+  "commit": "61d6f1648b3d7f9dc9acef9c143a21d80fb7af83",
+  "date": "2026-12-02",
+  "subject": "Fix `id: null`, `id: { in: null }`, `id: { notIn: null }` not erroring (#10140)",
+  "functions": [
+   {
+    "path": "packages/core/src/lib/id-field.ts",
+    "name": "isInt"
+   },
+   {
+    "path": "packages/core/src/lib/id-field.ts",
+    "name": "isBigInt"
+   },
+   {
+    "path": "packages/core/src/lib/id-field.ts",
+    "name": "isString"
+   },
+   {
+    "path": "packages/core/src/lib/id-field.ts",
+    "name": "isUuid"
+   },
+   {
+    "path": "packages/core/src/lib/id-field.ts",
+    "name": "resolveInput"
+   },
+   {
+    "path": "packages/core/src/lib/id-field.ts",
+    "name": "unpack"
+   },
+   {
+    "path": "packages/core/src/lib/id-field.ts",
+    "name": "parse"
+   },
+   {
+    "path": "packages/core/src/lib/id-field.ts",
+    "name": "resolve"
+   },
+   {
+    "path": "tests2/utils2.ts",
+    "name": "allowFilter"
+   }
+  ]
+ },
+ {
+  "repo": "keystone",
+  "commit": "741739d52de743cee1be85b0f143c38949fbff43",
+  "date": "2026-01-12",
+  "subject": "Fix `{ kind: 'autoincrement' }` behaviour for `integer` field (#9752)",
+  "functions": [
+   {
+    "path": "packages/core/src/fields/non-null-graphql.ts",
+    "name": "makeValidateHook"
+   },
+   {
+    "path": "packages/core/src/fields/types/bigInt/index.ts",
+    "name": "bigInt"
+   },
+   {
+    "path": "packages/core/src/fields/types/integer/index.ts",
+    "name": "integer"
+   },
+   {
+    "path": "packages/core/src/fields/types/integer/index.ts",
+    "name": "resolve"
+   }
+  ]
+ },
+ {
+  "repo": "keystone",
+  "commit": "6222876980565db375b72ca1de676e170f128f0e",
+  "date": "2026-04-21",
+  "subject": "Fix typos in comments (#9815)",
+  "functions": [
+   {
+    "path": "packages/core/src/fields/types/bytes/index.ts",
+    "name": "parseValue"
+   },
+   {
+    "path": "packages/core/src/fields/types/calendarDay/views/index.tsx",
+    "name": "validate"
+   },
+   {
+    "path": "packages/core/src/fields/types/timestamp/views/index.tsx",
+    "name": "validate"
+   },
+   {
+    "path": "packages/core/src/types/schema/scalars.ts",
+    "name": "parseValue"
+   }
+  ]
+ },
+ {
+  "repo": "refine",
+  "commit": "bf3cc65f73a6801a5fd1e42e6162efd2e89406d3",
+  "date": "2026-03-04",
+  "subject": "fix(core,nextjs-router,remix-router): parse deeply nested conditional filters with syncWithLocation (#7245)",
+  "functions": [
+   {
+    "path": "packages/core/src/definitions/table/index.ts",
+    "name": "parseTableParams"
+   },
+   {
+    "path": "packages/core/src/definitions/table/index.ts",
+    "name": "stringifyTableParams"
+   },
+   {
+    "path": "packages/nextjs-router/src/common/parse-table-params.ts",
+    "name": "parseTableParams"
+   },
+   {
+    "path": "packages/nextjs-router/src/pages/bindings.tsx",
+    "name": "resources"
+   },
+   {
+    "path": "packages/remix-router/src/parse-table-params.ts",
+    "name": "parseTableParams"
+   }
+  ]
+ }
+]

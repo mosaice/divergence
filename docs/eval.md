@@ -99,3 +99,10 @@ python3 scripts/dataset_build.py --repo /path/to/clone --out examples/real/<repo
 **历史修复挖掘**：在 6 仓库的完整 git 历史里按 commit 关键词（also/duplicate/forgot/
 same logic/copy-paste 等）找「同一修复跨多处相似实现」的提交，作为真实 known divergence
 候选；当前案例见 `examples/real/actual/historical-case.md`（actual 提交 `5359007d`）。
+
+
+## 6. 历史修复基准与噪声归类
+- 历史基准：`examples/real/historical/README.md`（N=20，由 `scripts/historical_bench.py` 在 parent 源码重扫；recall@10/25/50、median、逐条漏召回）。
+- 当前结果未达目标（recall@10 0.10、median 55），根因与调排序尝试见该 README；precision@10 见 `precision10.jsonl`（0/60 命中已知历史修复对）。
+- 自检噪声逐条归类：`examples/self-check/classification.md`（74 条，无确认同规则不同行为）。
+- 一致性报告含混淆矩阵与 raw agreement（88%）；独立人类双标未完成（本机无第二个认证标注者），当前为规则化两遍，标记 unverified。

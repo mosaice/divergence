@@ -66,3 +66,18 @@
   非独立人工双标）；`actual/historical-case.md`：历史修复提交 5359007d（AQL 转义）被召回但
   排名 217/1024；`actual/injected-case.md` 更新为当前排序第 16/1024。
 - 真实仓库 top-50 精度仍 0/300（负结果基线保留）；自检基线随 fieldset@4/overlap@4 更新。
+
+### 历史修复基准 + 噪声归类（PR #7 跟进）
+- `scripts/historical_bench.py` + `examples/real/historical/`：在 6 仓库历史中挖出 20 个
+  「同一修复触及 ≥2 函数」的提交，替换 repair 相关文件为 `commit^` 版本重建索引后扫描；
+  结果（fieldset@4+overlap@4）：found 11/20，recall@10/25/50 = 0.10/0.25/0.25，median 55
+  （目标 ≥0.5/≤30 未达标，诚实记录）；记录每条 case 的 matched/missing（漏第几处）与调排序尝试。
+- `examples/real/historical/README.md` 根因：9/20 函数仅共享对称但不同的字面量/1 个字段；
+  同组候选常被 symbol-rich 并行后端压到 100+；score 调权（generic 惩罚/同名/literal_diff boost/
+  external symbols）未提升 recall@10 到目标。
+- `examples/self-check/classification.md`：74 个自检基线逐条归类（算法内部/脚本/布局配置/
+  适配器并行 API/工具函数共享形状 8 类），无确认真实同规则不同行为；新增
+  `scripts/historical_bench.py` 加入 self-check exclude 防止噪声继续增长。
+- `examples/real/consistency/report.json` 补混淆矩阵与 raw agreement（88%，kappa 0.359）；
+  说明无法启动两个独立人类标注者（codex 无认证），当前仍为规则化两遍，已标记未验证。
+- `examples/real/historical/precision10.jsonl`：6 仓 top-10 逐条规则/人工判，0/60 命中已知历史修复对。
