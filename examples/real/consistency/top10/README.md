@@ -1,8 +1,8 @@
 # 6 仓 top-10 独立双标（60 条）
 
-- 流程：两个互不通气、未读旧 labels 的独立 pi 会话（Orca workers `ctx_3f41ae90df82` = A、
-  `ctx_18bf1a33e47b` = B）按 `RULES.md`（含 R-A/R-B/R-C）各自读全部成员源码标注 60 条 top-10，
-  本会话再按 rules 仲裁分歧（10 条）。
+- 流程：两个互不通气、未读旧 labels 的独立 agent 会话（worker A / worker B）
+  按 `RULES.md`（含 R-A/R-B/R-C）各自读全部成员源码标注 60 条 top-10，
+  再按 rules 仲裁分歧（10 条）。
 - A：inconsistent 12 / consistent 23 / not_fork 25；B：16 / 24 / 20；一致 50/60 = **83.33%**，
   Cohen's kappa = **0.7453**；仲裁后：**inconsistent 13 / consistent 21 / not_fork 26 / unsure 0**。
 - 覆盖：6 仓 top-10 共 60 条全部有独立双标标签（覆盖率 60/60 = 100%）。

@@ -1,7 +1,12 @@
 # 历史修复基准（N=20，parent commit 扫描）
 
-规则：从 6 仓库 git 历史按 fix/duplicate/forgot/sync/escape/missing 等关键词与「同一修复触及 ≥2 个函数」挖出 20 个真实修复提交；
-对每个提交的 **parent 源码**（替换修复涉及文件后重建索引）跑 `dv scan`（fieldset@4 + overlap@4），
+> **数据质量说明**：该探索性 N=20 基准包含若干非业务规则分叉的提交（例如 `keystone 62228769`
+> 为纯注释拼写修改、`pandera 7fc756c1` 为返回类型注解修改、`saleor 6b6c73f4` 为添加日志），
+> 且部分宽提交触及 15–25 个函数（命中 ≥2 即算命中）。因此以下数字仅作探索性参考，
+> 不应解释为严格的规则分叉召回率。
+
+规则：从 6 仓库 git 历史按 fix/duplicate/forgot/sync/escape/missing 等关键词与「同一修复触及 ≥2 个函数」挖出 20 个修复提交；
+对每个提交的 **parent 源码**（替换修复涉及文件后重建索引）跑 `dv scan`（`fieldset@4 + overlap@5`），
 检查修复涉及的多个函数是否出现在同一候选组及排名（`scripts/historical_bench.py`）。
 
 ## 结果（当前默认 v4）
@@ -63,10 +68,9 @@
 python3 scripts/historical_bench.py prepare --cases examples/real/historical/cases.json
 python3 scripts/historical_bench.py eval --cases examples/real/historical/cases.json --out examples/real/historical/results.json
 ```
-- parent 索引缓存默认 `/tmp/dv-hist-cache`（不提交大 SCIP 文件）；函数按 `(文件, 函数名)` 匹配，记录 matched/missing（漏第几处）。
+- parent 索引缓存可通过 `--cache` 或环境变量 `DV_HIST_CACHE` 指定（不提交大 SCIP 文件）；函数按 `(文件, 函数名)` 匹配，记录 matched/missing（漏第几处）。
 
 
-## Round 1 排序实验（已止损）
-- 预注册 split 与实验记录：`split.json`、`experiments/2026-12-22-r1/`（found_any 18/20，
-  recall@10 0.10，median 241，c075 rank 135；未达验收，已停止排序优化，不改默认）。
-- opt-in 实验代码存根：已关闭 PR #10 分支 `exp/rank-r1`（不进入 main）。
+## Round 1 排序实验（已归档至 git 历史）
+- 预注册 split：`split.json`。Round 1 原始实验转储已从主分支清理（仍保留在 git 历史中）；结论为 `found_any 18/20`、`recall@10 0.10`、`median 241`、`c075 rank 135`，未达验收，不改默认算法。
+- opt-in 实验代码存根保留在已关闭 PR #10 分支 `exp/rank-r1`（未进入 main）。

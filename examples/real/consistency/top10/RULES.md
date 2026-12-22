@@ -27,4 +27,4 @@
 ## 你的独立义务
 - 每条都**实际读两个（或更多）成员的源码**，不要只看 metadata。
 - 你是独立标注者：**不要读取** `/Users/libang/workspace/divergence/examples/real/**` 下任何 labels/pass/report 文件；不要与其他标注者交流；不要修改任何仓库文件（只读）。
-- 不确定写 `unsure`，不要默认 `not_fork`。输出只写你指定的 /tmp/dv-top10/worker-*.jsonl。
+- 不确定写 `unsure`，不要默认 `not_fork`。输出只写你指定的 `worker-*.jsonl`。

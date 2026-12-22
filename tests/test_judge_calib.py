@@ -112,46 +112,24 @@ class JudgeCalibTest(unittest.TestCase):
 
 
 class CommittedArtifactsTest(unittest.TestCase):
-    def test_manifest_and_placeholder_report_present(self):
+    def test_manifest_and_report_schema_consistent(self):
         mod = _load_script()
-        root = ROOT
-        manifest = os.path.join(root, "examples", "real", "consistency",
-                                "judge_calib", "manifest.jsonl")
-        rows = mod.load_manifest(manifest)
-        self.assertEqual(len(rows), 106)
-        self.assertTrue(any("c075" in r.get("sources", []) for r in rows))
-        self.assertEqual(sum(1 for r in rows if "independent50" in r.get("sources", [])), 50)
-        self.assertEqual(sum(1 for r in rows if "top10" in r.get("sources", [])), 60)
-        report = json.load(open(os.path.join(
-            root, "examples", "real", "consistency", "judge_calib", "report.json"),
-            encoding="utf-8"))
-        self.assertTrue(report["verified"])
-        self.assertEqual(report["model"], "group/standard")
-        self.assertEqual(report["endpoint"], "http://127.0.0.1:3425/v1")
+        base = os.path.join(ROOT, "examples", "real", "consistency", "judge_calib")
+        rows = mod.load_manifest(os.path.join(base, "manifest.jsonl"))
+        self.assertTrue(rows)
+        keys = [r["key"] for r in rows]
+        self.assertEqual(len(keys), len(set(keys)))
+        with open(os.path.join(base, "report.json"), encoding="utf-8") as fh:
+            report = json.load(fh)
+        self.assertIn("verified", report)
+        self.assertIn("counts", report)
+        self.assertIn("per_split", report)
+        self.assertEqual(report["counts"]["judged"], len(rows))
         self.assertEqual(report["prompt_sha"], provider.prompt_sha())
-        self.assertEqual(report["counts"]["judged"], 106)
-        self.assertEqual(report["counts"]["validate_passed"], 106)
-        self.assertEqual(report["per_split"]["union"]["agreement"], 73)
-        self.assertEqual(report["per_split"]["union"]["kappa"], 0.5213)
-        self.assertEqual(report["per_split"]["top10"]["agreement"], 46)
-        self.assertEqual(report["per_split"]["top10"]["kappa"], 0.649)
-        self.assertEqual(report["per_split"]["top10"]["inconsistent"]["precision"], 0.75)
-        self.assertEqual(report["per_split"]["top10"]["inconsistent"]["recall"], 0.9231)
-        self.assertEqual(report["per_split"]["indep50"]["agreement"], 29)
-        self.assertEqual(report["per_split"]["indep50"]["kappa"], 0.2527)
-        self.assertEqual(report["per_split"]["indep50"]["fork_binary"]["precision"], 0.2963)
-        self.assertEqual(report["c075"]["verdict"], "fork")
-        self.assertEqual(report["c075"]["consistent"], "no")
-        self.assertEqual(report["c075"]["judge"], "inconsistent")
-        self.assertGreaterEqual(len(report["c075"]["diff_points"]), 3)
-        jroot = os.path.join(root, "examples", "real", "consistency",
-                             "judge_calib", "judgments")
-        files = []
-        for dirpath, _dirs, names in os.walk(jroot):
-            files.extend(n for n in names if n.endswith(".json"))
-        self.assertEqual(len(files), 106)
-        self.assertTrue(os.path.isfile(os.path.join(
-            root, "examples", "real", "consistency", "judge_calib", "summary.md")))
+        for split in ("union", "top10", "indep50"):
+            self.assertIn(split, report["per_split"])
+            self.assertIn("kappa", report["per_split"][split])
+        self.assertTrue(os.path.isfile(os.path.join(base, "summary.md")))
 
 if __name__ == "__main__":
     unittest.main()

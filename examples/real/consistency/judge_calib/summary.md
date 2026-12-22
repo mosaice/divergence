@@ -1,14 +1,13 @@
-# judge 参照结论（magpie `group/standard` + 冻结 prompt）
+# judge 参照结论（`group/standard` + 冻结 prompt）
 
 - **结论定位**：judge 在 top-10 区域可用作**一筛 / 待复核入口**（inconsistent recall 92.3%、
   precision 75.0%，三分类 kappa 0.649）；在负样本为主的分层 50 样本上**过度判 fork**
   （fork precision 29.6%、recall 100%，三分类 kappa 0.253）——R-C 并行实现没有稳定执行。
   **不是终审**；高置信 fork 仍须人工复核（模型只给断言、状态由脚本算、人工优先）。
-- 模型标识：`model = group/standard`（magpie 路由组；owner 预期上游 deepseek-v4.1；保存的响应
-  未返回具体上游模型名，未补记）。端点 `http://127.0.0.1:3425/v1`；`prompt_sha =
-  2c2b6a46d7615a024ce3af66b75393b36278a127`（与当前冻结 `judge/prompt.md` 一致）。
+- 模型标识：`model = group/standard`（路由组；保存响应未返回具体上游模型名）。
+  端点已脱敏；`prompt_sha = 2c2b6a46d7615a024ce3af66b75393b36278a127`。
 - 覆盖面：106/106 去重样本（top10 60 + 独立 50，4 条重叠）全部成功、0 失败、106/106 通过
-  `validate`；约 4 分钟/仓（并行 4）。判定 JSON 已落库 `judgments/<repo>/<key>.json`。
+  `validate`；约 4 分钟/仓（并行 4）。（原始判定 JSON 已从主分支清理，历史留 git。）
 - 运行发现：refine 默认 `judge.timeout_sec=120` 对 40KB 大材料包会超时；本次用 timeout 600
   重跑成功。建议大包/refine 设 300–600，或后续按 bundle 大小自适应超时。
 
@@ -40,5 +39,4 @@
 - `report.json`：verified=true、model/prompt_sha/endpoint/counts/confusion/per_split/c075/
   disagreement 列表（33 条 union 分歧）。
 - `manifest.jsonl`：106 条去重样本（含 split 各自参照标签）。
-- `judgments/<repo>/<key>.json`：106 个原始判定；`scripts/judge_calib.py --judgments-root`
-  可无需端点重新汇总。
+- 可通过 `scripts/judge_calib.py --judgments-root <path>` 无需端点重新汇总。

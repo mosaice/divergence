@@ -117,8 +117,8 @@ class DatasetBuildTest(unittest.TestCase):
             doc = json.load(fh)
         self.assertEqual(doc["total_commits"], 1)
         self.assertEqual(doc["ai_commits"], 1)
-        rows = [json.loads(x) for x in open(os.path.join(self.out, "labels.jsonl"),
-                                            encoding="utf-8") if x.strip()]
+        with open(os.path.join(self.out, "labels.jsonl"), encoding="utf-8") as fh:
+            rows = [json.loads(x) for x in fh if x.strip()]
         self.assertTrue(all(r["origin"] == "unknown" for r in rows))
         self.assertTrue(all(r["member_commits"] == [] for r in rows))
 
