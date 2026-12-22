@@ -3,9 +3,12 @@
 - 跨层重叠用 **Jaccard**（`|交|/|并|`），避免小组被大组吞并；
 - 成员并集超上限时按来源分层轮转保留（每个来源的成员都有份），并把被省略成员的
   `文件:行:名字` 写进 evidence 与 `extra.omitted`，不让 judge 在不知情下判断；
-- 排序用「每个来源内部的分数归一化」而不是直接比较不同算法不同尺度的原始分：
-  组数 ≥5 用百分位；组数 <5 与绝对分各半；单组直接用绝对分（避免恒 1.0 误排序）。
-  原始分仍保留在 `sources[].score` / `score`。
+- 排序按**证据强度**：evidence tier（fieldset∩samename > fieldset > 其它；
+  仅 samename 的组降后）→ 跨文件优先（同文件组降权）→ fieldset 证据分/来源分
+  → 是否含字面量 → 来源内归一化分 → 小组优先（size 升序）→ 成员串。
+  来源内归一化仍保留在 `extra.norm_score`，原始来源分在 `sources[].score`；
+  候选 `score` 为证据强度（有 fieldset 来源时取 fieldset 分，否则取来源最高分）。
+- 候选 `extra` 标记 `same_file`、`has_literals`、`strength`，供 eval 分层统计。
 - 排序后按稳定 `key` 去重：真实仓库里同一文件可能有多个同名定义（如多个类的
   `__post_init__`），`member_key` 只按「文件:名字」不看行号，会把它们归成同一个
   `key`；保留排序最靠前的一条并记 `duplicate_keys_dropped`，保证候选 key 唯一。
@@ -14,7 +17,7 @@
 """
 from collections import defaultdict
 
-from ...model import cid_of, group_key, member_key
+from ...model import cid_of, group_key, member_key, parse_member
 from ...params import Spec
 from .. import register_merge
 
@@ -176,22 +179,45 @@ class MergeOverlapV3(object):
                 if s["name"] not in names:
                     names.append(s["name"])
             norm = max(it["norm"] for it in cluster)
+            has_fieldset = "fieldset" in names
+            has_samename = "samename" in names
+            tier = 0 if (has_fieldset and has_samename) else (1 if has_fieldset else 2)
+            fs_scores = [s["score"] for s in sources if s["name"] == "fieldset"]
+            strength = max(fs_scores) if fs_scores else max(s["score"] for s in cluster)
+            has_literals = any(
+                "literals:" in (s.get("evidence") or "")
+                or bool((s.get("extra") or {}).get("has_literals"))
+                for s in sources)
+            same_file = len({parse_member(m)[0] for m in union_members}) == 1
             extra = {"merged": extras, "truncated": bool(omitted),
-                     "norm_score": round(norm, 4)}
+                     "norm_score": round(norm, 4),
+                     "strength": round(strength, 4),
+                     "same_file": same_file,
+                     "has_literals": has_literals}
             if omitted:
                 extra["omitted"] = omitted
             cand = {
                 "cid": "", "key": group_key(union_members), "layers": names,
-                "sources": sources, "score": max(c["score"] for c in cluster),
+                "sources": sources, "score": round(strength, 4),
                 "size": len(union_members), "evidence": " | ".join(evidence),
                 "members": union_members, "extra": extra,
             }
             cand["_norm"] = norm
+            cand["_tier"] = tier
+            cand["_same_file"] = same_file
+            cand["_strength"] = strength
+            cand["_has_literals"] = has_literals
             out.append(cand)
 
-        out.sort(key=lambda c: (-len({(s["name"], s["version"]) for s in c["sources"]}),
-                                -c["_norm"], -c["score"], -c["size"],
-                                ";".join(c["members"])))
+        out.sort(key=lambda c: (
+            c["_tier"],
+            1 if c["_same_file"] else 0,
+            -c["_strength"],
+            -int(c["_has_literals"]),
+            -c["_norm"],
+            c["size"],
+            ";".join(c["members"]),
+        ))
         deduped, seen_keys = [], set()
         dropped = 0
         for c in out:
@@ -203,7 +229,8 @@ class MergeOverlapV3(object):
         out = deduped
         for i, c in enumerate(out, 1):
             c["cid"] = cid_of(i)
-            c.pop("_norm", None)
+            for k in ("_norm", "_tier", "_same_file", "_strength", "_has_literals"):
+                c.pop(k, None)
         return {
             "candidates": out,
             "diagnostics": {"groups_in": len(items), "candidates": len(out),

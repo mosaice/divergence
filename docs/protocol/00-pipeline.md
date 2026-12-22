@@ -50,7 +50,7 @@
  "adapter": "scip-typescript", "adapter_version": "…",
  "algorithms": {
    "layers": [{"name": "samename", "version": 1, "params": {"min_files": 2}, "impl_sha": "…"},
-              {"name": "fieldset", "version": 2, "params": {"top": 2000, "…": "…"}, "impl_sha": "…"}],
+              {"name": "fieldset", "version": 3, "params": {"top": 2000, "…": "…"}, "impl_sha": "…"}],
    "merge": {"name": "overlap", "version": 3, "params": {"cross_layer_overlap_min": 0.5,
                                                           "max_members": 30}, "impl_sha": "…"}
  },
@@ -59,7 +59,7 @@
             "types": true, "limit": 0},
  "index": {"include": ["src/", "scripts/"], "exclude": ["…"], "profile": "ts"},
  "counts": {"candidates": 1, "bundles": 1},
- "timings": {"index_sec": 0.0, "layers_sec": {"samename@1": 0.0, "fieldset@2": 0.0},
+ "timings": {"index_sec": 0.0, "layers_sec": {"samename@1": 0.0, "fieldset@3": 0.0},
              "merge_sec": 0.0, "bundles_sec": 0.0, "total_sec": 0.0},
  "peak_rss_mb": 27.8,
  "finished_at": "…"

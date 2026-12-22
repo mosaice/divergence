@@ -11,6 +11,7 @@ labels.jsonl 每行一个对象（标签是「是否同规则不一致」，不�
 """
 import json
 
+from .model import parse_member
 from .protocol import (STATUS_ACTION, STATUS_PENDING, STATUS_UNJUDGED, STATUSES,
                        count_states)
 
@@ -18,6 +19,9 @@ LABEL_POSITIVE = "inconsistent"
 LABEL_VALUES = ("inconsistent", "consistent", "not_fork")
 UNLABELED_VALUES = (None, "", "unknown")
 SCORE_BUCKETS = ("<0.5", "0.5-0.8", ">=0.8", "unknown")
+SIZE_BUCKETS = ("2-3", "4-6", "7+")
+LAYER_CLASSES = ("both", "fieldset-only", "samename-only", "other")
+SAME_FILE_BUCKETS = ("cross_file", "same_file")
 
 
 class EvalError(Exception):
@@ -73,6 +77,54 @@ def _layers_label(fork):
 
 def _rate(num, den):
     return round(num / float(den), 4) if den else None
+
+
+def _layer_class(fork):
+    names = set(fork.get("layers") or [])
+    has_fs, has_name = "fieldset" in names, "samename" in names
+    if has_fs and has_name:
+        return "both"
+    if has_fs:
+        return "fieldset-only"
+    if has_name:
+        return "samename-only"
+    return "other"
+
+
+def _size_bucket(fork):
+    n = len(fork.get("members") or [])
+    if n <= 3:
+        return "2-3"
+    if n <= 6:
+        return "4-6"
+    return "7+"
+
+
+def _same_file_bucket(fork):
+    extra = fork.get("extra") or {}
+    if isinstance(extra.get("same_file"), bool):
+        return "same_file" if extra["same_file"] else "cross_file"
+    members = fork.get("members") or []
+    if not members:
+        return "cross_file"
+    paths = {parse_member(m)[0] for m in members}
+    return "same_file" if len(paths) == 1 else "cross_file"
+
+
+def _bucket_precision(forks, by_key, keyfn):
+    table = {}
+    for f in forks:
+        row = by_key.get(f.get("key"))
+        if not row:
+            continue
+        key = keyfn(f)
+        b = table.setdefault(key, {"labeled": 0, "positive": 0, "precision": None})
+        b["labeled"] += 1
+        if row.get("label") == LABEL_POSITIVE:
+            b["positive"] += 1
+    for b in table.values():
+        b["precision"] = _rate(b["positive"], b["labeled"])
+    return {k: table[k] for k in sorted(table)}
 
 
 def _precision(forks, by_key, ks):
@@ -170,6 +222,19 @@ def evaluate(forks, labels_by_key, ks=(10, 25, 50)):
     pending = state_counts.get(STATUS_PENDING, 0)
     unjudged = state_counts.get(STATUS_UNJUDGED, 0)
     stale = sum(1 for f in forks if f.get("stale"))
+    strata = {}
+    for f in forks:
+        row = labels_by_key.get(f.get("key"))
+        if not row:
+            continue
+        skey = "|".join((_layer_class(f), _score_bucket(f.get("score")),
+                         _size_bucket(f), _same_file_bucket(f)))
+        b = strata.setdefault(skey, {"labeled": 0, "positive": 0, "precision": None})
+        b["labeled"] += 1
+        if row.get("label") == LABEL_POSITIVE:
+            b["positive"] += 1
+    for b in strata.values():
+        b["precision"] = _rate(b["positive"], b["labeled"])
     return {
         "total": total,
         "labeled": len(matched),
@@ -182,8 +247,33 @@ def evaluate(forks, labels_by_key, ks=(10, 25, 50)):
         "precision": _precision(forks, labels_by_key, ks),
         "override": _override_stats(forks),
         "by_origin": _by_origin(forks, labels_by_key),
+        "by_layers": _bucket_precision(forks, labels_by_key, _layer_class),
+        "by_score": _bucket_precision(forks, labels_by_key,
+                                      lambda f: _score_bucket(f.get("score"))),
+        "by_size": _bucket_precision(forks, labels_by_key, _size_bucket),
+        "by_same_file": _bucket_precision(forks, labels_by_key, _same_file_bucket),
+        "strata": {k: strata[k] for k in sorted(strata)},
         "labels_outside_snapshot": len(set(labels_by_key) - keys),
     }
+
+
+def agreement(labels_a, labels_b):
+    """两份标注（{key: row}）的一致率与 Cohen's kappa（只算都有标注的交集）。"""
+    keys = sorted(set(labels_a) & set(labels_b))
+    if not keys:
+        return {"common": 0, "agree": 0, "agree_rate": None, "kappa": None}
+    a_vals = [labels_a[k].get("label") for k in keys]
+    b_vals = [labels_b[k].get("label") for k in keys]
+    agree = sum(1 for x, y in zip(a_vals, b_vals) if x == y)
+    n = len(keys)
+    po = agree / float(n)
+    labels = set(a_vals) | set(b_vals)
+    pe = sum((a_vals.count(l) / float(n)) * (b_vals.count(l) / float(n))
+             for l in labels)
+    kappa = 1.0 if pe == 1.0 and po == 1.0 else (
+        None if pe == 1.0 else round((po - pe) / (1.0 - pe), 4))
+    return {"common": n, "agree": agree, "agree_rate": round(po, 4),
+            "kappa": kappa}
 
 
 def render_text(report, meta=None):
@@ -214,10 +304,23 @@ def render_text(report, meta=None):
                 "%s=%s" % (k, "n/a" if v["override_rate"] is None
                            else "%.0f%%" % (v["override_rate"] * 100))
                 for k, v in table.items()))
+    for title, key in (("by layers", "by_layers"), ("by score", "by_score"),
+                       ("by size", "by_size"), ("by same-file", "by_same_file")):
+        table = report.get(key) or {}
+        if table:
+            lines.append("  " + title + " precision: " + "  ".join(
+                "%s=%d/%d(%.0f%%)" % (k, v["positive"], v["labeled"],
+                                      (v["precision"] or 0) * 100)
+                for k, v in table.items()))
     if report["by_origin"]:
         lines.append("by origin " + "  ".join(
             "%s=%d/%d(%.0f%%)" % (k, v["positive"], v["labeled"], (v["rate"] or 0) * 100)
             for k, v in report["by_origin"].items()))
+    ag = report.get("label_agreement")
+    if ag:
+        lines.append("label agreement %d/%d (%.1f%%) kappa=%s"
+                     % (ag["agree"], ag["common"], (ag["agree_rate"] or 0) * 100,
+                        ag["kappa"]))
     if report["labels_outside_snapshot"]:
         lines.append("labels outside snapshot: %d" % report["labels_outside_snapshot"])
     return "\n".join(lines)

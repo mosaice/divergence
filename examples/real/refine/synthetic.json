@@ -1,0 +1,51 @@
+{
+ "found": 18,
+ "median_rank": 32,
+ "mutated": {
+  "branch_change": 8,
+  "const_change": 8,
+  "copy": 8
+ },
+ "planted": 24,
+ "recall_at": {
+  "10": {
+   "by_variant": {
+    "branch_change": 0.125,
+    "const_change": 0.125,
+    "copy": 0.375
+   },
+   "hits": 5,
+   "overall": 0.2083,
+   "total": 24
+  },
+  "25": {
+   "by_variant": {
+    "branch_change": 0.125,
+    "const_change": 0.125,
+    "copy": 0.375
+   },
+   "hits": 5,
+   "overall": 0.2083,
+   "total": 24
+  },
+  "50": {
+   "by_variant": {
+    "branch_change": 0.625,
+    "const_change": 0.5,
+    "copy": 0.625
+   },
+   "hits": 14,
+   "overall": 0.5833,
+   "total": 24
+  }
+ },
+ "repo": "refine",
+ "samples": 8,
+ "seconds": 6.62,
+ "seed": 0,
+ "variants": [
+  "copy",
+  "const_change",
+  "branch_change"
+ ]
+}

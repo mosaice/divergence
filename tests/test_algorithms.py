@@ -20,14 +20,14 @@ class RegistryTest(unittest.TestCase):
         rows = algorithms.describe("layer") + algorithms.describe("merge")
         names_ = {(r["name"], r["version"]) for r in rows}
         # 只注册当前（最新）版本，不保留旧版本实现
-        self.assertEqual(names_, {("samename", 1), ("fieldset", 2),
+        self.assertEqual(names_, {("samename", 1), ("fieldset", 3),
                                   ("name_sim", 1), ("overlap", 3)})
         for r in rows:
             self.assertEqual(len(r["impl_sha"]), 12)
             self.assertTrue(r["title"])
             self.assertIsInstance(r["params"], dict)
         # 每个参数声明都是 Spec
-        for kind, name, version in (("layer", "samename", 1), ("layer", "fieldset", 2),
+        for kind, name, version in (("layer", "samename", 1), ("layer", "fieldset", 3),
                                     ("layer", "name_sim", 1), ("merge", "overlap", 3)):
             algo = algorithms.get(kind, name, version)
             for key, spec in algo.PARAMS.items():
@@ -56,7 +56,7 @@ class RegistryTest(unittest.TestCase):
         res = algorithms.resolve_layer({"name": "fieldset", "params": {"top": 5}})
         self.assertEqual(res.params["top"], 5)
         self.assertEqual(res.params["min_shared"], 2)
-        self.assertEqual(res.label, "fieldset@2")       # 名字省略 → 当前版本
+        self.assertEqual(res.label, "fieldset@3")       # 名字省略 → 当前版本
         with self.assertRaises(algorithms.AlgorithmError):
             algorithms.resolve_layer({"name": "fieldset", "version": 1})
         self.assertEqual(len(res.meta()["impl_sha"]), 12)
@@ -64,7 +64,7 @@ class RegistryTest(unittest.TestCase):
     def test_only_latest_versions_registered(self):
         # 行为版本仍记录在注册项里，但旧实现不注册、不兼容
         self.assertEqual(algorithms.get("layer", "samename").VERSION, 1)
-        self.assertEqual(algorithms.get("layer", "fieldset").VERSION, 2)
+        self.assertEqual(algorithms.get("layer", "fieldset").VERSION, 3)
         self.assertEqual(algorithms.get("merge", "overlap").VERSION, 3)
         with self.assertRaises(algorithms.AlgorithmError):
             algorithms.get("merge", "overlap", 2)
@@ -216,7 +216,7 @@ class MergeAlgoTest(unittest.TestCase):
         top = cands[0]
         self.assertEqual([s["name"] for s in top["sources"]], ["fieldset", "samename"])
         self.assertEqual(top["layers"], ["fieldset", "samename"])
-        self.assertEqual(top["score"], 0.9)
+        self.assertEqual(top["score"], 0.5)   # 有 fieldset 来源时 score=证据强度
         self.assertEqual(top["size"], 2)
         self.assertEqual(top["cid"], "c001")
         self.assertEqual(len(top["key"]), 16)
@@ -286,17 +286,17 @@ def _syn_dataset(docs, sources=None):
                        sources={p: [] for p in paths} if sources is None else sources)
 
 
-class FieldsetV2Test(unittest.TestCase):
+class FieldsetV3Test(unittest.TestCase):
     def _run(self, data, **params):
         p = {"min_shared": 2, "max_df": 0.0002, "max_df_abs": 500,
              "df_floor": 8, "top": 2000, "max_group": 30}
         p.update(params)
         # 用 resolved 的 Spec 形式，保证参数口径与流水线一致
-        from divergence.algorithms.fieldset import v2 as v2mod
-        specs = v2mod.FieldsetV2.PARAMS
+        from divergence.algorithms.fieldset import v3 as v3mod
+        specs = v3mod.FieldsetV3.PARAMS
         resolved = {k: spec.check(p[k], k) for k, spec in specs.items()}
-        out = v2mod.FieldsetV2().run(data, resolved)
-        return contract.normalize_groups(out["groups"], where="fieldset@2"), out
+        out = v3mod.FieldsetV3().run(data, resolved)
+        return contract.normalize_groups(out["groups"], where="fieldset@3"), out
 
     def test_single_field_plus_literal_becomes_candidate(self):
         a = "if (k === \"CN\") return 0.13;"
@@ -335,6 +335,27 @@ class FieldsetV2Test(unittest.TestCase):
             names = [m.rsplit(":", 1)[-1] for m in g["members"]]
             self.assertFalse("A" in names and "C" in names, names)  # A 和 C 没有共同特征
         self.assertTrue(groups)
+
+    def test_score_not_saturated_and_distinguishes(self):
+        a = "if (k === \"CN\") return 0.13;"
+        docs = [
+            _syn_doc("src/a.ts", [("a", ["f1", "f2"], 0, 2)]),
+            _syn_doc("src/b.ts", [("b", ["f1", "f2"], 0, 2)]),
+            _syn_doc("src/c.ts", [("c", ["f3", "f4", "f5", "f6"], 0, 2)]),
+            _syn_doc("src/d.ts", [("d", ["f3", "f4", "f5", "f6"], 0, 2)]),
+        ]
+        data = _syn_dataset(docs, {"src/a.ts": ["", ""], "src/b.ts": ["", ""],
+                                   "src/c.ts": [a], "src/d.ts": [a]})
+        groups, _ = self._run(data)
+        self.assertEqual(len(groups), 2)
+        scores = {g["score"] for g in groups}
+        self.assertEqual(len(scores), 2)
+        self.assertTrue(all(s < 1.0 for s in scores), scores)
+        by_name = {g["members"][0].rsplit(":", 1)[-1]: g for g in groups}
+        self.assertFalse(by_name["a"]["extra"]["has_literals"])
+        self.assertTrue(by_name["c"]["extra"]["has_literals"])
+        self.assertGreater(by_name["c"]["score"], by_name["a"]["score"])
+        self.assertGreater(by_name["c"]["extra"]["shared"], by_name["a"]["extra"]["shared"])
 
     def test_same_file_pairs_are_found(self):
         docs = [_syn_doc("src/one.ts", [("f", ["s1", "s2"], 0, 3),
@@ -392,6 +413,33 @@ class MergeV2Test(unittest.TestCase):
         self.assertEqual(len(out["candidates"]), 2)
         merged, _ = self._v2(groups, cross_layer_overlap_min=0.2)
         self.assertEqual(len(merged["candidates"]), 1)
+
+    def test_sort_prefers_fieldset_over_samename_only(self):
+        groups = [
+            self._g("samename", ["src/a.ts:1-2:f", "src/b.ts:1-2:f"], 1.0),
+            self._g("fieldset", ["src/c.ts:1-2:g", "src/d.ts:1-2:g"], 0.3),
+        ]
+        out, _ = self._v2(groups)
+        self.assertEqual(out["candidates"][0]["layers"], ["fieldset"])
+        self.assertEqual(out["candidates"][0]["score"], 0.3)
+        self.assertEqual(out["candidates"][1]["layers"], ["samename"])
+
+    def test_sort_prefers_cross_file_and_smaller_groups(self):
+        groups = [
+            self._g("fieldset", ["src/a.ts:1-2:f", "src/a.ts:3-4:g"], 0.9),
+            self._g("fieldset", ["src/b.ts:1-2:f", "src/c.ts:1-2:f",
+                                 "src/d.ts:1-2:f"], 0.8),
+            self._g("fieldset", ["src/e.ts:1-2:h", "src/f.ts:1-2:h"], 0.8),
+        ]
+        out, _ = self._v2(groups)
+        cands = out["candidates"]
+        self.assertEqual(cands[0]["members"], ["src/e.ts:1-2:h", "src/f.ts:1-2:h"])
+        self.assertFalse(cands[0]["extra"]["same_file"])
+        same = [c for c in cands if c["extra"]["same_file"]]
+        self.assertEqual(len(same), 1)
+        self.assertEqual(cands[-1]["key"], same[0]["key"])
+        self.assertIn("strength", same[0]["extra"])
+        self.assertIn("has_literals", same[0]["extra"])
 
     def test_score_normalization_per_source(self):
         groups = [
@@ -516,7 +564,7 @@ class LiteralTokensTest(unittest.TestCase):
             _syn_doc("src/c.ts", [("h", [], 0, 2)]),
         ]
         data = _syn_dataset(docs, {"src/a.ts": long_lines, "src/b.ts": ["", "", ""]})
-        _, out = FieldsetV2Test("test_same_file_pairs_are_found")._run(data)
+        _, out = FieldsetV3Test("test_same_file_pairs_are_found")._run(data)
         diag = out["diagnostics"]
         self.assertEqual(diag["literals_truncated_units"], 1)
         self.assertIn("src/c.ts", diag["literals_missing_files"])

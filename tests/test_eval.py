@@ -66,6 +66,42 @@ class EvalTest(unittest.TestCase):
         self.assertEqual(rep["states"]["要处理"], 2)
         self.assertAlmostEqual(rep["action_ratio"], 0.5)
 
+    def test_strata_and_same_file_buckets(self):
+        forks = [
+            _fork("k01", layers=["fieldset", "samename"], score=0.9),
+            _fork("k02", layers=["fieldset"], score=0.6),
+            _fork("k03", layers=["samename"], score=0.4),
+            dict(_fork("k04", layers=["fieldset"], score=0.9),
+                 extra={"same_file": True}, members=["src/a.ts:1-2:f", "src/a.ts:4-5:g"]),
+        ]
+        labels = {
+            "k01": {"key": "k01", "label": "inconsistent"},
+            "k02": {"key": "k02", "label": "not_fork"},
+            "k03": {"key": "k03", "label": "not_fork"},
+            "k04": {"key": "k04", "label": "consistent"},
+        }
+        rep = eval_mod.evaluate(forks, labels)
+        self.assertEqual(rep["by_layers"]["both"]["labeled"], 1)
+        self.assertEqual(rep["by_layers"]["both"]["precision"], 1.0)
+        self.assertEqual(rep["by_layers"]["fieldset-only"]["labeled"], 2)
+        self.assertEqual(rep["by_layers"]["samename-only"]["labeled"], 1)
+        self.assertEqual(rep["by_same_file"]["same_file"]["labeled"], 1)
+        self.assertEqual(rep["by_same_file"]["cross_file"]["labeled"], 3)
+        self.assertTrue(any(k.startswith("both|>=0.8|2-3|cross_file")
+                            for k in rep["strata"]))
+
+    def test_agreement_kappa(self):
+        a = {"k1": {"label": "consistent"}, "k2": {"label": "consistent"},
+             "k3": {"label": "not_fork"}, "k4": {"label": "not_fork"}}
+        b = {"k1": {"label": "consistent"}, "k2": {"label": "not_fork"},
+             "k3": {"label": "not_fork"}, "k4": {"label": "not_fork"}}
+        ag = eval_mod.agreement(a, b)
+        self.assertEqual(ag["common"], 4)
+        self.assertEqual(ag["agree"], 3)
+        self.assertEqual(ag["agree_rate"], 0.75)
+        self.assertIsNotNone(ag["kappa"])
+        self.assertEqual(eval_mod.agreement({}, {})["common"], 0)
+
     def test_load_labels_validation(self):
         tmp = tempfile.mkdtemp(prefix="dv_eval_labels_")
         try:
@@ -125,6 +161,15 @@ class EvalCliTest(unittest.TestCase):
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertIn("precision P@10=100.0%", p.stdout)
         self.assertIn("eval（真实标注精度", p.stdout)
+        second = os.path.join(self.tmp, "second.jsonl")
+        with open(second, "w", encoding="utf-8") as fh:
+            fh.write(json.dumps({"key": key, "label": "not_fork"}) + "\n")
+        p = dv(self.repo, "eval", "--second-labels", second, "--json")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        ag = json.loads(p.stdout)["label_agreement"]
+        self.assertEqual(ag["common"], 1)
+        self.assertEqual(ag["agree"], 0)
+        self.assertEqual(ag["kappa"], 0.0)
 
     def test_eval_cli_readonly_and_missing_labels(self):
         p = dv(self.repo, "eval")

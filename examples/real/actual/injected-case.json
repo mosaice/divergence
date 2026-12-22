@@ -1,0 +1,57 @@
+{
+ "behavior": "input '/documents/x': original isPersistedPath true; injected clone false (wrong root constant)",
+ "candidate": {
+  "cid": "c009",
+  "evidence": "fieldset:fields:customPersistedRoot;literals:str:/documents | samename:name:isPersistedPath;files:3",
+  "extra": {
+   "has_literals": true,
+   "merged": {
+    "fieldset": {
+     "has_literals": true,
+     "idf": 14.0716,
+     "shared": 2
+    }
+   },
+   "norm_score": 0.9467,
+   "same_file": false,
+   "strength": 0.775,
+   "truncated": false
+  },
+  "key": "45e0640a43aee317",
+  "layers": [
+   "fieldset",
+   "samename"
+  ],
+  "members": [
+   "packages/loot-core/src/platform/server/fs/fs.legacy.ts:58-64:isPersistedPath",
+   "packages/loot-core/src/platform/server/fs/fs.web.ts:35-41:isPersistedPath",
+   "packages/loot-core/src/platform/server/fs/injected.ts:35-41:isPersistedPath"
+  ],
+  "score": 0.775,
+  "size": 3,
+  "sources": [
+   {
+    "evidence": "fields:customPersistedRoot;literals:str:/documents",
+    "extra": {
+     "has_literals": true,
+     "idf": 14.0716,
+     "shared": 2
+    },
+    "kind": "layer",
+    "name": "fieldset",
+    "score": 0.775,
+    "version": 3
+   },
+   {
+    "evidence": "name:isPersistedPath;files:3",
+    "kind": "layer",
+    "name": "samename",
+    "score": 0.6667,
+    "version": 1
+   }
+  ]
+ },
+ "injected_path": "packages/loot-core/src/platform/server/fs/injected.ts",
+ "mutation": "'/documents' -> '/documents-v2'",
+ "rank": 9
+}

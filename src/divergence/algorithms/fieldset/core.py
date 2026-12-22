@@ -444,9 +444,16 @@ def score_pairs(data, params):
         ta, tb = unit_rare_idf_sum[a], unit_rare_idf_sum[b]
         if ta <= 0.0 or tb <= 0.0:
             continue
-        score = min(sidf / ta, sidf / tb)
+        # 非饱和证据分：weighted Jaccard（相对并集）+ 共享稀有特征数 + 字面量加成。
+        # 不再用 min(sidf/ta, sidf/tb)：较小单元被完全覆盖时会恒为 1.0，排序失效。
+        union_idf = ta + tb - sidf
+        wj = sidf / union_idf if union_idf > 0 else 0.0
+        count_term = len(shared) / float(len(shared) + 2.0)
+        feat_kind = data["feat_kind"]
+        has_lit = any(feat_kind[f - 1] == "lit" for f in shared)
+        score = min(1.0, 0.45 * wj + 0.45 * count_term + (0.1 if has_lit else 0.0))
         shared.sort(key=lambda f: -idf[f - 1])
-        scored.append((score, sidf, a, b, tuple(shared)))
+        scored.append((score, sidf, a, b, tuple(shared), has_lit))
     scored.sort(key=lambda x: (-x[0], -len(x[4]), -x[1]))
     pairs = scored[:params["top"]]
     return {"pairs": pairs, "rare": rare, "idf": idf,
@@ -487,13 +494,13 @@ def cluster(pairs, data, st, params):
 
     accepted = []
     blocked = 0
-    for score, sidf, a, b, shared in pairs:
+    for score, sidf, a, b, shared, has_lit in pairs:
         for u in (a, b):
             parent.setdefault(u, u)
             members.setdefault(u, [u])
         ra, rb = find(a), find(b)
         if ra == rb:
-            accepted.append((score, sidf, a, b, shared))
+            accepted.append((score, sidf, a, b, shared, has_lit))
             continue
         ma, mb = members[ra], members[rb]
         if len(ma) + len(mb) > max_group or not coherent(ma, mb):
@@ -502,15 +509,18 @@ def cluster(pairs, data, st, params):
         parent[rb] = ra
         members[ra] = ma + mb
         members.pop(rb, None)
-        accepted.append((score, sidf, a, b, shared))
+        accepted.append((score, sidf, a, b, shared, has_lit))
 
     best = {}
+    best_meta = {}
     comp_feats = defaultdict(lambda: defaultdict(int))
     shared_sample = {}
-    for score, _sidf, a, _b, shared in accepted:
+    for score, sidf, a, _b, shared, has_lit in accepted:
         r = find(a)
         if score > best.get(r, -1.0):
             best[r] = score
+            best_meta[r] = {"shared": len(shared), "idf": round(sidf, 4),
+                            "has_literals": bool(has_lit)}
         shared_sample.setdefault(r, shared)
         for f in shared:
             comp_feats[r][f] += 1
@@ -524,7 +534,8 @@ def cluster(pairs, data, st, params):
                  if c >= 2][:10]
         if not feats:
             feats = list(shared_sample.get(r, ()))[:10]
-        out.append({"score": round(best.get(r, 0.0), 4), "members": sorted(mem), "feats": feats})
+        out.append({"score": round(best.get(r, 0.0), 4), "members": sorted(mem),
+                    "feats": feats, "extra": dict(best_meta.get(r) or {})})
     out.sort(key=lambda g: (-g["score"], -len(g["members"]), g["members"]))
     return out, blocked
 
@@ -556,7 +567,11 @@ def run(iter_docs, keep, params, lines=None):
             evidence += (";" if evidence else "") + "literals:" + ",".join(lits)
         members = ["%s:%d-%d:%s" % (files[units[u][0]], units[u][1] + 1,
                                     units[u][2] + 1, units[u][3]) for u in g["members"]]
-        res_groups.append({"members": members, "score": g["score"], "evidence": evidence})
+        extra = dict(g.get("extra") or {})
+        if extra:
+            extra["has_literals"] = bool(lits)
+        res_groups.append({"members": members, "score": g["score"],
+                           "evidence": evidence, "extra": extra})
 
     diagnostics = {
         "documents": data["ndocs"],

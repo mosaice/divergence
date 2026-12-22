@@ -93,7 +93,7 @@ class CliTest(unittest.TestCase):
         self.assertEqual(p.returncode, 0)
         rows = json.loads(p.stdout)
         kinds = {(r["kind"], r["name"], r["version"]) for r in rows}
-        self.assertEqual(kinds, {("layer", "samename", 1), ("layer", "fieldset", 2),
+        self.assertEqual(kinds, {("layer", "samename", 1), ("layer", "fieldset", 3),
                                  ("layer", "name_sim", 1), ("merge", "overlap", 3)})
         latest = {}
         for r in rows:
@@ -203,7 +203,7 @@ class CliTest(unittest.TestCase):
         self.assertEqual(row["layers"], ["fieldset", "samename"])
         self.assertEqual({s["name"] for s in row["sources"]}, {"fieldset", "samename"})
         self.assertEqual({s["name"]: s["version"] for s in row["sources"]},
-                         {"fieldset": 2, "samename": 1})
+                         {"fieldset": 3, "samename": 1})
         self.assertEqual(row["size"], 3)
 
     def test_scan_flags(self):
@@ -212,7 +212,7 @@ class CliTest(unittest.TestCase):
         self.assertEqual([(l["name"], l["version"]) for l in info["layers"]],
                          [("samename", 1)])
         self.assertEqual(info["candidates"], 1)
-        p = self._scan("--layers", "fieldset@2", "--merge", "overlap@3", "--json")
+        p = self._scan("--layers", "fieldset@3", "--merge", "overlap@3", "--json")
         info = json.loads(p.stdout)
         self.assertEqual([l["name"] for l in info["layers"]], ["fieldset"])
         # 复用索引
@@ -379,7 +379,7 @@ class CliTest(unittest.TestCase):
         p = dv(self.repo, "report", "--format", "json")
         doc = json.loads(p.stdout)
         self.assertEqual(doc["forks"][0]["key"], self._cand()["key"])
-        self.assertEqual(doc["forks"][0]["sources"][0]["version"], 2)
+        self.assertEqual(doc["forks"][0]["sources"][0]["version"], 3)
         p = dv(self.repo, "report", "--snapshot", "no-such-snapshot")
         self.assertEqual(p.returncode, 2)
         self.assertIn("找不到快照", p.stderr)
@@ -456,11 +456,11 @@ class CliTest(unittest.TestCase):
             "merge": {"name": "overlap", "params": {"max_members": 7}},
         })
         p = dv(self.repo, "scan", "--index", "index.json", "--quiet", "--json",
-               "--layers", "fieldset@2", "--merge", "overlap@3")
+               "--layers", "fieldset@3", "--merge", "overlap@3")
         self.assertEqual(p.returncode, 0, p.stderr)
         info = json.loads(p.stdout)
         self.assertEqual(info["layers"][0]["params"]["top"], 3)
-        self.assertEqual(info["layers"][0]["version"], 2)
+        self.assertEqual(info["layers"][0]["version"], 3)
         self.assertEqual(info["merge"]["params"]["max_members"], 7)
 
     def test_judge_skips_candidates_without_material(self):
@@ -483,8 +483,8 @@ class CliTest(unittest.TestCase):
         self._scan()
         ldir = os.path.join(self.repo, ".divergence", "work", "20-layers")
         self.assertEqual(sorted(os.listdir(ldir)),
-                         ["fieldset@2", "merge-overlap@3", "samename@1"])
-        with open(os.path.join(ldir, "fieldset@2", "junk.txt"), "w") as fh:
+                         ["fieldset@3", "merge-overlap@3", "samename@1"])
+        with open(os.path.join(ldir, "fieldset@3", "junk.txt"), "w") as fh:
             fh.write("x")
         p = dv(self.repo, "scan", "--index", "index.json", "--layers", "samename@1",
                "--quiet")

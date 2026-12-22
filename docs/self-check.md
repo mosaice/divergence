@@ -66,22 +66,22 @@ python3 scripts/self_check.py --update-baseline        # 把当前候选接受�
 | `self_check.py` 自己又定义 `EXIT_*`/`ROOT` | 复用 `protocol` 与 `_repo` |
 | 测试夹具 `tests/fixtures/tiny_py` 的 `src/` 被当源码扫进来 | 自检配置 `exclude` 加 `/tests/` |
 
-**当前基线（46 个候选）**：算法升级为「字面量特征 + complete-link + 同文件配对 +
+**当前基线（47 个候选）**：算法升级为「字面量特征 + complete-link + 同文件配对 +
 Jaccard 合并 + 分层截断 + 分数归一化」，并加入 `dv eval` / `scripts/dataset_build.py` 后，
-候选从 11 个涨到 **46 个**：除了同名异义/并行 API，还有大量「同文件函数共享字面量/字段形状」
+候选从 11 个涨到 **47 个**：除了同名异义/并行 API，还有大量「同文件函数共享字面量/字段形状」
 与「脚本/入口共享形状」的候选（例如 `contract.normalize_group/validate_*`、
 `scipdesc.desc_of/split_sym`、`gate.run_fast/run_full`、多个 `run` 入口）。
-它们不是业务规则分叉，已逐条写入 `examples/self-check/baseline.json`（46 条，带 note）：
+它们不是业务规则分叉，已逐条写入 `examples/self-check/baseline.json`（47 条，带 note）：
 
-- 跨模块共享形状/同名：24 条（同名异义、并行 API、`REGISTRY`/`PARAMS`、`render_text` 等）；
-- 同文件函数共享字面量/字段形状：7 条（如 `scipdesc`、`typedecl`、`cli` 内两个助手）；
-- 脚本内部共享形状：5 条（`ai_review.py`、`gate.py`、`review_eval.py` 内部）；
-- 算法实现内部共享形状：3 条（`contract.py` 校验函数、`fieldset/core.py` 内部阶段）；
-- 本次新增（真实评估/数据集）：7 条——`eval.py` 的 `evaluate/render_text`、
+- 跨模块共享形状/同名：27 条（同名异义、并行 API、`REGISTRY`/`PARAMS`、`render_text` 等）；
+- 同文件函数共享字面量/字段形状：8 条（如 `scipdesc`、`typedecl`、`cli` 内两个助手）；
+- 脚本内部共享形状：7 条（`ai_review.py`、`gate.py`、`review_eval.py` 内部）；
+- 算法实现内部共享形状：2 条（`contract.py` 校验函数、`fieldset/core.py` 内部阶段）；
+- 本次新增（真实评估/数据集）：10 条（含上一轮 7 条 + 排序/评估新增 3 条）——`eval.py` 的 `evaluate/render_text`、
   `_precision/_by_origin`、`_override_stats/_bucket`；`dataset_build.py` 的
   `build`/`main/_distribution`、`_last_touch/_parse_commits`（与 `store.commit_info`
   共享 git log 解析形状）、`build` 与 `typedecl.build` 同名入口；以及
-  `judge.state_of`/`store.collect` 共享状态统计形状。
+  `judge.state_of`/`store.collect` 共享状态统计形状；本轮新增 `bench._pick_units`/`typedecl._index_occurrences`、`doctor.check`/`pipeline.run_scan`/`store` 入口、`dataset_build._labels_skeleton`/`eval_sample._skeleton_row`。
 
 **这是精度换召回的代价**：字面量特征与同文件配对能抓到常量差异、也能发现同文件
 复制的规则，但在工具仓库这类大量小函数的代码里噪声明显（自检 46 条全部是接受的

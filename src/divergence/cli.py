@@ -50,7 +50,7 @@ def _print_json(doc):
 
 
 def _parse_algo_list(text, where):
-    """CLI 简写：'fieldset@2,samename' -> [{'name': 'fieldset', 'version': 2}, {'name': 'samename'}]"""
+    """CLI 简写：'fieldset@3,samename' -> [{'name': 'fieldset', 'version': 2}, {'name': 'samename'}]"""
     if not text:
         return None
     out = []
@@ -442,6 +442,13 @@ def cmd_eval(args):
     except eval_mod.EvalError as exc:
         die(str(exc))
     report = eval_mod.evaluate(forks, by_key)
+    if args.second_labels:
+        second_path = os.path.abspath(os.path.expanduser(args.second_labels))
+        try:
+            _rows2, by_key2 = eval_mod.load_labels(second_path)
+        except eval_mod.EvalError as exc:
+            die(str(exc))
+        report["label_agreement"] = eval_mod.agreement(by_key, by_key2)
     if args.json:
         doc = dict(report)
         doc["snapshot"] = {"name": meta.get("name") or entry["name"],
@@ -574,6 +581,7 @@ def build_parser():
     add_common(ev)
     ev.add_argument("--snapshot", help="快照名（默认最新一期）")
     ev.add_argument("--labels", help="labels.jsonl（默认用工作目录 eval/labels.jsonl）")
+    ev.add_argument("--second-labels", help="第二遍独立标注（报一致率 / Cohen's kappa）")
     ev.add_argument("--json", action="store_true")
     ev.set_defaults(func=cmd_eval)
 

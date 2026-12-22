@@ -1,7 +1,7 @@
 {
  "candidate_origin_all": {
-  "ai": 270,
-  "human": 114
+  "ai": 268,
+  "human": 112
  },
  "commits": {
   "ai_commits": 78,
@@ -30,19 +30,88 @@
   "total_commits": 1357
  },
  "eval": {
+  "by_layers": {
+   "both": {
+    "labeled": 19,
+    "positive": 0,
+    "precision": 0.0
+   },
+   "fieldset-only": {
+    "labeled": 71,
+    "positive": 0,
+    "precision": 0.0
+   },
+   "samename-only": {
+    "labeled": 30,
+    "positive": 0,
+    "precision": 0.0
+   }
+  },
   "by_origin": {
    "ai": {
-    "labeled": 42,
+    "labeled": 85,
     "positive": 0,
     "rate": 0.0
    },
    "human": {
-    "labeled": 8,
+    "labeled": 35,
     "positive": 0,
     "rate": 0.0
    }
   },
-  "labeled": 50,
+  "by_same_file": {
+   "cross_file": {
+    "labeled": 100,
+    "positive": 0,
+    "precision": 0.0
+   },
+   "same_file": {
+    "labeled": 20,
+    "positive": 0,
+    "precision": 0.0
+   }
+  },
+  "by_score": {
+   "0.5-0.8": {
+    "labeled": 60,
+    "positive": 0,
+    "precision": 0.0
+   },
+   "<0.5": {
+    "labeled": 25,
+    "positive": 0,
+    "precision": 0.0
+   },
+   ">=0.8": {
+    "labeled": 35,
+    "positive": 0,
+    "precision": 0.0
+   }
+  },
+  "by_size": {
+   "2-3": {
+    "labeled": 57,
+    "positive": 0,
+    "precision": 0.0
+   },
+   "4-6": {
+    "labeled": 40,
+    "positive": 0,
+    "precision": 0.0
+   },
+   "7+": {
+    "labeled": 23,
+    "positive": 0,
+    "precision": 0.0
+   }
+  },
+  "label_agreement": {
+   "agree": 30,
+   "agree_rate": 0.6,
+   "common": 50,
+   "kappa": 0.1722
+  },
+  "labeled": 120,
   "override": {
    "ai_fork": 0,
    "by_layers": {},
@@ -79,38 +148,91 @@
   "states": {
    "一致": 0,
    "待复核": 0,
-   "未判断": 384,
+   "未判断": 380,
    "要处理": 0,
    "非分叉": 0
   },
-  "total": 384,
+  "total": 380,
   "unjudged_ratio": 1.0
  },
  "repo": "pandera",
  "scan": {
   "by_layers": {
-   "fieldset": 186,
+   "fieldset": 182,
    "fieldset+samename": 19,
    "samename": 179
   },
-  "candidates": 384,
+  "candidates": 380,
   "external_max_rss_mb": 1424.1,
   "index_sec": 11.83,
   "layers_sec": {
-   "fieldset@2": 0.35,
-   "samename@1": 0.22
+   "fieldset@3": 0.38,
+   "samename@1": 0.23
   },
-  "pipeline_peak_rss_mb": 250.8,
+  "pipeline_peak_rss_mb": 251.2,
   "source_membership": {
-   "fieldset": 205,
+   "fieldset": 201,
    "samename": 198
   },
-  "total_sec": 13.02,
+  "total_sec": 13.07,
   "truncated_candidates": 1
  },
+ "sorting": {
+  "distinct_scores": 16,
+  "same_file": 0,
+  "samename_only": 0,
+  "sat_1_0": 0,
+  "score_max": 0.9471,
+  "score_min": 0.7467,
+  "tier0_cross_file": 19
+ },
+ "synthetic": {
+  "found": 16,
+  "median_rank": 51,
+  "mutated": {
+   "branch_change": 8,
+   "const_change": 8,
+   "copy": 8
+  },
+  "planted": 24,
+  "recall_at": {
+   "10": {
+    "by_variant": {
+     "branch_change": 0.0,
+     "const_change": 0.0,
+     "copy": 0.0
+    },
+    "hits": 0,
+    "overall": 0.0,
+    "total": 24
+   },
+   "25": {
+    "by_variant": {
+     "branch_change": 0.125,
+     "const_change": 0.125,
+     "copy": 0.25
+    },
+    "hits": 4,
+    "overall": 0.1667,
+    "total": 24
+   },
+   "50": {
+    "by_variant": {
+     "branch_change": 0.25,
+     "const_change": 0.25,
+     "copy": 0.25
+    },
+    "hits": 6,
+    "overall": 0.25,
+    "total": 24
+   }
+  },
+  "samples": 8,
+  "seconds": 4.53
+ },
  "tuning_candidates": {
-  "base_min2": 384,
-  "min3": 310,
+  "base_min2": 380,
+  "min3": 308,
   "min4": 275
  }
 }

@@ -1,5 +1,14 @@
 # divergence
 
+> **Validation status (important)**: default algorithms after the sorting fix
+> (`fieldset@3` + `overlap@3`) were re-run on 6 real repos (`examples/real/`): top-50
+> labelled precision is **0/300 (0%)**, and a 120-item stratified sample per repo also
+> found no confirmed inconsistent case. **Do not claim high precision.** `examples/edge`
+> demonstrates capability coverage only; `examples/real/` is a negative-result / noise
+> report. `dv demo` (examples/shop) is the confirmed-divergence full chain
+> (scan → material pack → canned judge → report with file:line + diff); v1 compatibility
+> was removed per owner decision (no fallback).
+
 **Find the same business rule written in several places — before the copies drift apart.**
 
 [中文文档](README.zh-CN.md) · [MIT License](LICENSE)

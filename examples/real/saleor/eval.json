@@ -1,0 +1,231 @@
+{
+ "action_ratio": 0.0,
+ "by_layers": {
+  "both": {
+   "labeled": 1,
+   "positive": 0,
+   "precision": 0.0
+  },
+  "fieldset-only": {
+   "labeled": 98,
+   "positive": 0,
+   "precision": 0.0
+  },
+  "samename-only": {
+   "labeled": 21,
+   "positive": 0,
+   "precision": 0.0
+  }
+ },
+ "by_origin": {
+  "ai": {
+   "labeled": 64,
+   "positive": 0,
+   "rate": 0.0
+  },
+  "human": {
+   "labeled": 56,
+   "positive": 0,
+   "rate": 0.0
+  }
+ },
+ "by_same_file": {
+  "cross_file": {
+   "labeled": 94,
+   "positive": 0,
+   "precision": 0.0
+  },
+  "same_file": {
+   "labeled": 26,
+   "positive": 0,
+   "precision": 0.0
+  }
+ },
+ "by_score": {
+  "0.5-0.8": {
+   "labeled": 74,
+   "positive": 0,
+   "precision": 0.0
+  },
+  "<0.5": {
+   "labeled": 24,
+   "positive": 0,
+   "precision": 0.0
+  },
+  ">=0.8": {
+   "labeled": 22,
+   "positive": 0,
+   "precision": 0.0
+  }
+ },
+ "by_size": {
+  "2-3": {
+   "labeled": 70,
+   "positive": 0,
+   "precision": 0.0
+  },
+  "4-6": {
+   "labeled": 44,
+   "positive": 0,
+   "precision": 0.0
+  },
+  "7+": {
+   "labeled": 6,
+   "positive": 0,
+   "precision": 0.0
+  }
+ },
+ "label_agreement": {
+  "agree": 46,
+  "agree_rate": 0.92,
+  "common": 50,
+  "kappa": 0.6721
+ },
+ "labeled": 120,
+ "labels_outside_snapshot": 0,
+ "override": {
+  "ai_fork": 0,
+  "by_layers": {},
+  "by_score": {},
+  "human_reviewed": 0,
+  "overridden": 0,
+  "override_rate": null,
+  "unreviewed_ai_fork": 0
+ },
+ "pending_backlog": 0,
+ "precision": [
+  {
+   "k": 10,
+   "labeled": 10,
+   "positive": 0,
+   "precision": 0.0,
+   "precision_strict": 0.0
+  },
+  {
+   "k": 25,
+   "labeled": 25,
+   "positive": 0,
+   "precision": 0.0,
+   "precision_strict": 0.0
+  },
+  {
+   "k": 50,
+   "labeled": 50,
+   "positive": 0,
+   "precision": 0.0,
+   "precision_strict": 0.0
+  }
+ ],
+ "snapshot": {
+  "commit": "30e96205b5ec2045a8f298aea62f831a296eecfe",
+  "name": "20261222-30e96205b5"
+ },
+ "stale": 0,
+ "states": {
+  "一致": 0,
+  "待复核": 0,
+  "未判断": 656,
+  "要处理": 0,
+  "非分叉": 0
+ },
+ "strata": {
+  "both|0.5-0.8|2-3|cross_file": {
+   "labeled": 1,
+   "positive": 0,
+   "precision": 0.0
+  },
+  "fieldset-only|0.5-0.8|2-3|cross_file": {
+   "labeled": 29,
+   "positive": 0,
+   "precision": 0.0
+  },
+  "fieldset-only|0.5-0.8|2-3|same_file": {
+   "labeled": 6,
+   "positive": 0,
+   "precision": 0.0
+  },
+  "fieldset-only|0.5-0.8|4-6|cross_file": {
+   "labeled": 21,
+   "positive": 0,
+   "precision": 0.0
+  },
+  "fieldset-only|0.5-0.8|4-6|same_file": {
+   "labeled": 6,
+   "positive": 0,
+   "precision": 0.0
+  },
+  "fieldset-only|0.5-0.8|7+|same_file": {
+   "labeled": 1,
+   "positive": 0,
+   "precision": 0.0
+  },
+  "fieldset-only|<0.5|2-3|cross_file": {
+   "labeled": 6,
+   "positive": 0,
+   "precision": 0.0
+  },
+  "fieldset-only|<0.5|2-3|same_file": {
+   "labeled": 6,
+   "positive": 0,
+   "precision": 0.0
+  },
+  "fieldset-only|<0.5|4-6|cross_file": {
+   "labeled": 5,
+   "positive": 0,
+   "precision": 0.0
+  },
+  "fieldset-only|<0.5|4-6|same_file": {
+   "labeled": 1,
+   "positive": 0,
+   "precision": 0.0
+  },
+  "fieldset-only|>=0.8|2-3|cross_file": {
+   "labeled": 7,
+   "positive": 0,
+   "precision": 0.0
+  },
+  "fieldset-only|>=0.8|2-3|same_file": {
+   "labeled": 5,
+   "positive": 0,
+   "precision": 0.0
+  },
+  "fieldset-only|>=0.8|4-6|cross_file": {
+   "labeled": 4,
+   "positive": 0,
+   "precision": 0.0
+  },
+  "fieldset-only|>=0.8|4-6|same_file": {
+   "labeled": 1,
+   "positive": 0,
+   "precision": 0.0
+  },
+  "samename-only|0.5-0.8|2-3|cross_file": {
+   "labeled": 5,
+   "positive": 0,
+   "precision": 0.0
+  },
+  "samename-only|0.5-0.8|4-6|cross_file": {
+   "labeled": 5,
+   "positive": 0,
+   "precision": 0.0
+  },
+  "samename-only|<0.5|4-6|cross_file": {
+   "labeled": 1,
+   "positive": 0,
+   "precision": 0.0
+  },
+  "samename-only|<0.5|7+|cross_file": {
+   "labeled": 5,
+   "positive": 0,
+   "precision": 0.0
+  },
+  "samename-only|>=0.8|2-3|cross_file": {
+   "labeled": 5,
+   "positive": 0,
+   "precision": 0.0
+  }
+ },
+ "total": 656,
+ "unjudged_ratio": 1.0,
+ "unlabeled": 536
+}

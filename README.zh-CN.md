@@ -1,5 +1,11 @@
 # divergence
 
+> **验证状态（重要）**：排序修复后的默认算法（`fieldset@3` + `overlap@3`）在 6 个真实仓库
+> （`examples/real/`）上重跑：top-50 标注精度 **0/300（0%）**，每仓 120 条分层抽样也未
+> 确认到 `inconsistent` 正样本。**不能宣称高精度**。`examples/edge` 只证明能力边界；
+> `examples/real/` 是负结果/噪声报告。`dv demo`（examples/shop）是已确认分叉的完整链路
+> （scan → 材料包 → canned 判断 → 报告里的文件:行与差异）；v1 兼容已按 owner 要求删除，无回退。
+
 **找出同一条业务规则被多处各写一份的地方——在副本已经分道之前。**
 
 [English](README.md) · [MIT 许可](LICENSE)
