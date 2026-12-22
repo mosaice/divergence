@@ -79,7 +79,9 @@ AI can now generate plausible code faster than humans can review it. The failure
 - **Humans can always override**: `dv verdict <cid|key>` is keyed by the stable `key`, shows up in the next snapshot, and wins over the model.
 - **Built to evolve**: algorithms and merge are registered by `name@version` with `impl_sha` fingerprints; a parameter or version change is visible in the comparability check of `dv diff` — no silent mixing of different standards.
 
-More: [architecture](docs/architecture.md) · [algorithm contract, versions, bench](docs/algorithm.md) · [judge protocol](docs/protocol/30-judge.md) · [agent rules](AGENTS.md) · [quality gates](docs/workflow.md) · [Python self-check](docs/self-check.md)
+More: [design rationale & adoption guide](docs/guide.md) · [architecture](docs/architecture.md) · [algorithm contract, versions, bench](docs/algorithm.md) · [judge protocol](docs/protocol/30-judge.md) · [agent rules](AGENTS.md) · [quality gates](docs/workflow.md) · [Python self-check](docs/self-check.md)
+
+> **Background essay (Chinese)**: [From Source Constraints to Divergence Tracking](https://github.com/mosaice/Blog/issues/89) — why linters, tests, and one-off reviews miss cross-file rule drift in the AI era, the design trade-offs behind `divergence`, and how teams adopt it incrementally.
 
 ## Limitations
 
