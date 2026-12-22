@@ -1,0 +1,994 @@
+{
+ "name": "P1r_litsim10_tierpen15",
+ "layers": [
+  {
+   "name": "samename"
+  },
+  {
+   "name": "fieldset_lab",
+   "params": {
+    "literal_sim_weight": 0.1
+   }
+  },
+  {
+   "name": "name_sim",
+   "params": {
+    "top_pairs": 25000,
+    "max_df_ratio": 0.05,
+    "max_df_abs": 100,
+    "max_group": 25
+   }
+  }
+ ],
+ "merge": {
+  "name": "overlap_lab",
+  "params": {
+   "tier_mode": "penalty",
+   "tier_penalty": 0.15
+  }
+ },
+ "elapsed_sec": 21.73,
+ "found": 10,
+ "total": 10,
+ "recall_at": {
+  "10": 0.0,
+  "25": 0.0,
+  "50": 0.0
+ },
+ "median": 499,
+ "ranks": [
+  {
+   "i": 0,
+   "repo": "saleor",
+   "commit": "ea4a69fa",
+   "rank": 499,
+   "matched": 2
+  },
+  {
+   "i": 1,
+   "repo": "saleor",
+   "commit": "6b6c73f4",
+   "rank": 673,
+   "matched": 2
+  },
+  {
+   "i": 4,
+   "repo": "saleor",
+   "commit": "e195e891",
+   "rank": 634,
+   "matched": 2
+  },
+  {
+   "i": 5,
+   "repo": "actual",
+   "commit": "068222f5",
+   "rank": 583,
+   "matched": 2
+  },
+  {
+   "i": 6,
+   "repo": "actual",
+   "commit": "02f1f724",
+   "rank": 694,
+   "matched": 2
+  },
+  {
+   "i": 9,
+   "repo": "pandera",
+   "commit": "2901239d",
+   "rank": 175,
+   "matched": 2
+  },
+  {
+   "i": 10,
+   "repo": "pandera",
+   "commit": "bf4fa9c9",
+   "rank": 221,
+   "matched": 3
+  },
+  {
+   "i": 13,
+   "repo": "pandera",
+   "commit": "5ef56c81",
+   "rank": 185,
+   "matched": 2
+  },
+  {
+   "i": 16,
+   "repo": "keystone",
+   "commit": "61d6f164",
+   "rank": 72,
+   "matched": 2
+  },
+  {
+   "i": 17,
+   "repo": "keystone",
+   "commit": "741739d5",
+   "rank": 122,
+   "matched": 2
+  }
+ ],
+ "results": [
+  {
+   "repo": "saleor",
+   "commit": "ea4a69fa6faa22de77a30eaee0447dd7dacaadb3",
+   "date": "2026-11-10",
+   "subject": "Fix product filters generating SQL that makes Postgres scan the catalogue (#19998) (#20009)",
+   "status": "ok",
+   "fixed": [
+    [
+     "saleor/graphql/channel/filters.py",
+     "get_currency_from_filter_data"
+    ],
+    [
+     "saleor/graphql/product/filters/product.py",
+     "ProductFilter"
+    ],
+    [
+     "saleor/graphql/product/filters/product.py",
+     "ProductWhere"
+    ],
+    [
+     "saleor/graphql/product/filters/product.py",
+     "filter_available_from"
+    ],
+    [
+     "saleor/graphql/product/filters/product.py",
+     "filter_is_available"
+    ],
+    [
+     "saleor/graphql/product/filters/product.py",
+     "filter_is_listed"
+    ],
+    [
+     "saleor/graphql/product/filters/product.py",
+     "filter_is_published"
+    ],
+    [
+     "saleor/graphql/product/filters/product.py",
+     "filter_listed"
+    ],
+    [
+     "saleor/graphql/product/filters/product.py",
+     "filter_minimal_price"
+    ],
+    [
+     "saleor/graphql/product/filters/product.py",
+     "filter_published_from"
+    ],
+    [
+     "saleor/graphql/product/filters/product.py",
+     "filter_variant_price"
+    ],
+    [
+     "saleor/graphql/product/filters/product_helpers.py",
+     "filter_minimal_price"
+    ],
+    [
+     "saleor/graphql/product/filters/product_helpers.py",
+     "filter_products_by_categories"
+    ],
+    [
+     "saleor/graphql/product/filters/product_helpers.py",
+     "filter_products_by_minimal_price"
+    ],
+    [
+     "saleor/graphql/product/filters/product_helpers.py",
+     "filter_products_by_variant_price"
+    ],
+    [
+     "saleor/graphql/product/filters/product_helpers.py",
+     "filter_products_channel_field_from_date"
+    ],
+    [
+     "saleor/graphql/product/filters/product_helpers.py",
+     "filter_products_is_available"
+    ],
+    [
+     "saleor/graphql/product/filters/product_helpers.py",
+     "filter_products_is_published"
+    ],
+    [
+     "saleor/graphql/product/filters/product_helpers.py",
+     "filter_products_visible_in_listing"
+    ],
+    [
+     "saleor/graphql/product/filters/product_helpers.py",
+     "filter_variant_price"
+    ],
+    [
+     "saleor/graphql/product/filters/product_helpers.py",
+     "where_filter_products_channel_field_from_date"
+    ],
+    [
+     "saleor/graphql/product/filters/product_helpers.py",
+     "where_filter_products_is_available"
+    ],
+    [
+     "saleor/graphql/product/types/categories.py",
+     "_resolve_products"
+    ],
+    [
+     "saleor/graphql/product/types/categories.py",
+     "resolve_products"
+    ]
+   ],
+   "candidates": 1506,
+   "rank": 499,
+   "hit": {
+    "rank": 499,
+    "candidate_key": "a932bcf490cfd404",
+    "matched": [
+     [
+      "saleor/graphql/product/filters/product.py",
+      "filter_is_published"
+     ],
+     [
+      "saleor/graphql/product/filters/product.py",
+      "filter_published_from"
+     ]
+    ],
+    "missing": [
+     [
+      "saleor/graphql/channel/filters.py",
+      "get_currency_from_filter_data"
+     ],
+     [
+      "saleor/graphql/product/filters/product.py",
+      "ProductFilter"
+     ],
+     [
+      "saleor/graphql/product/filters/product.py",
+      "ProductWhere"
+     ],
+     [
+      "saleor/graphql/product/filters/product.py",
+      "filter_available_from"
+     ],
+     [
+      "saleor/graphql/product/filters/product.py",
+      "filter_is_available"
+     ],
+     [
+      "saleor/graphql/product/filters/product.py",
+      "filter_is_listed"
+     ],
+     [
+      "saleor/graphql/product/filters/product.py",
+      "filter_listed"
+     ],
+     [
+      "saleor/graphql/product/filters/product.py",
+      "filter_minimal_price"
+     ],
+     [
+      "saleor/graphql/product/filters/product.py",
+      "filter_variant_price"
+     ],
+     [
+      "saleor/graphql/product/filters/product_helpers.py",
+      "filter_minimal_price"
+     ],
+     [
+      "saleor/graphql/product/filters/product_helpers.py",
+      "filter_products_by_categories"
+     ],
+     [
+      "saleor/graphql/product/filters/product_helpers.py",
+      "filter_products_by_minimal_price"
+     ],
+     [
+      "saleor/graphql/product/filters/product_helpers.py",
+      "filter_products_by_variant_price"
+     ],
+     [
+      "saleor/graphql/product/filters/product_helpers.py",
+      "filter_products_channel_field_from_date"
+     ],
+     [
+      "saleor/graphql/product/filters/product_helpers.py",
+      "filter_products_is_available"
+     ],
+     [
+      "saleor/graphql/product/filters/product_helpers.py",
+      "filter_products_is_published"
+     ],
+     [
+      "saleor/graphql/product/filters/product_helpers.py",
+      "filter_products_visible_in_listing"
+     ],
+     [
+      "saleor/graphql/product/filters/product_helpers.py",
+      "filter_variant_price"
+     ],
+     [
+      "saleor/graphql/product/filters/product_helpers.py",
+      "where_filter_products_channel_field_from_date"
+     ],
+     [
+      "saleor/graphql/product/filters/product_helpers.py",
+      "where_filter_products_is_available"
+     ],
+     [
+      "saleor/graphql/product/types/categories.py",
+      "_resolve_products"
+     ],
+     [
+      "saleor/graphql/product/types/categories.py",
+      "resolve_products"
+     ]
+    ],
+    "score": 1.0,
+    "layers": [
+     "name_sim"
+    ],
+    "size": 5,
+    "evidence": "name_sim:tokens:collections,filter,published"
+   },
+   "_i": 0
+  },
+  {
+   "repo": "saleor",
+   "commit": "6b6c73f4acd47bad77b5c04f4aab8c0ec0d59d98",
+   "date": "2026-04-29",
+   "subject": "fix: add GraphQL validation logs (#19175)",
+   "status": "ok",
+   "fixed": [
+    [
+     "saleor/graphql/core/validators/alias_count_limit_rule.py",
+     "leave_Document"
+    ],
+    [
+     "saleor/graphql/core/validators/mutation_count_limit_rule.py",
+     "leave_Document"
+    ]
+   ],
+   "candidates": 1507,
+   "rank": 673,
+   "hit": {
+    "rank": 673,
+    "candidate_key": "24051e6755f11ab5",
+    "matched": [
+     [
+      "saleor/graphql/core/validators/alias_count_limit_rule.py",
+      "leave_Document"
+     ],
+     [
+      "saleor/graphql/core/validators/mutation_count_limit_rule.py",
+      "leave_Document"
+     ]
+    ],
+    "missing": [],
+    "score": 1.0,
+    "layers": [
+     "name_sim"
+    ],
+    "size": 25,
+    "evidence": "name_sim:tokens:definition,document,enter,leave,operation,results"
+   },
+   "_i": 1
+  },
+  {
+   "repo": "saleor",
+   "commit": "e195e891c899daaf55227d405b9097a648c66aaf",
+   "date": "2026-04-24",
+   "subject": "Replace all sync webhook trigger with promise sync trigger (#19038)",
+   "status": "ok",
+   "fixed": [
+    [
+     "saleor/plugins/webhook/plugin.py",
+     "WebhookPlugin"
+    ],
+    [
+     "saleor/plugins/webhook/plugin.py",
+     "__run_payment_webhook"
+    ],
+    [
+     "saleor/plugins/webhook/plugin.py",
+     "_handle_payment_tokenization_request"
+    ],
+    [
+     "saleor/plugins/webhook/plugin.py",
+     "_payment_gateway_initialize_session_for_single_webhook"
+    ],
+    [
+     "saleor/plugins/webhook/plugin.py",
+     "_transaction_session_base"
+    ],
+    [
+     "saleor/plugins/webhook/plugin.py",
+     "get_payment_gateways"
+    ],
+    [
+     "saleor/plugins/webhook/plugin.py",
+     "list_stored_payment_methods"
+    ],
+    [
+     "saleor/plugins/webhook/plugin.py",
+     "payment_gateway_initialize_session"
+    ],
+    [
+     "saleor/plugins/webhook/plugin.py",
+     "store_payload"
+    ],
+    [
+     "saleor/plugins/webhook/plugin.py",
+     "stored_payment_method_request_delete"
+    ],
+    [
+     "saleor/webhook/circuit_breaker/breaker_board.py",
+     "BreakerBoard"
+    ],
+    [
+     "saleor/webhook/circuit_breaker/breaker_board.py",
+     "inner"
+    ],
+    [
+     "saleor/webhook/circuit_breaker/breaker_board.py",
+     "wrap_func"
+    ],
+    [
+     "saleor/webhook/circuit_breaker/breaker_board.py",
+     "wrap_promise_func"
+    ],
+    [
+     "saleor/webhook/transport/synchronous/transport.py",
+     "create_delivery_for_subscription_sync_event"
+    ],
+    [
+     "saleor/webhook/transport/synchronous/transport.py",
+     "trigger_webhook_sync"
+    ],
+    [
+     "saleor/webhook/transport/synchronous/transport.py",
+     "trigger_webhook_sync_if_not_cached"
+    ],
+    [
+     "saleor/webhook/transport/synchronous/transport.py",
+     "trigger_webhook_sync_promise"
+    ]
+   ],
+   "candidates": 1506,
+   "rank": 634,
+   "hit": {
+    "rank": 634,
+    "candidate_key": "de1d1a5030c84d52",
+    "matched": [
+     [
+      "saleor/plugins/webhook/plugin.py",
+      "_payment_gateway_initialize_session_for_single_webhook"
+     ],
+     [
+      "saleor/plugins/webhook/plugin.py",
+      "payment_gateway_initialize_session"
+     ]
+    ],
+    "missing": [
+     [
+      "saleor/plugins/webhook/plugin.py",
+      "WebhookPlugin"
+     ],
+     [
+      "saleor/plugins/webhook/plugin.py",
+      "__run_payment_webhook"
+     ],
+     [
+      "saleor/plugins/webhook/plugin.py",
+      "_handle_payment_tokenization_request"
+     ],
+     [
+      "saleor/plugins/webhook/plugin.py",
+      "_transaction_session_base"
+     ],
+     [
+      "saleor/plugins/webhook/plugin.py",
+      "get_payment_gateways"
+     ],
+     [
+      "saleor/plugins/webhook/plugin.py",
+      "list_stored_payment_methods"
+     ],
+     [
+      "saleor/plugins/webhook/plugin.py",
+      "store_payload"
+     ],
+     [
+      "saleor/plugins/webhook/plugin.py",
+      "stored_payment_method_request_delete"
+     ],
+     [
+      "saleor/webhook/circuit_breaker/breaker_board.py",
+      "BreakerBoard"
+     ],
+     [
+      "saleor/webhook/circuit_breaker/breaker_board.py",
+      "inner"
+     ],
+     [
+      "saleor/webhook/circuit_breaker/breaker_board.py",
+      "wrap_func"
+     ],
+     [
+      "saleor/webhook/circuit_breaker/breaker_board.py",
+      "wrap_promise_func"
+     ],
+     [
+      "saleor/webhook/transport/synchronous/transport.py",
+      "create_delivery_for_subscription_sync_event"
+     ],
+     [
+      "saleor/webhook/transport/synchronous/transport.py",
+      "trigger_webhook_sync"
+     ],
+     [
+      "saleor/webhook/transport/synchronous/transport.py",
+      "trigger_webhook_sync_if_not_cached"
+     ],
+     [
+      "saleor/webhook/transport/synchronous/transport.py",
+      "trigger_webhook_sync_promise"
+     ]
+    ],
+    "score": 1.0,
+    "layers": [
+     "name_sim"
+    ],
+    "size": 22,
+    "evidence": "name_sim:tokens:board,breaker,gateway,initialize,method,payment,session,tokenization,transaction"
+   },
+   "_i": 4
+  },
+  {
+   "repo": "actual",
+   "commit": "068222f51e5bbfbe281524b904654626a28ee6c1",
+   "date": "2026-12-03",
+   "subject": "fix report pages loading forever when opened without a widget id (#9807)",
+   "status": "ok",
+   "fixed": [
+    [
+     "packages/desktop-client/src/components/reports/reports/BudgetAnalysis.tsx",
+     "BudgetAnalysis"
+    ],
+    [
+     "packages/desktop-client/src/components/reports/reports/Calendar.tsx",
+     "Calendar"
+    ],
+    [
+     "packages/desktop-client/src/components/reports/reports/CashFlow.tsx",
+     "CashFlow"
+    ],
+    [
+     "packages/desktop-client/src/components/reports/reports/Crossover.tsx",
+     "Crossover"
+    ],
+    [
+     "packages/desktop-client/src/components/reports/reports/Formula.tsx",
+     "Formula"
+    ],
+    [
+     "packages/desktop-client/src/components/reports/reports/Spending.tsx",
+     "Spending"
+    ],
+    [
+     "packages/desktop-client/src/components/reports/reports/Summary.tsx",
+     "Summary"
+    ]
+   ],
+   "candidates": 1549,
+   "rank": 583,
+   "hit": {
+    "rank": 583,
+    "candidate_key": "cc018f1db740d500",
+    "matched": [
+     [
+      "packages/desktop-client/src/components/reports/reports/Crossover.tsx",
+      "Crossover"
+     ],
+     [
+      "packages/desktop-client/src/components/reports/reports/Spending.tsx",
+      "Spending"
+     ]
+    ],
+    "missing": [
+     [
+      "packages/desktop-client/src/components/reports/reports/BudgetAnalysis.tsx",
+      "BudgetAnalysis"
+     ],
+     [
+      "packages/desktop-client/src/components/reports/reports/Calendar.tsx",
+      "Calendar"
+     ],
+     [
+      "packages/desktop-client/src/components/reports/reports/CashFlow.tsx",
+      "CashFlow"
+     ],
+     [
+      "packages/desktop-client/src/components/reports/reports/Formula.tsx",
+      "Formula"
+     ],
+     [
+      "packages/desktop-client/src/components/reports/reports/Summary.tsx",
+      "Summary"
+     ]
+    ],
+    "score": 1.0,
+    "layers": [
+     "name_sim"
+    ],
+    "size": 21,
+    "evidence": "name_sim:tokens:create,crossover,investment,lerp,meta,phase,phases,resolve,spending,spreadsheet"
+   },
+   "_i": 5
+  },
+  {
+   "repo": "actual",
+   "commit": "02f1f724a8e6513bce9eaac0963de2d2b39b19ec",
+   "date": "2026-12-05",
+   "subject": "fix: skip wide left margin for compact report graphs (#9840)",
+   "status": "ok",
+   "fixed": [
+    [
+     "packages/desktop-client/src/components/reports/graphs/AreaGraph.tsx",
+     "gradientOffset"
+    ],
+    [
+     "packages/desktop-client/src/components/reports/graphs/BarGraph.tsx",
+     "getLeftMargin"
+    ],
+    [
+     "packages/desktop-client/src/components/reports/graphs/LineGraph.tsx",
+     "LineGraph"
+    ],
+    [
+     "packages/desktop-client/src/components/reports/graphs/StackedBarGraph.tsx",
+     "StackedBarGraph"
+    ]
+   ],
+   "candidates": 1553,
+   "rank": 694,
+   "hit": {
+    "rank": 694,
+    "candidate_key": "48d96092ed6e849d",
+    "matched": [
+     [
+      "packages/desktop-client/src/components/reports/graphs/LineGraph.tsx",
+      "LineGraph"
+     ],
+     [
+      "packages/desktop-client/src/components/reports/graphs/StackedBarGraph.tsx",
+      "StackedBarGraph"
+     ]
+    ],
+    "missing": [
+     [
+      "packages/desktop-client/src/components/reports/graphs/AreaGraph.tsx",
+      "gradientOffset"
+     ],
+     [
+      "packages/desktop-client/src/components/reports/graphs/BarGraph.tsx",
+      "getLeftMargin"
+     ]
+    ],
+    "score": 1.0,
+    "layers": [
+     "name_sim"
+    ],
+    "size": 25,
+    "evidence": "name_sim:tokens:bar,defaults,disabled,graph,layers,line,list"
+   },
+   "_i": 6
+  },
+  {
+   "repo": "pandera",
+   "commit": "2901239d78d91d302c89f0f97b3b215ed601d524",
+   "date": "2026-12-11",
+   "subject": "fix(strategies): escape regex metacharacters in str_startswith and str_endswith strategies (#2566) (#2614)",
+   "status": "ok",
+   "fixed": [
+    [
+     "pandera/strategies/pandas_strategies.py",
+     "str_endswith_strategy"
+    ],
+    [
+     "pandera/strategies/pandas_strategies.py",
+     "str_startswith_strategy"
+    ]
+   ],
+   "candidates": 636,
+   "rank": 175,
+   "hit": {
+    "rank": 175,
+    "candidate_key": "5b14905b001cb34a",
+    "matched": [
+     [
+      "pandera/strategies/pandas_strategies.py",
+      "str_endswith_strategy"
+     ],
+     [
+      "pandera/strategies/pandas_strategies.py",
+      "str_startswith_strategy"
+     ]
+    ],
+    "missing": [],
+    "score": 1.0,
+    "layers": [
+     "name_sim"
+    ],
+    "size": 20,
+    "evidence": "name_sim:tokens:constraint,endswith,startswith,str"
+   },
+   "_i": 9
+  },
+  {
+   "repo": "pandera",
+   "commit": "bf4fa9c9dabf0e87b76675f8ab332db67232db3b",
+   "date": "2026-09-23",
+   "subject": "fix(io): keep renamed built-in checks in serialized schemas (#2501)",
+   "status": "ok",
+   "fixed": [
+    [
+     "pandera/api/checks.py",
+     "Check"
+    ],
+    [
+     "pandera/schema_statistics/common.py",
+     "_has_custom_error"
+    ],
+    [
+     "pandera/schema_statistics/common.py",
+     "parse_checks"
+    ],
+    [
+     "pandera/schema_statistics/polars.py",
+     "_has_custom_error"
+    ],
+    [
+     "pandera/schema_statistics/polars.py",
+     "parse_checks"
+    ],
+    [
+     "pandera/schema_statistics/xarray.py",
+     "parse_checks"
+    ]
+   ],
+   "candidates": 633,
+   "rank": 221,
+   "hit": {
+    "rank": 221,
+    "candidate_key": "81c1192b830c0289",
+    "matched": [
+     [
+      "pandera/schema_statistics/common.py",
+      "parse_checks"
+     ],
+     [
+      "pandera/schema_statistics/polars.py",
+      "parse_checks"
+     ],
+     [
+      "pandera/schema_statistics/xarray.py",
+      "parse_checks"
+     ]
+    ],
+    "missing": [
+     [
+      "pandera/api/checks.py",
+      "Check"
+     ],
+     [
+      "pandera/schema_statistics/common.py",
+      "_has_custom_error"
+     ],
+     [
+      "pandera/schema_statistics/polars.py",
+      "_has_custom_error"
+     ]
+    ],
+    "score": 1.0,
+    "layers": [
+     "name_sim"
+    ],
+    "size": 25,
+    "evidence": "name_sim:tokens:checks,custom,element,error,parse,strategy,tensor"
+   },
+   "_i": 10
+  },
+  {
+   "repo": "pandera",
+   "commit": "5ef56c81a5a32e0d63bcdab852566f56d06a4843",
+   "date": "2026-10-09",
+   "subject": "fix(polars,ibis): ignore nulls in unique_values_eq (#2538)",
+   "status": "ok",
+   "fixed": [
+    [
+     "pandera/backends/ibis/builtin_checks.py",
+     "unique_values_eq"
+    ],
+    [
+     "pandera/backends/polars/builtin_checks.py",
+     "unique_values_eq"
+    ]
+   ],
+   "candidates": 633,
+   "rank": 185,
+   "hit": {
+    "rank": 185,
+    "candidate_key": "88398e5c9c252f9c",
+    "matched": [
+     [
+      "pandera/backends/ibis/builtin_checks.py",
+      "unique_values_eq"
+     ],
+     [
+      "pandera/backends/polars/builtin_checks.py",
+      "unique_values_eq"
+     ]
+    ],
+    "missing": [],
+    "score": 1.0,
+    "layers": [
+     "name_sim"
+    ],
+    "size": 23,
+    "evidence": "name_sim:tokens:eq,unique,values"
+   },
+   "_i": 13
+  },
+  {
+   "repo": "keystone",
+   "commit": "61d6f1648b3d7f9dc9acef9c143a21d80fb7af83",
+   "date": "2026-12-02",
+   "subject": "Fix `id: null`, `id: { in: null }`, `id: { notIn: null }` not erroring (#10140)",
+   "status": "ok",
+   "fixed": [
+    [
+     "packages/core/src/lib/id-field.ts",
+     "isBigInt"
+    ],
+    [
+     "packages/core/src/lib/id-field.ts",
+     "isInt"
+    ],
+    [
+     "packages/core/src/lib/id-field.ts",
+     "isString"
+    ],
+    [
+     "packages/core/src/lib/id-field.ts",
+     "isUuid"
+    ],
+    [
+     "packages/core/src/lib/id-field.ts",
+     "parse"
+    ],
+    [
+     "packages/core/src/lib/id-field.ts",
+     "resolve"
+    ],
+    [
+     "packages/core/src/lib/id-field.ts",
+     "resolveInput"
+    ],
+    [
+     "packages/core/src/lib/id-field.ts",
+     "unpack"
+    ],
+    [
+     "tests2/utils2.ts",
+     "allowFilter"
+    ]
+   ],
+   "candidates": 328,
+   "rank": 72,
+   "hit": {
+    "rank": 72,
+    "candidate_key": "1bf542cf42f660a5",
+    "matched": [
+     [
+      "packages/core/src/lib/id-field.ts",
+      "isBigInt"
+     ],
+     [
+      "packages/core/src/lib/id-field.ts",
+      "isInt"
+     ]
+    ],
+    "missing": [
+     [
+      "packages/core/src/lib/id-field.ts",
+      "isString"
+     ],
+     [
+      "packages/core/src/lib/id-field.ts",
+      "isUuid"
+     ],
+     [
+      "packages/core/src/lib/id-field.ts",
+      "parse"
+     ],
+     [
+      "packages/core/src/lib/id-field.ts",
+      "resolve"
+     ],
+     [
+      "packages/core/src/lib/id-field.ts",
+      "resolveInput"
+     ],
+     [
+      "packages/core/src/lib/id-field.ts",
+      "unpack"
+     ],
+     [
+      "tests2/utils2.ts",
+      "allowFilter"
+     ]
+    ],
+    "score": 1.0,
+    "layers": [
+     "name_sim"
+    ],
+    "size": 21,
+    "evidence": "name_sim:tokens:big,filter,int,nullable"
+   },
+   "_i": 16
+  },
+  {
+   "repo": "keystone",
+   "commit": "741739d52de743cee1be85b0f143c38949fbff43",
+   "date": "2026-01-12",
+   "subject": "Fix `{ kind: 'autoincrement' }` behaviour for `integer` field (#9752)",
+   "status": "ok",
+   "fixed": [
+    [
+     "packages/core/src/fields/non-null-graphql.ts",
+     "makeValidateHook"
+    ],
+    [
+     "packages/core/src/fields/types/bigInt/index.ts",
+     "bigInt"
+    ],
+    [
+     "packages/core/src/fields/types/integer/index.ts",
+     "integer"
+    ],
+    [
+     "packages/core/src/fields/types/integer/index.ts",
+     "resolve"
+    ]
+   ],
+   "candidates": 326,
+   "rank": 122,
+   "hit": {
+    "rank": 122,
+    "candidate_key": "467169e7c75a8d3d",
+    "matched": [
+     [
+      "packages/core/src/fields/types/bigInt/index.ts",
+      "bigInt"
+     ],
+     [
+      "packages/core/src/fields/types/integer/index.ts",
+      "integer"
+     ]
+    ],
+    "missing": [
+     [
+      "packages/core/src/fields/non-null-graphql.ts",
+      "makeValidateHook"
+     ],
+     [
+      "packages/core/src/fields/types/integer/index.ts",
+      "resolve"
+     ]
+    ],
+    "score": 0.6366,
+    "layers": [
+     "fieldset_lab"
+    ],
+    "size": 4,
+    "evidence": "fieldset_lab:fields:MIN_INT,MAX_INT"
+   },
+   "_i": 17
+  }
+ ]
+}

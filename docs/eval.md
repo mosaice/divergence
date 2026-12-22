@@ -149,3 +149,20 @@ same logic/copy-paste 等）找「同一修复跨多处相似实现」的提交�
 - 全部 106 条：三分类一致 73/106=68.9%、kappa 0.521；inconsistent precision 54.2%/recall 92.9%。
 - c075 正确判 `fork/no/high`（3 条 diff_points）。定位：**top-10 一筛 / 待复核入口，不是终审**；
   高置信 fork 仍需人工复核；不能把 judge 结果当 labels，两组数字必须同时报告。
+
+
+## 10. Round 1 排序实验（止损记录，2026-12-22）
+
+- 预注册：`examples/real/historical/split.json`（dev 10 / test 10 固定分层；调参只看 dev，test 轮末一次）。
+- 数据：`examples/real/historical/experiments/2026-12-22-r1/`（baseline/ablations/final/top10_changes/split/README）。
+- 代码存根：opt-in 实验代码（`name_sim@2` / `fieldset_lab@1` / `overlap_lab@1`）**未进入 main**，
+  保留在已关闭 PR #10 分支 `exp/rank-r1`（https://github.com/mosaice/divergence/pull/10）；
+  main 默认仍 `fieldset@4 + overlap@5`，无维护面。
+- 结果：found_any **18/20**（P1 name_sim@2 把召回打上去）、recall@10 **0.10**、median **241**、
+  c075 **rank 135**；dev 上 `literal_sim_weight=0.10` 有效（R@10 0.20 / median 33），但 test
+  R@10=0（过拟合迹象）；tier 弱惩罚与 name_mix 在 dev 为负；top 截断 4000/8000 与
+  literal_diff 消融无泛化收益。
+- 止损：主验收三项（recall@10 / median / c075）FAIL → 不进入 Round 2，不再磨排序；未合并默认。
+- 最终诊断：**召回已基本解决，瓶颈在排序（name_sim-only 候选被 hard tier 压到 rank 200–1300；
+  literal_sim / top 截断 / tier 三种消融都没有可泛化收益：dev 有效、test 归零）。
+  排序优化到此停止，定位保持「候选队列 + 人工复核账本」。**
