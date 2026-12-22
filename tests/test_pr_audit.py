@@ -158,6 +158,7 @@ class FeedbackPathAndCLITest(unittest.TestCase):
         self.repo = os.path.join(self.tmp, "repo")
         os.makedirs(self.repo)
         _git(self.repo, "init")
+        _git(self.repo, "checkout", "-B", "main")
         _git(self.repo, "config", "user.email", "test@example.com")
         _git(self.repo, "config", "user.name", "tester")
 
