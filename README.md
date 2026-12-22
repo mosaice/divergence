@@ -1,46 +1,14 @@
 # divergence
 
-> **Status at stop-loss point (2026-12)**: `divergence` is positioned as a **candidate queue +
-> human review ledger**, not a top-N auto-finder. On 6 real repos (`examples/real/`, `fieldset@4` +
-> `overlap@5`): saleor 854 candidates / 49.89s, oscar 605 / 7.76s, pandera 489 / 13.05s,
-> actual 1024 / 12.64s, keystone 236 / 65.81s, refine 500 / 79.39s (full scan incl. indexing).
-> **Formal top-10 precision = 13/60 = 21.67%** (6 repos × top-10, all 60 independently double-annotated
-> by two sealed pi sessions + adjudication; label coverage **60/60 = 100%**; 95% Wilson CI
-> 13.12%–33.62%, upper bound 33.62%; per repo: saleor 2/10, oscar 1/10, pandera 4/10, actual 4/10,
-> keystone 1/10, refine 1/10). Independent 50-sample double annotation found **1/50 inconsistent**
-> (`actual c075 getSyncError`, ranked **75/1024**, not top-10). Historical fix benchmark (N=20):
-> found 11/20, **recall@10 = 0.10**, recall@25/50 = 0.25, median rank 55 (target ≥0.5 / ≤30 not met).
-> **Judge reference run** (magpie `group/standard`, endpoint `127.0.0.1:3425/v1`, frozen prompt
-> `prompt_sha=2c2b6a46…`, 106/106 validated): usable as a **first-pass / review-queue** filter in
-> the top-10 region — inconsistent precision **75.0% / recall 92.3%**, three-class agreement
-> 46/60=76.7%, kappa 0.649 (fork-binary precision 73.3%/recall 97.1%). On the negative-heavy
-> independent 50 it **over-forks parallel implementations**: fork precision **29.6%** / recall
-> 100%, three-class kappa 0.253 (8 FP inconsistent). c075 is correctly `fork/no/high` with 3
-> `diff_points`. **Not a final judge** — high-confidence forks still need human review; do not
-> claim high precision. Details in `examples/real/consistency/judge_calib/`; old single-agent
-> labels (0/720, top-50 0/300) are legacy and not a trusted baseline.
->
-> **Unverified items**: (1) `fieldset` top-2000 pair truncation was not verified; (2) independent
-> double annotation is two agent sessions, **not human double-blind**; (3) c075 is still not in top-10.
-> (Judge reference numbers are agent-judge vs agent-adjudicated labels, not human ground truth.)
-> `examples/edge` shows capability boundaries; `examples/real/` holds reproducible evaluation data;
-> `dv demo` (examples/shop) is the offline confirmed-divergence chain (scan → material pack →
-> canned judge → report). v1 compatibility was removed per owner decision (no fallback).
-> **Round 1 ranking experiment — stopped (2026-12-22)**: data/records in
-> `examples/real/historical/experiments/2026-12-22-r1/` + `split.json`; opt-in experiment code is
-> **not in main** and remains only on closed PR #10 branch `exp/rank-r1`
-> (https://github.com/mosaice/divergence/pull/10). Result: **found_any 18/20** (P1 `name_sim@2`
-> lifted recall), **recall@10 0.10**, **median 241**, **c075 rank 135**; dev `literal_sim_weight=0.10`
-> looked positive (R@10 0.20 / median 33) but test R@10 = 0 → overfitting sign; tier weak-penalty and
-> name_mix were negative on dev. Final diagnosis: *recall is largely solved; the bottleneck is
-> ranking (name_sim-only candidates sit at rank 200–1300 behind the hard tier, and literal_sim / top
-> truncation / tier ablations have no generalizable gain: dev positive, test zero). Ranking
-> optimization stops here; positioning remains "candidate queue + human review ledger".*
-
-
 **Find the same business rule written in several places — before the copies drift apart.**
 
 [中文文档](README.zh-CN.md) · [MIT License](LICENSE)
+
+> **Positioning**: `divergence` is a **candidate queue + human review ledger**, not a fully
+> automated bug finder. Deterministic algorithms surface candidate duplicates; a model or human
+> reviews each self-contained evidence pack; verdicts are tracked per commit. See
+> [evaluation notes](docs/eval.md) and [`examples/real/`](examples/real/) for measured precision
+> and limitations on 6 open-source repos.
 
 ## The problem
 
@@ -63,37 +31,32 @@ return Math.round(base * (region === "CN"    return Math.round(base * (region ==
 
 ```bash
 pip install -e .        # Python >= 3.9, zero required dependencies
-dv demo                 # offline end-to-end: no Node, no SCIP, no API key
+dv demo                 # offline end-to-end (run from a source repo checkout)
 dv demo --keep ./demo-out   # keep the demo repo: cd demo-out && dv report --format md
 ```
 
 ## What the output looks like
 
 ```text
-examples/shop：同一条「税额计算」写在 3 个文件里
-  src/rules/cart.ts:6      非 CN 地区 -> 8%
-  src/rules/invoice.ts:6   与 cart 一致
-  src/rules/checkout.ts:6  非 CN 地区 -> 13%   <- 已经分道
+examples/shop: the same tax calculation written in 3 files
+  src/rules/cart.ts:6      non-CN region -> 8%
+  src/rules/invoice.ts:6   matches cart
+  src/rules/checkout.ts:6  non-CN region -> 13%   <- diverged
 
-1) scan（prebuilt 索引，不走 Node/SCIP）  -> 候选 1 组、材料包 1 份
-2) judge（canned 回复，仍过同一套 validate）-> 状态：要处理
+1) scan (prebuilt index, no Node/SCIP) -> 1 candidate group, 1 evidence pack
+2) judge (canned reply, validated)     -> state: 要处理 (action needed)
 3) snapshot -> 20261220-xxxxxxxx
 4) report ->
-快照 20261220-xxxxxxxx
-提交 xxxxxxxx  demo: shop example
-候选 1：要处理 1
-
-## 要处理（1）
-  - [要处理] US 税率在三处实现里不一致  66e3d6b2744b15fd
-      impact: subtotal=100、region=US 时 cart/invoice 算出 8，checkout 算出 13
-      差异: subtotal=100, region=US → src/rules/cart.ts:6=8 / src/rules/checkout.ts:6=13
+  - [要处理] US tax rate differs across three implementations  66e3d6b2744b15fd
+      impact: for subtotal=100, region=US, cart/invoice return 8 while checkout returns 13
+      diff: subtotal=100, region=US -> src/rules/cart.ts:6=8 / src/rules/checkout.ts:6=13
       src/rules/cart.ts:3-7:cartTax
       src/rules/checkout.ts:3-7:checkoutTax
       src/rules/invoice.ts:3-7:invoiceTax
 
-5) v2 能力边界（examples/edge，离线）
-   同文件配对=True  字面量差异=True  hex/科学计数=True  私有字段=True  正则不吞行=True
-   complete-link 不串链=True  merge 分层截断=True（省略 1 个成员）  name_sim 线索=2 组
+5) Capability boundaries (examples/edge, offline)
+   same-file pair=True  literal diff=True  hex/sci literals=True  private fields=True
+   regex not swallowed=True  complete-link no chain=True  merge truncation=True  name_sim clues=2
 ```
 
 On a real repo the flow is the same, with a real model for the judgement step:
@@ -120,12 +83,12 @@ More: [architecture](docs/architecture.md) · [algorithm contract, versions, ben
 
 ## Limitations
 
-- **TS/JS first**: the only tested indexer is `scip-typescript`; other SCIP indexers should work via `prebuilt` but are unverified.
-- **Candidate generation is high-recall, not truth**: `samename` misses renamed copies; `fieldset` misses rules that don't read fields; thresholds (`top`, `max_group`, `cross_layer_overlap_min`, …) may trim low-score candidates. The judge filters false positives (with verdicts `shared-shape` / `unrelated`).
-- **The AI judgement is advisory**: it can be wrong; `待复核` / `要处理` is a state to review, not a proof of a bug. Keep the AI review in `shadow` mode until real-PR stats exist.
-- **Benchmarks are small**: `dv bench` uses planted `copy`/`rename` clones and a synthetic 6-case reviewer eval — useful for regression, not a claim of real-world recall.
-- **No auto-fix**: it reports divergence; fixing code is still a human/agent task.
-- **No legacy compatibility**: formats are versioned (`protocol.VERSIONS`); structure changes bump versions instead of migrating old data.
+- **TS/JS and Python supported**: `scip-typescript` (TS/JS) and `scip-python` (Python, verified in CI) are tested; any other SCIP indexer can be fed via `prebuilt` (`--index file.json`).
+- **Candidate generation is a queue, not truth**: `samename` misses renamed copies; `fieldset` misses rules without shared field/literal signals; thresholds (`top`, `max_group`, `cross_layer_overlap_min`, …) can trim low-score candidates. On 6 open-source repos, top-10 precision from independent agent double-annotation (not human double-blind) was 13/60 (21.67%); see [`docs/eval.md`](docs/eval.md).
+- **The AI judgement is advisory**: it can over-flag parallel implementations on negative-heavy samples; keep AI review in `shadow` mode and review high-confidence forks by hand.
+- **Demo runs from source checkout**: `dv demo` reads `examples/shop` and `examples/edge` from the repository checkout (use `pip install -e .`).
+- **Benchmarks are small**: `dv bench` plants 5 synthetic mutation families (`copy` / `rename` / `rename_fields` / `const_change` / `rename_fields_const`) for regression, not as proof of real-world recall.
+- **No auto-fix & no legacy compatibility**: formats are versioned (`protocol.VERSIONS`); structure/behavior changes bump versions instead of migrating old data.
 
 ## Quality gates (all free, zero dependencies)
 

@@ -7,7 +7,7 @@
   旧版 `fieldset@1` / `overlap@1` 代码与注册已删除，配置里显式写 `"version": 1` 会报错；
   不提供旧版本切换或迁移代码。
 - `protocol.VERSIONS["bundle"]` 1→2（成员超上限时列出被省略成员 `文件:行:名字`），
-  `bundle_sha` 会变：旧 `.divergence` 下的 AI/人工判断会 stale，需重跑 `scan` / `judge`；
+  `bundle_sha` 会变：旧 `.divergence` 下的 AI 判断会 stale（人工结论按稳定 `key` 归属不过期），需重跑 `scan` / `judge`；
   跨算法版本 / `impl_sha` / bundle 协议的 `dv diff` 直接判不可比。
 
 ### 算法（当前版本）
@@ -127,3 +127,10 @@
   同步；记录 refine 40KB 材料包默认 timeout 120 超时、600 重跑成功的运维建议。
 - `scripts/judge_calib.py` 新增 `--judgments-root` 对已保存 50-judge 汇总与 per_split
   (union/top10/indep50) 指标；fork+unknown 校准映射为 consistent；补保存判定/报告断言测试。
+
+### 对抗审查整改与文档收口（PR #12–#16）
+- **PR #12**：加固 `ai-review.yml`（`.base` 隔离运行、secret 下沉）、`ai_review.py`（扩充脱敏、动态围栏、输出转义、空 `diff_files` 防护、限制 `http/https`）、`ci.yml`（`env:` 传递 + `scip` v0.10.0 SHA-256 校验）、`gate.py` `HIGH_RISK`、`divergence.json` exclude 正则及 `test_architecture.py` AST 护栏。
+- **PR #13**：修复 `judge/run.py:plan()` `prompt_sha`/`versions.judge` 缓存裂脑、`files.py`/`config.py`/`layout.py` 路径穿越、`config.env()` 密钥隔离、`provider.py` scheme/重定向/读上限、`bundle.py` 动态围栏、`judge.validate()` 结束行/ref/`bool` 校验、`jsonio`/`store`/`pipeline` 原子写盘及 Python 3.9 `HTTPError.close()` 兼容。
+- **PR #14**：算法升级 `fieldset@5`（Python 三引号跳过、`.5` 浮点、Decimal 防展开、双边 `literal_diff`、修 `sym_union==0` 双倍计权）、`overlap@6`（截断按 `member_key` 去重、排序接入 `literal_diff`）、`name_sim@2`（`max_token_df=100`）；加固 `contract.py`/`profiles.py`/`typedecl.py`/`dataset.py`；自检基线 78 → 72。
+- **PR #15**：清理 146 个废弃/不可复现评估转储文件（`examples/real/` 2.95 MB → 844 KB），脱敏本机环境泄露，修正文档数值矛盾并解耦评估测试。
+- **PR #16**：清理 `README.md` / `README.zh-CN.md` 顶部内部止损日记并修正自相矛盾，全线对齐 `docs/` 与协议文档。

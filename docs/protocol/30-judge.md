@@ -11,7 +11,7 @@
   回复里取一个 JSON 对象（允许包在 ```` ```json ```` 代码块里）。
 - 不合规或调用失败 → 把问题附在 user 后重问，最多重试 `judge.retries` 次（默认 1）；
   仍失败记失败（`judge` 退出码 4）。
-- 已有 `50-judge/<key>.json` 且 `key` 与 `bundle_sha` 都等于当前值 → 跳过；`--force` 重判。
+- 已有 `50-judge/<key>.json` 且 `key`、`bundle_sha`、`prompt_sha`、`versions.judge` 都等于当前值 → 跳过；`--force` 重判。
 - **没有材料包的候选**（`scan` 的 `bundle.limit` 限制，`bundles.json` 里没有这个 key）不进
   待判：批量时跳过并报数；`--only` 指向它会报用法错（退出码 2）。
 - 落盘：`50-judge/<key>.json`，在模型回复基础上加：
@@ -23,7 +23,7 @@
 `judge.model`（或 `--model`）、`judge.api_key_env`（默认 `OPENAI_API_KEY`；密钥只从环境变量读）、
 `judge.parallel`、`judge.timeout_sec`、`judge.retries`。
 
-**运维：大材料包超时**：`timeout_sec` 默认 120s。真实 magpie 运行中 refine 的 ~40KB 大材料包
+**运维：大材料包超时**：`timeout_sec` 默认 120s。真实运行中 refine 的 ~40KB 大材料包
 按默认 120s 会请求超时，改为 **600s** 后成功。建议对大仓/大 bundle 设 `judge.timeout_sec: 600`
 （或 300–600），并发按端点能力设 `judge.parallel`；后续可考虑按 bundle 字节数自适应超时
 （当前未实现，先以配置建议记录）。
@@ -124,13 +124,13 @@ prompt 已冻结，改动必须同步 `VERSIONS["judge"]` / `VERSIONS["snapshot"
 | 缺 endpoint/model、用法错 | 2 |
 | 调模型失败，或重试后仍不合规（至少一组） | 4 |
 
-## 校准脚本与参照结论（magpie group/standard）
+## 校准脚本与参照结论（`group/standard`）
 
 - `scripts/judge_calib.py`：在独立双标 50 + c075 + 6 仓 top-10 上核对 judge，输出
   `model` / `prompt_sha` / token / 耗时 / `validate` 通过率 / 混淆矩阵 / 一致率 / 各 split
   指标 / c075 判定 / disagreement；也支持 `--judgments-root` 对已保存 50-judge JSON 汇总。
 - **已跑参照结论**（`examples/real/consistency/judge_calib/`）：model=`group/standard`
-  （magpie 路由组；保存响应未含上游模型名），prompt_sha=`2c2b6a46d7615a024ce3af66b75393b36278a127`，
+  （路由组；保存响应未含上游模型名；端点已脱敏），prompt_sha=`2c2b6a46d7615a024ce3af66b75393b36278a127`，
   106/106 validate 通过。映射：fork+no=inconsistent，其余 fork=consistent，shared-shape/unrelated=not_fork。
   - top-10（60 条）：三分类一致 46/60=76.7%，kappa 0.649；inconsistent ref 13 / judge 16 /
     TP 12 / FP 4 / FN 1 → **precision 75.0%、recall 92.3%**；fork binary 一致 47/60=78.3%，
