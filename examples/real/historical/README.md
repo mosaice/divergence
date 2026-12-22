@@ -64,3 +64,9 @@ python3 scripts/historical_bench.py prepare --cases examples/real/historical/cas
 python3 scripts/historical_bench.py eval --cases examples/real/historical/cases.json --out examples/real/historical/results.json
 ```
 - parent 索引缓存默认 `/tmp/dv-hist-cache`（不提交大 SCIP 文件）；函数按 `(文件, 函数名)` 匹配，记录 matched/missing（漏第几处）。
+
+
+## Round 1 排序实验（已止损）
+- 预注册 split 与实验记录：`split.json`、`experiments/2026-12-22-r1/`（found_any 18/20，
+  recall@10 0.10，median 241，c075 rank 135；未达验收，已停止排序优化，不改默认）。
+- opt-in 实验代码存根：已关闭 PR #10 分支 `exp/rank-r1`（不进入 main）。

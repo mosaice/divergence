@@ -1,0 +1,28 @@
+{
+  "note": "预注册固定 dev/test 划分（第1轮调参只看 dev；test 只在轮末跑一次）。按仓分层：saleor 3/2, actual 2/2, pandera 3/3, keystone 2/1, oscar 0/1, refine 0/1；各仓尽量均分 hit/miss。",
+  "seed": 0,
+  "dev": [0, 1, 4, 5, 6, 9, 10, 13, 16, 17],
+  "test": [2, 3, 7, 8, 11, 12, 14, 15, 18, 19],
+  "cases": [
+    {"i": 0, "repo": "saleor", "commit": "ea4a69fa", "split": "dev", "hit_baseline": false},
+    {"i": 1, "repo": "saleor", "commit": "6b6c73f4", "split": "dev", "hit_baseline": false},
+    {"i": 2, "repo": "saleor", "commit": "b8025bac", "split": "test", "hit_baseline": false},
+    {"i": 3, "repo": "saleor", "commit": "b0087d6d", "split": "test", "hit_baseline": false},
+    {"i": 4, "repo": "saleor", "commit": "e195e891", "split": "dev", "hit_baseline": true},
+    {"i": 5, "repo": "actual", "commit": "068222f5", "split": "dev", "hit_baseline": false},
+    {"i": 6, "repo": "actual", "commit": "02f1f724", "split": "dev", "hit_baseline": true},
+    {"i": 7, "repo": "actual", "commit": "5359007d", "split": "test", "hit_baseline": true},
+    {"i": 8, "repo": "actual", "commit": "987c13da", "split": "test", "hit_baseline": true},
+    {"i": 9, "repo": "pandera", "commit": "2901239d", "split": "dev", "hit_baseline": false},
+    {"i": 10, "repo": "pandera", "commit": "bf4fa9c9", "split": "dev", "hit_baseline": true},
+    {"i": 11, "repo": "pandera", "commit": "d580cad5", "split": "test", "hit_baseline": true},
+    {"i": 12, "repo": "pandera", "commit": "7fc756c1", "split": "test", "hit_baseline": false},
+    {"i": 13, "repo": "pandera", "commit": "5ef56c81", "split": "dev", "hit_baseline": true},
+    {"i": 14, "repo": "pandera", "commit": "857a3b2c", "split": "test", "hit_baseline": true},
+    {"i": 15, "repo": "oscar", "commit": "954e1414", "split": "test", "hit_baseline": false},
+    {"i": 16, "repo": "keystone", "commit": "61d6f164", "split": "dev", "hit_baseline": false},
+    {"i": 17, "repo": "keystone", "commit": "741739d5", "split": "dev", "hit_baseline": true},
+    {"i": 18, "repo": "keystone", "commit": "62228769", "split": "test", "hit_baseline": true},
+    {"i": 19, "repo": "refine", "commit": "bf3cc65f", "split": "test", "hit_baseline": true}
+  ]
+}

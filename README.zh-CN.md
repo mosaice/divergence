@@ -23,6 +23,16 @@
 > agent 仲裁标签，不是人工 ground truth。）`examples/edge` 只证明能力边界；
 > `examples/real/` 是可复现评估数据；`dv demo`（examples/shop）是离线已确认分叉完整链路
 > （scan → 材料包 → canned 判断 → 报告）。v1 兼容已按 owner 要求删除，无回退。
+> **Round 1 排序实验 — 已止损（2026-12-22）**：数据/记录在
+> `examples/real/historical/experiments/2026-12-22-r1/` + `split.json`；opt-in 实验代码
+> **不在 main**，只保留在已关闭 PR #10 的分支 `exp/rank-r1`
+> （https://github.com/mosaice/divergence/pull/10）作为代码存根。结果：**found_any 18/20**
+> （P1 `name_sim@2` 把召回打上去）、**recall@10 0.10**、**median 241**、**c075 rank 135**；
+> dev 上 `literal_sim_weight=0.10` 有效（R@10 0.20 / median 33）但 test 上 R@10=0 → 过拟合迹象；
+> tier 弱惩罚与 name_mix 在 dev 上为负。最终诊断：**召回已基本解决，瓶颈在排序
+> （name_sim-only 候选被 hard tier 压到 rank 200–1300；literal_sim / top 截断 / tier 三种消融
+> 都没有可泛化收益：dev 有效、test 归零）。排序优化到此停止，定位保持「候选队列 + 人工复核账本」。**
+
 
 **找出同一条业务规则被多处各写一份的地方——在副本已经分道之前。**
 

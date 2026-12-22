@@ -26,6 +26,17 @@
 > `examples/edge` shows capability boundaries; `examples/real/` holds reproducible evaluation data;
 > `dv demo` (examples/shop) is the offline confirmed-divergence chain (scan → material pack →
 > canned judge → report). v1 compatibility was removed per owner decision (no fallback).
+> **Round 1 ranking experiment — stopped (2026-12-22)**: data/records in
+> `examples/real/historical/experiments/2026-12-22-r1/` + `split.json`; opt-in experiment code is
+> **not in main** and remains only on closed PR #10 branch `exp/rank-r1`
+> (https://github.com/mosaice/divergence/pull/10). Result: **found_any 18/20** (P1 `name_sim@2`
+> lifted recall), **recall@10 0.10**, **median 241**, **c075 rank 135**; dev `literal_sim_weight=0.10`
+> looked positive (R@10 0.20 / median 33) but test R@10 = 0 → overfitting sign; tier weak-penalty and
+> name_mix were negative on dev. Final diagnosis: *recall is largely solved; the bottleneck is
+> ranking (name_sim-only candidates sit at rank 200–1300 behind the hard tier, and literal_sim / top
+> truncation / tier ablations have no generalizable gain: dev positive, test zero). Ranking
+> optimization stops here; positioning remains "candidate queue + human review ledger".*
+
 
 **Find the same business rule written in several places — before the copies drift apart.**
 
