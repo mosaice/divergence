@@ -1,0 +1,113 @@
+name: divergence-pr
+
+# PR 增量一致性审计（默认 shadow：只发/更新一条 PR 评论，不拦合入）。
+# 全仓 scip-python 索引 → 按 PR 改动行区间锚定候选 → 可选小范围 dv judge → 输出 pr-md 评论。
+# 若仓库配置了 DV_JUDGE_ENDPOINT / DV_JUDGE_MODEL（或复用 AI_REVIEW_BASE_URL / AI_REVIEW_MODEL），
+# 且为同仓 PR，会自动启用小范围 dv judge；未配置时仅输出命中的跨文件候选线索。
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths:
+      - "src/**"
+      - "scripts/**"
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install scip-python (via pnpm) + scip CLI
+        run: |
+          npm install -g pnpm@12.30.1
+          TC="$RUNNER_TEMP/tc"
+          mkdir -p "$TC/node" "$TC/bin"
+          printf '{"private":true}\n' > "$TC/node/package.json"
+          (cd "$TC/node" && pnpm add @sourcegraph/scip-python@0.6.8)
+          curl -fsSL https://github.com/sourcegraph/scip/releases/download/v0.10.0/scip-linux-amd64.tar.gz \
+            -o "$RUNNER_TEMP/scip.tar.gz"
+          echo "eeb28ebbff443c01609fb1691809958f3f0c7a8651af689a5bc8560061cd8ab0  $RUNNER_TEMP/scip.tar.gz" \
+            | sha256sum -c -
+          tar xzf "$RUNNER_TEMP/scip.tar.gz" -C "$TC/bin"
+          "$TC/bin/scip" --version
+      - name: Scan repo (full index)
+        env:
+          DIVERGENCE_TOOLCHAIN: ${{ runner.temp }}/tc
+          PYTHONPATH: src
+        run: |
+          python3 -m divergence scan --config examples/self-check/divergence.json --quiet
+      - name: Judge touched candidates (optional)
+        if: ${{ github.event.pull_request.head.repo.full_name == github.repository && ((vars.DV_JUDGE_ENDPOINT != '' && vars.DV_JUDGE_MODEL != '') || (vars.AI_REVIEW_BASE_URL != '' && vars.AI_REVIEW_MODEL != '')) }}
+        continue-on-error: true
+        env:
+          PYTHONPATH: src
+          BASE_REF: ${{ github.base_ref }}
+          DV_ENDPOINT: ${{ vars.DV_JUDGE_ENDPOINT || vars.AI_REVIEW_BASE_URL }}
+          DV_MODEL: ${{ vars.DV_JUDGE_MODEL || vars.AI_REVIEW_MODEL }}
+          OPENAI_API_KEY: ${{ secrets.DV_JUDGE_API_KEY || secrets.AI_REVIEW_API_KEY }}
+        run: |
+          python3 -m divergence judge \
+            --config examples/self-check/divergence.json \
+            --changed "origin/${BASE_REF}" \
+            --endpoint "$DV_ENDPOINT" \
+            --model "$DV_MODEL" \
+            --quiet
+      - name: Build PR audit report (shadow)
+        id: report
+        continue-on-error: true
+        env:
+          PYTHONPATH: src
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          set +e
+          python3 -m divergence report \
+            --config examples/self-check/divergence.json \
+            --changed "origin/${BASE_REF}" \
+            --format pr-md > pr-audit.md
+          rc=$?
+          python3 -m divergence report \
+            --config examples/self-check/divergence.json \
+            --changed "origin/${BASE_REF}" \
+            --format json > pr-audit.json
+          matched=$(python3 -c 'import json; d=json.load(open("pr-audit.json")); print(len(d.get("forks") or []))')
+          echo "matched=${matched}" >> "$GITHUB_OUTPUT"
+          echo "rc=${rc}" >> "$GITHUB_OUTPUT"
+          if [ "$rc" -ne 0 ] && [ "$rc" -ne 1 ]; then
+            exit "$rc"
+          fi
+      - name: Post or update sticky PR comment
+        if: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+          MATCHED: ${{ steps.report.outputs.matched }}
+        run: |
+          marker="<!-- divergence-pr-audit -->"
+          existing=$(gh api "repos/${REPO}/issues/${PR_NUMBER}/comments" --paginate \
+            --jq ".[] | select(.body | contains(\"${marker}\")) | .id" | head -n 1)
+          if [ -n "$existing" ]; then
+            gh api -X PATCH "repos/${REPO}/issues/comments/${existing}" -F body=@pr-audit.md
+          elif [ "${MATCHED:-0}" -gt 0 ]; then
+            gh pr comment "$PR_NUMBER" --body-file pr-audit.md
+          else
+            echo "No touched candidates and no existing comment; skipping comment."
+          fi
+      - name: Upload PR audit artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: divergence-pr-audit
+          path: |
+            pr-audit.md
+            pr-audit.json
+          if-no-files-found: ignore

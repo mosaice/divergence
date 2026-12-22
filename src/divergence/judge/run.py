@@ -21,17 +21,22 @@ def bundle_hashes(layout):
     return load_json(layout.bundles_json, {}) or {}
 
 
-def plan(layout, cands, force=False):
+def plan(layout, cands, force=False, skip_keys=None):
     """(待判列表, 跳过数, 无材料包列表)。
 
     没写材料包的候选（scan 时 `bundle.limit` 限制了）不进待判；
-    已有判断且 key/bundle_sha/prompt_sha/versions.judge 都等于当前值才跳过。
+    已有判断且 key/bundle_sha/prompt_sha/versions.judge 都等于当前值才跳过；
+    skip_keys 中的候选（如人工已标「非分叉」）在非 force 时跳过。
     """
     hashes = bundle_hashes(layout)
     cur_prompt_sha = provider_mod.prompt_sha()
+    muted = set(skip_keys or ())
     todo, skipped, missing = [], 0, []
     for c in cands:
         key = c["key"]
+        if not force and key in muted:
+            skipped += 1
+            continue
         if key not in hashes:
             missing.append(c)
             continue

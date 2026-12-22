@@ -27,10 +27,33 @@ def _safe_segment(val, kind):
     return val
 
 
+def resolve_feedback_path(repo, cfg_path="", cli_path=None):
+    """解析可选的 feedback.jsonl 路径。
+
+    - CLI 显式传入：允许绝对路径或相对当前目录，仅禁止 NUL 字节；
+    - 配置 ledger.feedback_path：必须是仓库内相对路径，禁止绝对路径或逃逸出 repo。
+    """
+    if cli_path:
+        if not isinstance(cli_path, str) or "\x00" in cli_path:
+            raise ValueError("非法的 --feedback 路径：%r" % (cli_path,))
+        return os.path.abspath(os.path.expanduser(cli_path))
+    if cfg_path:
+        if not isinstance(cfg_path, str) or "\x00" in cfg_path:
+            raise ValueError("非法的 ledger.feedback_path：%r" % (cfg_path,))
+        if os.path.isabs(cfg_path) or os.path.expanduser(cfg_path) != cfg_path:
+            raise ValueError("ledger.feedback_path 必须是仓库内相对路径：%r" % (cfg_path,))
+        root = os.path.realpath(os.path.abspath(os.path.expanduser(repo)))
+        target = os.path.realpath(os.path.abspath(os.path.join(root, cfg_path)))
+        if os.path.commonpath([root, target]) != root or target == root:
+            raise ValueError("ledger.feedback_path 不能逃逸出仓库：%r" % (cfg_path,))
+        return os.path.abspath(os.path.join(os.path.abspath(os.path.expanduser(repo)), cfg_path))
+    return None
+
+
 class Layout(object):
     """一个被测仓库的工作目录。"""
 
-    def __init__(self, root):
+    def __init__(self, root, feedback_path=None):
         self.root = os.path.abspath(os.path.expanduser(root))
         self.base = os.path.join(self.root, WORKDIR_NAME)
         self.work = os.path.join(self.base, "work")
@@ -42,6 +65,7 @@ class Layout(object):
         self.snapshots_dir = os.path.join(self.base, "snapshots")
         self.eval_dir = os.path.join(self.base, "eval")
         self.index_json = os.path.join(self.base, "index.json")
+        self._feedback_path = feedback_path
 
     # ---- 具体文件 ----
     @property
@@ -74,7 +98,7 @@ class Layout(object):
 
     @property
     def feedback_jsonl(self):
-        return os.path.join(self.judge_dir, "feedback.jsonl")
+        return self._feedback_path or os.path.join(self.judge_dir, "feedback.jsonl")
 
     @property
     def states_json(self):

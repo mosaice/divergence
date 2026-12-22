@@ -47,6 +47,9 @@ DEFAULTS = {
         "timeout_sec": 120,       # 运营旋钮
         "retries": 1,             # 运营旋钮：格式不合规/调用失败时重问次数
     },
+    "ledger": {
+        "feedback_path": "",      # 可选：仓库内相对路径（如 divergence.feedback.jsonl），空则用工作目录内 feedback.jsonl
+    },
 }
 
 _ENV_TOOLCHAIN = ("DIVERGENCE_TOOLCHAIN", "DV_TOOLCHAIN")

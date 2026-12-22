@@ -42,6 +42,28 @@ def git(repo, *args, **kwargs):
             proc.stderr.decode("utf-8", "replace").strip())
 
 
+def git_diff_u0(repo, base_ref):
+    """取相对 base_ref 的 unified=0 diff 及（当 base_ref=='HEAD' 时的）未跟踪文件列表。"""
+    ref = str(base_ref or "").strip()
+    if not ref or ref.startswith("-") or "\x00" in ref:
+        raise RuntimeError("非法的 git ref：%r" % (base_ref,))
+    if ref == "HEAD":
+        rc, out, err = git(repo, "-c", "core.quotepath=false", "diff",
+                           "--no-color", "--no-ext-diff", "-U0", "HEAD")
+        if rc != 0:
+            raise RuntimeError("git diff HEAD 失败：%s" % (err or rc))
+        rc_u, out_u, _err_u = git(repo, "-c", "core.quotepath=false", "ls-files",
+                                  "--others", "--exclude-standard")
+        untracked = [ln.strip() for ln in out_u.splitlines() if ln.strip()] if rc_u == 0 else []
+        return out, untracked
+    spec = ref if ".." in ref else (ref + "...HEAD")
+    rc, out, err = git(repo, "-c", "core.quotepath=false", "diff",
+                       "--no-color", "--no-ext-diff", "-U0", spec)
+    if rc != 0:
+        raise RuntimeError("git diff %s 失败：%s" % (spec, err or rc))
+    return out, []
+
+
 def commit_info(repo, ref="HEAD"):
     """返回 {sha, short, branch, date, subject}；取不到返回 None。"""
     rc, sha, _ = git(repo, "rev-parse", ref)
@@ -186,6 +208,33 @@ def load_snapshot(layout, name):
         with gzip.open(forks_path, "rt", encoding="utf-8") as fh:
             forks = json.load(fh)
     return meta, forks
+
+
+def load_baseline(layout, ref):
+    """加载基线快照：支持 report --format json 文件、快照目录、或 layout 内快照名/提交前缀。"""
+    raw = str(ref or "").strip()
+    if not raw:
+        raise ValueError("基线路径或快照名不能为空")
+    expanded = os.path.abspath(os.path.expanduser(raw))
+    if os.path.isfile(expanded):
+        doc = load_json(expanded)
+        if not isinstance(doc, dict) or not isinstance(doc.get("forks"), list):
+            raise ValueError("基线 JSON 格式非法（需要含 forks 数组）：%s" % raw)
+        meta = doc.get("snapshot") if isinstance(doc.get("snapshot"), dict) else {}
+        return meta, doc["forks"]
+    if os.path.isdir(expanded):
+        meta_path = os.path.join(expanded, "meta.json")
+        forks_path = os.path.join(expanded, "forks.json.gz")
+        if not os.path.isfile(meta_path) and not os.path.isfile(forks_path):
+            raise ValueError("基线目录缺少 meta.json / forks.json.gz：%s" % raw)
+        meta = load_json(meta_path, {}) or {}
+        forks = []
+        if os.path.isfile(forks_path):
+            with gzip.open(forks_path, "rt", encoding="utf-8") as fh:
+                forks = json.load(fh)
+        return meta, forks
+    entry = resolve_snapshot(layout, raw)
+    return load_snapshot(layout, entry["name"])
 
 
 def save_snapshot(layout, repo, cfg, force=False, log=None, extra_meta=None):

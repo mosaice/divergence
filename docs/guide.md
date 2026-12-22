@@ -39,7 +39,7 @@
 | **门禁（可选）** | PR | CI | 通过 / 失败 | 仅对选定目录或规则生效 |
 
 - **本地摸底**：按 `dv scan` → `dv judge` → `dv snapshot && dv report` 跑一遍，先把可能重复的地方拉成一张清单。
-- **PR 阶段线索**：在 CI 里输出与当前改动相关的跨文件线索，补上 reviewer 看不到的「别处还有一份」。建议先以 shadow 模式运行一段时间，观察误报和采纳情况。
+- **PR 阶段线索**：依然跑全仓 `dv scan`（保留跨文件视野），再通过 `dv judge --changed origin/main` 和 `dv report --changed origin/main --format pr-md` 只针对本次 PR 改动行相交的候选做判断和输出紧凑评论；可将 `ledger.feedback_path` 指向仓库内受 git 跟踪的 `feedback.jsonl`，人工标过「非分叉」的组后续 PR 自动跳过并静音。建议先以 shadow 模式运行一段时间，观察误报和采纳情况。
 - **定期一致性报告**：用 `dv snapshot` 和 `dv diff` 对比两期快照，关注新增、消失和状态变化的候选，作为「一致性债」的趋势看板。
 
 **角色分工与闭环**：
