@@ -115,9 +115,16 @@ def main(argv=None):
             accepted[key] = {"members": current[key]["members"]}
             if note:
                 accepted[key]["note"] = note
+        added = sorted(set(accepted) - set(baseline))
+        dropped = sorted(set(baseline) - set(accepted))
         write_json(baseline_path, {"accept": accepted})
         if not args.json:
-            print("self_check: 基线已更新 %s（%d 个候选）" % (baseline_path, len(accepted)))
+            print("self_check: 基线已更新 %s（%d 个候选，新增 %d / 移除 %d）"
+                  % (baseline_path, len(accepted), len(added), len(dropped)))
+            if added:
+                print("  新增：%s" % ", ".join(added[:10]))
+            if dropped:
+                print("  移除：%s" % ", ".join(dropped[:10]))
         return EXIT_OK
 
     # 配对：key 完全相同 → 基线内；否则按成员「文件:名字」重叠 ≥ 阈值视为「成员变化」

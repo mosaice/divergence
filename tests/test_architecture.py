@@ -186,14 +186,29 @@ class LayeringTest(unittest.TestCase):
                 if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) \
                         and node.func.id == "print":
                     self.fail("%s 用了 print（进度用 logger，结果只在 cli 输出）" % rel)
+                if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) \
+                        and node.func.attr == "print" \
+                        and isinstance(node.func.value, ast.Name) \
+                        and node.func.value.id == "builtins":
+                    self.fail("%s 用了 builtins.print（进度用 logger，结果只在 cli 输出）" % rel)
                 if isinstance(node, ast.Attribute) and node.attr == "exit" \
                         and isinstance(node.value, ast.Name) and node.value.id == "sys" \
                         and rel != "__main__.py":
                     self.fail("%s 调用了 sys.exit（退出码只在 cli 决定）" % rel)
+                if isinstance(node, ast.Attribute) and node.attr == "_exit" \
+                        and isinstance(node.value, ast.Name) and node.value.id == "os":
+                    self.fail("%s 调用了 os._exit（退出码只在 cli 决定）" % rel)
                 if isinstance(node, ast.Attribute) and node.attr in ("stdout", "stderr") \
                         and isinstance(node.value, ast.Name) and node.value.id == "sys" \
                         and rel not in ("log.py",):
                     self.fail("%s 直接写了 sys.%s（只允许 cli / log）" % (rel, node.attr))
+                if isinstance(node, ast.ImportFrom) and node.module == "sys":
+                    names = {a.name for a in node.names}
+                    if "exit" in names and rel != "__main__.py":
+                        self.fail("%s 从 sys 导入了 exit（退出码只在 cli 决定）" % rel)
+                    for bad in ("stdout", "stderr"):
+                        if bad in names and rel not in ("log.py",):
+                            self.fail("%s 从 sys 导入了 %s（只允许 cli / log）" % (rel, bad))
 
     def test_workdir_literal_only_in_layout(self):
         for p in _py_files():
@@ -207,14 +222,19 @@ class LayeringTest(unittest.TestCase):
                 if isinstance(n, ast.Constant) and isinstance(n.value, str) \
                         and ".divergence" in n.value:
                     par = parents.get(n)
+                    grand = parents.get(par)
                     if isinstance(par, ast.Expr) and isinstance(
-                            parents.get(par), (ast.Module, ast.FunctionDef, ast.ClassDef)):
+                            grand, (ast.Module, ast.FunctionDef,
+                                    ast.AsyncFunctionDef, ast.ClassDef)) \
+                            and getattr(grand, "body", None) \
+                            and grand.body[0] is par:
                         continue
                     self.assertEqual(rel, "layout.py",
                                      "%s 硬编码了工作目录名（只用 layout.Layout）" % rel)
 
     def test_algorithms_are_isolated(self):
         """算法模块不读配置、不碰文件系统、不打日志（由 import 边界保证）。"""
+        banned_fs = ("os", "shutil", "glob", "pathlib")
         for p in _py_files():
             rel = _rel(p)
             if not rel.startswith("algorithms/") or rel.endswith("__init__.py") \
@@ -225,10 +245,18 @@ class LayeringTest(unittest.TestCase):
                 if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) \
                         and node.func.id == "open":
                     self.fail("%s 里的算法打开了文件（算法只拿 data，不碰 fs）" % rel)
+                if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) \
+                        and node.func.attr == "open" \
+                        and isinstance(node.func.value, ast.Name) \
+                        and node.func.value.id == "io":
+                    self.fail("%s 里的算法调用了 io.open（算法只拿 data，不碰 fs）" % rel)
                 if isinstance(node, ast.Import):
                     for a in node.names:
-                        self.assertNotIn(a.name.split(".")[0], ("os", "shutil", "glob"),
+                        self.assertNotIn(a.name.split(".")[0], banned_fs,
                                          "%s 里的算法 import 了 %s" % (rel, a.name))
+                if isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+                    self.assertNotIn(node.module.split(".")[0], banned_fs,
+                                     "%s 里的算法 import 了 %s" % (rel, node.module))
                 if isinstance(node, ast.Attribute) and node.attr == "get" \
                         and isinstance(node.value, ast.Name) and node.value.id == "params":
                     self.fail("%s 对 params 用了 .get()（生效参数已完整，直接 params[key]）"
@@ -253,6 +281,9 @@ class SingleSourceTest(unittest.TestCase):
                     for t in node.targets:
                         if isinstance(t, ast.Name):
                             collector(_rel(p), t.id, node.value)
+                elif isinstance(node, ast.AnnAssign) and node.value is not None:
+                    if isinstance(node.target, ast.Name):
+                        collector(_rel(p), node.target.id, node.value)
 
     def test_protocol_constants_defined_once(self):
         bad = []
@@ -311,7 +342,8 @@ class SingleSourceTest(unittest.TestCase):
                         and node.func.attr == "get" \
                         and isinstance(node.func.value, ast.Name) \
                         and node.func.value.id in ("params", "p", "bopt") \
-                        and len(node.args) > 1:
+                        and (len(node.args) > 1
+                             or any(kw.arg == "default" for kw in node.keywords)):
                     self.fail("%s 对 params 写了默认值回退：params.get(key, 默认)" % rel)
 
     def test_config_get_keys_exist(self):
@@ -353,11 +385,9 @@ class SingleSourceTest(unittest.TestCase):
                 for k, v in row["params"].items():
                     self.assertIn("default", v, "%s.%s" % (row["name"], k))
                     self.assertIn("type", v)
-        for kind, name, version in (("layer", "samename", 1), ("layer", "fieldset", 4),
-                                    ("merge", "overlap", 5)):
-            algo = algorithms.get(kind, name, version)
-            for k, spec in algo.PARAMS.items():
-                self.assertIsInstance(spec, Spec)
+                algo = algorithms.get(kind, row["name"], row["version"])
+                for k, spec in algo.PARAMS.items():
+                    self.assertIsInstance(spec, Spec)
 
 
 class DocsTest(unittest.TestCase):

@@ -4,15 +4,15 @@
   },
   "index": {
     "exclude": [
-      "\\\\.test\\\\.",
-      "\\\\.spec\\\\.",
+      "\\.test\\.",
+      "\\.spec\\.",
       "/__tests__/",
       "/e2e/",
-      "\\\\.generated\\\\.",
-      "\\\\.d\\\\.ts$",
+      "\\.generated\\.",
+      "\\.d\\.ts$",
       "/node_modules/",
       "/dist/",
-      "\\\\.test-support\\\\.",
+      "\\.test-support\\.",
       "/tests/",
       "scripts/historical_bench.py",
       "scripts/judge_calib.py"
