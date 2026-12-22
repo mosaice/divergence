@@ -57,9 +57,18 @@ def _merge(base, over):
     for k, v in (over or {}).items():
         if isinstance(v, dict) and isinstance(base.get(k), dict):
             out[k] = _merge(base[k], v)
+        elif isinstance(v, dict):
+            out[k] = _merge({}, v)
         else:
             out[k] = v
     return out
+
+
+_SECRET_EXACT_ENV = frozenset({
+    "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "AI_REVIEW_API_KEY",
+    "GITHUB_TOKEN", "GH_TOKEN",
+})
+_SECRET_SUFFIX_ENV = ("_API_KEY", "_TOKEN", "_SECRET", "_PASSWORD")
 
 
 class ConfigError(Exception):
@@ -68,6 +77,8 @@ class ConfigError(Exception):
 
 class Config(object):
     def __init__(self, raw=None, path=None):
+        if raw is not None and not isinstance(raw, dict):
+            raise ConfigError("配置顶层必须是 JSON 对象，收到 %s" % type(raw).__name__)
         self.raw = _merge(DEFAULTS, raw or {})
         self.path = path
         for dotted in ("index.include", "index.exclude"):
@@ -95,6 +106,11 @@ class Config(object):
     # ---- 源码口径 ----
     def kept(self, path):
         """这个仓库内相对路径算不算「手写源码」（参与候选）。"""
+        if not isinstance(path, str) or not path or os.path.isabs(path):
+            return False
+        norm = path.replace("\\", "/")
+        if norm.startswith("/") or ".." in norm.split("/"):
+            return False
         probe = "/" + path.lstrip("/")
         for rx in self._exclude:
             if rx.search(probe):
@@ -126,7 +142,14 @@ class Config(object):
         return self._toolchain
 
     def env(self):
-        env = dict(os.environ)
+        custom_key = self.get("judge.api_key_env") or "OPENAI_API_KEY"
+        env = {}
+        for k, v in os.environ.items():
+            uk = k.upper()
+            if k == custom_key or uk in _SECRET_EXACT_ENV \
+                    or uk.endswith(_SECRET_SUFFIX_ENV):
+                continue
+            env[k] = v
         if self.toolchain:
             node_bin = os.path.join(self.toolchain, "node", "node_modules", ".bin")
             env["PATH"] = node_bin + os.pathsep + os.path.join(self.toolchain, "bin") \

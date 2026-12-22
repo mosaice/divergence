@@ -180,10 +180,16 @@ def cmd_judge(args):
         log.info("提示：环境变量 %s 为空（有些本地服务不需要密钥）"
                  % (cfg.get("judge.api_key_env") or "OPENAI_API_KEY"))
     try:
+        settings_mod.validate_ops(cfg)
         bparams = resolve_params(bundle.PARAMS, cfg.get("bundle"), where="bundle")
     except ParamError as exc:
         die(str(exc), EXIT_USAGE)
-    parallel = args.parallel or cfg.get("judge.parallel")
+    if args.parallel is not None:
+        if args.parallel < 1:
+            die("--parallel 必须 ≥ 1", EXIT_USAGE)
+        parallel = args.parallel
+    else:
+        parallel = cfg.get("judge.parallel")
     log.info("== 判断 %d 组（并行 %s，模型 %s）" % (len(todo), parallel, model))
     try:
         out = judge_run.run(cfg, layout, todo, endpoint=endpoint, model=model,
@@ -211,7 +217,7 @@ def cmd_verdict(args):
     now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     if args.clear:
         row = {"cid": cand["cid"], "key": cand["key"], "verdict": "", "consistent": "",
-               "note": args.note or "", "source": "human", "at": now}
+               "note": args.note or "", "author": args.author or "", "source": "human", "at": now}
     else:
         if args.verdict not in VERDICTS:
             die("--verdict 必须是 %s 之一" % "/".join(VERDICTS))
@@ -418,9 +424,8 @@ def cmd_bench(args):
     except (bench_mod.BenchError, config_mod.ConfigError, FileNotFoundError) as exc:
         die(str(exc))
     if args.out:
-        with open(args.out, "w", encoding="utf-8") as fh:
-            json.dump(report, fh, ensure_ascii=False, indent=1, sort_keys=True)
-            fh.write("\n")
+        from .jsonio import write_json
+        write_json(args.out, report)
     if args.json:
         _print_json(report)
     else:

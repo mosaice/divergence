@@ -20,6 +20,13 @@ import os
 WORKDIR_NAME = ".divergence"
 
 
+def _safe_segment(val, kind):
+    if not isinstance(val, str) or not val or val in (".", "..") \
+            or "/" in val or "\\" in val or "\x00" in val:
+        raise ValueError("非法的 %s 路径段：%r" % (kind, val))
+    return val
+
+
 class Layout(object):
     """一个被测仓库的工作目录。"""
 
@@ -75,16 +82,17 @@ class Layout(object):
 
     def bundle_path(self, key):
         """材料包按稳定 key 命名（不用会重排的 cid）。"""
-        return os.path.join(self.bundles_dir, key + ".md")
+        return os.path.join(self.bundles_dir, _safe_segment(key, "key") + ".md")
 
     def verdict_path(self, key):
         """判断结果按稳定 key 命名。"""
-        return os.path.join(self.judge_dir, key + ".json")
+        return os.path.join(self.judge_dir, _safe_segment(key, "key") + ".json")
 
     def layer_dir(self, name):
-        d = os.path.join(self.layers_dir, name)
-        os.makedirs(d, exist_ok=True)
-        return d
+        return os.path.join(self.layers_dir, _safe_segment(name, "layer"))
+
+    def snapshot_dir(self, name):
+        return os.path.join(self.snapshots_dir, _safe_segment(name, "snapshot"))
 
     def ensure(self):
         for d in (self.index_dir, self.layers_dir, self.candidates_dir,

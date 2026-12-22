@@ -1,6 +1,25 @@
 """JSON / JSONL 读写（内核层，只依赖标准库）。"""
 import json
 import os
+import tempfile
+
+
+def atomic_write_text(path, text):
+    """同目录临时文件 + os.replace 原子写入文本（避免半截文件损坏）。"""
+    parent = os.path.dirname(os.path.abspath(path)) or "."
+    os.makedirs(parent, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=".tmp_", suffix=".tmp", dir=parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(text)
+            fh.flush()
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
 
 
 def load_json(path, default=None):
@@ -12,10 +31,8 @@ def load_json(path, default=None):
 
 
 def write_json(path, doc, indent=1):
-    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
-    with open(path, "w", encoding="utf-8") as fh:
-        json.dump(doc, fh, ensure_ascii=False, indent=indent, sort_keys=True)
-        fh.write("\n")
+    text = json.dumps(doc, ensure_ascii=False, indent=indent, sort_keys=True) + "\n"
+    atomic_write_text(path, text)
 
 
 def load_jsonl(path):
@@ -35,7 +52,5 @@ def load_jsonl(path):
 
 
 def write_jsonl(path, rows):
-    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
-    with open(path, "w", encoding="utf-8") as fh:
-        for row in rows:
-            fh.write(json.dumps(row, ensure_ascii=False, sort_keys=True) + "\n")
+    text = "".join(json.dumps(row, ensure_ascii=False, sort_keys=True) + "\n" for row in rows)
+    atomic_write_text(path, text)

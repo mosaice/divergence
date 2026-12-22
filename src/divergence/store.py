@@ -16,12 +16,14 @@ import gzip
 import json
 import os
 import subprocess
+import tempfile
 import time
 
 from .jsonio import load_json, load_jsonl, write_json, write_jsonl
 from .judge import provider as judge_provider
 from .judge import state_of
-from .protocol import (STATUS_ACTION, STATUS_PENDING, STATUSES, STATUS_UNJUDGED, VERSIONS)
+from .protocol import (STATUS_ACTION, STATUS_PENDING, STATUSES, STATUS_UNJUDGED,
+                       VERSIONS, count_states)
 
 # 快照条目 ai 里保留 model/prompt_sha/judged_at 供审计；只剔掉身份绑定字段。
 AI_META_KEYS = ("bundle_sha", "key", "cid")
@@ -42,12 +44,12 @@ def git(repo, *args, **kwargs):
 
 def commit_info(repo, ref="HEAD"):
     """返回 {sha, short, branch, date, subject}；取不到返回 None。"""
-    rc, sha, _ = git(repo, "rev-parse", "HEAD")
+    rc, sha, _ = git(repo, "rev-parse", ref)
     if rc != 0 or not sha:
         return None
     _rc, subject, _ = git(repo, "log", "-1", "--format=%s", ref)
     _rc, stamp, _ = git(repo, "log", "-1", "--format=%ct", ref)
-    _rc, branch, _ = git(repo, "rev-parse", "--abbrev-ref", "HEAD")
+    _rc, branch, _ = git(repo, "rev-parse", "--abbrev-ref", ref)
     date = ""
     if stamp.strip().isdigit():
         date = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(int(stamp)))
@@ -176,7 +178,7 @@ def resolve_snapshot(layout, query=None):
 
 
 def load_snapshot(layout, name):
-    path = os.path.join(layout.snapshots_dir, name)
+    path = layout.snapshot_dir(name)
     meta = load_json(os.path.join(path, "meta.json"), {}) or {}
     forks_path = os.path.join(path, "forks.json.gz")
     forks = []
@@ -205,13 +207,22 @@ def save_snapshot(layout, repo, cfg, force=False, log=None, extra_meta=None):
         forced = True
     name = snapshot_name(now_info["sha"])
     forks = build_forks(layout)
-    snap_dir = os.path.join(layout.snapshots_dir, name)
+    snap_dir = layout.snapshot_dir(name)
     os.makedirs(snap_dir, exist_ok=True)
-    with gzip.open(os.path.join(snap_dir, "forks.json.gz"), "wt", encoding="utf-8") as fh:
-        json.dump(forks, fh, ensure_ascii=False)
-    counts = {}
-    for f in forks:
-        counts[f["state"]] = counts.get(f["state"], 0) + 1
+    forks_path = os.path.join(snap_dir, "forks.json.gz")
+    fd, tmp_gz = tempfile.mkstemp(prefix=".tmp_", suffix=".tmp", dir=snap_dir)
+    os.close(fd)
+    try:
+        with gzip.open(tmp_gz, "wt", encoding="utf-8") as fh:
+            json.dump(forks, fh, ensure_ascii=False)
+        os.replace(tmp_gz, forks_path)
+    except BaseException:
+        try:
+            os.unlink(tmp_gz)
+        except OSError:
+            pass
+        raise
+    counts = count_states(forks)
     meta = {
         "versions": dict(VERSIONS),
         "name": name,
@@ -298,9 +309,7 @@ def collect(layout):
             })
     write_jsonl(layout.judged_jsonl, judged)
     write_jsonl(os.path.join(layout.judge_dir, "review.jsonl"), review)
-    counts = {}
-    for f in forks:
-        counts[f["state"]] = counts.get(f["state"], 0) + 1
+    counts = count_states(forks)
     write_json(layout.states_json, {
         "counts": counts,
         "by_cid": {f["cid"]: f["state"] for f in forks},
