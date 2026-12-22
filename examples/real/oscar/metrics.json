@@ -1,0 +1,232 @@
+{
+ "candidate_origin_all": {
+  "ai": 5,
+  "human": 444
+ },
+ "commits": {
+  "ai_commits": 1,
+  "ai_first": "2026-12-02T10:14:43-03:00",
+  "ai_last": "2026-12-02T10:14:43-03:00",
+  "ai_ratio": 0.0001,
+  "ai_span_months": 1,
+  "can_split_human_ai": false,
+  "repo_signals": {
+   "branch_prefixes": [],
+   "files": {
+    ".cursor/rules": false,
+    ".cursorrules": false,
+    ".github/copilot-instructions.md": false,
+    "AGENTS.md": false,
+    "CLAUDE.md": false
+   }
+  },
+  "signals": {
+   "ai_bot_author": 0,
+   "assisted_by": 0,
+   "claude_coauthor": 1,
+   "claude_code": 0,
+   "copilot": 0
+  },
+  "total_commits": 9270
+ },
+ "eval": {
+  "by_layers": {
+   "fieldset-only": {
+    "labeled": 75,
+    "positive": 0,
+    "precision": 0.0
+   },
+   "samename-only": {
+    "labeled": 45,
+    "positive": 0,
+    "precision": 0.0
+   }
+  },
+  "by_origin": {
+   "ai": {
+    "labeled": 1,
+    "positive": 0,
+    "rate": 0.0
+   },
+   "human": {
+    "labeled": 119,
+    "positive": 0,
+    "rate": 0.0
+   }
+  },
+  "by_same_file": {
+   "cross_file": {
+    "labeled": 88,
+    "positive": 0,
+    "precision": 0.0
+   },
+   "same_file": {
+    "labeled": 32,
+    "positive": 0,
+    "precision": 0.0
+   }
+  },
+  "by_score": {
+   "0.5-0.8": {
+    "labeled": 56,
+    "positive": 0,
+    "precision": 0.0
+   },
+   "<0.5": {
+    "labeled": 52,
+    "positive": 0,
+    "precision": 0.0
+   },
+   ">=0.8": {
+    "labeled": 12,
+    "positive": 0,
+    "precision": 0.0
+   }
+  },
+  "by_size": {
+   "2-3": {
+    "labeled": 86,
+    "positive": 0,
+    "precision": 0.0
+   },
+   "4-6": {
+    "labeled": 24,
+    "positive": 0,
+    "precision": 0.0
+   },
+   "7+": {
+    "labeled": 10,
+    "positive": 0,
+    "precision": 0.0
+   }
+  },
+  "label_agreement": {
+   "agree": 49,
+   "agree_rate": 0.98,
+   "common": 50,
+   "kappa": 0.6575
+  },
+  "labeled": 120,
+  "override": {
+   "ai_fork": 0,
+   "by_layers": {},
+   "by_score": {},
+   "human_reviewed": 0,
+   "overridden": 0,
+   "override_rate": null,
+   "unreviewed_ai_fork": 0
+  },
+  "pending_backlog": 0,
+  "precision": [
+   {
+    "k": 10,
+    "labeled": 10,
+    "positive": 0,
+    "precision": 0.0,
+    "precision_strict": 0.0
+   },
+   {
+    "k": 25,
+    "labeled": 25,
+    "positive": 0,
+    "precision": 0.0,
+    "precision_strict": 0.0
+   },
+   {
+    "k": 50,
+    "labeled": 50,
+    "positive": 0,
+    "precision": 0.0,
+    "precision_strict": 0.0
+   }
+  ],
+  "states": {
+   "一致": 0,
+   "待复核": 0,
+   "未判断": 449,
+   "要处理": 0,
+   "非分叉": 0
+  },
+  "total": 449,
+  "unjudged_ratio": 1.0
+ },
+ "repo": "oscar",
+ "scan": {
+  "by_layers": {
+   "fieldset": 168,
+   "samename": 281
+  },
+  "candidates": 449,
+  "external_max_rss_mb": 1004.1,
+  "index_sec": 6.92,
+  "layers_sec": {
+   "fieldset@3": 0.23,
+   "samename@1": 0.15
+  },
+  "pipeline_peak_rss_mb": 176.8,
+  "source_membership": {
+   "fieldset": 168,
+   "samename": 281
+  },
+  "total_sec": 7.74,
+  "truncated_candidates": 0
+ },
+ "sorting": {
+  "distinct_scores": 42,
+  "same_file": 7,
+  "samename_only": 0,
+  "sat_1_0": 0,
+  "score_max": 0.8208,
+  "score_min": 0.3243,
+  "tier0_cross_file": 0
+ },
+ "synthetic": {
+  "found": 21,
+  "median_rank": 4,
+  "mutated": {
+   "branch_change": 8,
+   "const_change": 8,
+   "copy": 8
+  },
+  "planted": 24,
+  "recall_at": {
+   "10": {
+    "by_variant": {
+     "branch_change": 0.875,
+     "const_change": 0.875,
+     "copy": 0.875
+    },
+    "hits": 21,
+    "overall": 0.875,
+    "total": 24
+   },
+   "25": {
+    "by_variant": {
+     "branch_change": 0.875,
+     "const_change": 0.875,
+     "copy": 0.875
+    },
+    "hits": 21,
+    "overall": 0.875,
+    "total": 24
+   },
+   "50": {
+    "by_variant": {
+     "branch_change": 0.875,
+     "const_change": 0.875,
+     "copy": 0.875
+    },
+    "hits": 21,
+    "overall": 0.875,
+    "total": 24
+   }
+  },
+  "samples": 8,
+  "seconds": 2.77
+ },
+ "tuning_candidates": {
+  "base_min2": 449,
+  "min3": 337,
+  "min4": 312
+ }
+}

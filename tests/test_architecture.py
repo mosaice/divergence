@@ -17,7 +17,7 @@ PKG = os.path.join(SRC, PKG_NAME)
 KERNEL = {"protocol", "model", "layout", "config", "log", "indexfile",
           "jsonio", "langs", "params", "scipdesc", "files"}
 PRODUCERS = {"profiles", "adapters", "algorithms", "dataset", "typedecl"}
-STAGES = {"bundle", "judge", "store", "diff", "render", "settings", "bench"}
+STAGES = {"bundle", "judge", "store", "diff", "render", "settings", "bench", "eval"}
 ORCH = {"pipeline", "cli", "doctor", "demo", "__main__"}
 
 # ---- 显式禁止的依赖（target 的 top 包名）----
@@ -353,8 +353,8 @@ class SingleSourceTest(unittest.TestCase):
                 for k, v in row["params"].items():
                     self.assertIn("default", v, "%s.%s" % (row["name"], k))
                     self.assertIn("type", v)
-        for kind, name, version in (("layer", "samename", 1), ("layer", "fieldset", 2),
-                                    ("merge", "overlap", 2)):
+        for kind, name, version in (("layer", "samename", 1), ("layer", "fieldset", 3),
+                                    ("merge", "overlap", 3)):
             algo = algorithms.get(kind, name, version)
             for k, spec in algo.PARAMS.items():
                 self.assertIsInstance(spec, Spec)
@@ -369,6 +369,7 @@ class DocsTest(unittest.TestCase):
         "docs/architecture.md",
         "docs/algorithm.md",
         "docs/self-check.md",
+        "docs/eval.md",
         "docs/protocol/00-pipeline.md",
         "docs/protocol/10-index.md",
         "docs/protocol/20-bundle.md",

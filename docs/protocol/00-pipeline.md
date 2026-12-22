@@ -50,8 +50,8 @@
  "adapter": "scip-typescript", "adapter_version": "…",
  "algorithms": {
    "layers": [{"name": "samename", "version": 1, "params": {"min_files": 2}, "impl_sha": "…"},
-              {"name": "fieldset", "version": 2, "params": {"top": 2000, "…": "…"}, "impl_sha": "…"}],
-   "merge": {"name": "overlap", "version": 2, "params": {"cross_layer_overlap_min": 0.5,
+              {"name": "fieldset", "version": 3, "params": {"top": 2000, "…": "…"}, "impl_sha": "…"}],
+   "merge": {"name": "overlap", "version": 3, "params": {"cross_layer_overlap_min": 0.5,
                                                           "max_members": 30}, "impl_sha": "…"}
  },
  "fingerprint": "61fefb81d13c",
@@ -59,7 +59,7 @@
             "types": true, "limit": 0},
  "index": {"include": ["src/", "scripts/"], "exclude": ["…"], "profile": "ts"},
  "counts": {"candidates": 1, "bundles": 1},
- "timings": {"index_sec": 0.0, "layers_sec": {"samename@1": 0.0, "fieldset@2": 0.0},
+ "timings": {"index_sec": 0.0, "layers_sec": {"samename@1": 0.0, "fieldset@3": 0.0},
              "merge_sec": 0.0, "bundles_sec": 0.0, "total_sec": 0.0},
  "peak_rss_mb": 27.8,
  "finished_at": "…"
@@ -102,7 +102,7 @@ bundle 的 `context/member_lines/max_members/max_lines/types`。**不含** `adap
 
 `candidates.tsv` 同内容的表格式：`cid / key / layers(含版本) / score / size / evidence / members(;分隔)`。
 
-## merge（阶段 3）语义（`overlap@2`；参数见 `docs/algorithm.md`）
+## merge（阶段 3）语义（`overlap@3`；参数见 `docs/algorithm.md`）
 
 1. 成员按「文件:名字」比对（行号不参与）。
 2. 不同来源（name@version 不同）的组用 **Jaccard**（`|交|/|并|`）重叠 ≥
@@ -111,7 +111,8 @@ bundle 的 `context/member_lines/max_members/max_lines/types`。**不含** `adap
    时按来源分层轮转保覆盖，`evidence` 写 `成员并集截断:N->M;省略:…`，被省略成员写入
    `extra.omitted`，`extra.truncated=true`。
 4. 排序：来源数降序 → 来源内归一化分降序（组数 ≥5 用百分位；<5 与绝对分各半；单组用绝对分）
-   → 最高原始分降序 → 成员数降序 → 成员串；依次编号 `cid`。
+   → 最高原始分降序 → 成员数降序 → 成员串；按稳定 `key` 去重（保留最靠前一条，
+   `diagnostics.duplicate_keys_dropped` 记丢弃数）；依次编号 `cid`。
 
 ## 判断落盘（阶段 5）
 

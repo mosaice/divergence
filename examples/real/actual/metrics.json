@@ -1,0 +1,292 @@
+{
+ "candidate_origin_all": {
+  "ai": 438,
+  "human": 398
+ },
+ "commits": {
+  "ai_commits": 482,
+  "ai_first": "2025-05-12T09:18:29+01:00",
+  "ai_last": "2026-12-21T22:41:16Z",
+  "ai_ratio": 0.08,
+  "ai_span_months": 15,
+  "can_split_human_ai": true,
+  "repo_signals": {
+   "branch_prefixes": [
+    "origin/claude/adoring-newton-vd5s6m",
+    "origin/claude/affectionate-cannon-y0kc82",
+    "origin/claude/animation-removal-alternative-2etfh1",
+    "origin/claude/api-consumer-verification-kfz1K",
+    "origin/claude/auto-close-prs-no-profile-pic-mjqpsy",
+    "origin/claude/bold-faraday-xncprq",
+    "origin/claude/budget-version-migration-compat-151jlr",
+    "origin/claude/dependabot-findings-m9pgmb",
+    "origin/claude/determined-feynman-st1y9z",
+    "origin/claude/fervent-keller-s6f2fq",
+    "origin/claude/fix-docker-build-error-WMfed",
+    "origin/claude/fix-issue-7410-LLLQ4",
+    "origin/claude/fix-issue-7667-DPXi3",
+    "origin/claude/fix-typescript-build-error-JPtZ5",
+    "origin/claude/github-issue-7988-5A5ly",
+    "origin/claude/great-mayer-KRvOk",
+    "origin/claude/intelligent-heisenberg-BSHJq",
+    "origin/claude/issue-8401-regression-test-9nw9l3",
+    "origin/claude/jolly-brown-c4ds2r",
+    "origin/claude/kind-euler-LVG3K",
+    "origin/claude/kind-mendel-btnsug",
+    "origin/claude/laughing-shannon-nw3jdz",
+    "origin/claude/llm-compatible-release-notes-t20Nr",
+    "origin/claude/lucid-franklin-eduy1k",
+    "origin/claude/lucid-ritchie-sfykot",
+    "origin/claude/mac-app-ios-publish-zjs1lz",
+    "origin/claude/mobile-performance-ideas-G9PAO",
+    "origin/claude/modernize-transactions-tanstack-orgrze",
+    "origin/claude/netlify-preview-comments-consolidate-9XPYa",
+    "origin/claude/pensive-dijkstra-7DYui",
+    "origin/claude/plan-ci-secure-context-OtEe1",
+    "origin/claude/pr-8027-review-feedback-mELuO",
+    "origin/claude/pr-8519-regression-testing-fhvrrh",
+    "origin/claude/project-thread-d5gpsw",
+    "origin/claude/quirky-cerf-v5qck7",
+    "origin/claude/react-native-ios-compilation-fcJh5",
+    "origin/claude/react-table-library-research-afx83z",
+    "origin/claude/relaxed-shannon-jusywa",
+    "origin/claude/serene-goldberg-58xv0",
+    "origin/claude/server-app-version-mismatch-HTCGv",
+    "origin/claude/sweet-albattani-7nseio",
+    "origin/claude/translation-download-refactor-jFRsO",
+    "origin/claude/verify-migration-guardrails-i82c8m",
+    "origin/claude/vigilant-tesla-aiiyos",
+    "origin/claude/wizardly-einstein-vi2wce",
+    "origin/claude/worker-error-serialization-9iqtl7",
+    "origin/claude/zealous-wozniak-e5pO0",
+    "origin/copilot/add-repository-configs-to-packages",
+    "origin/copilot/fix-failing-github-actions-job",
+    "origin/copilot/fix-failing-github-actions-job-compare",
+    "origin/copilot/sub-pr-6140",
+    "origin/cursor/resolve-pr-7449-ee11",
+    "origin/cursor/transaction-table-rewrite-f077"
+   ],
+   "files": {
+    ".cursor/rules": true,
+    ".cursorrules": false,
+    ".github/copilot-instructions.md": false,
+    "AGENTS.md": true,
+    "CLAUDE.md": true
+   }
+  },
+  "signals": {
+   "ai_bot_author": 0,
+   "assisted_by": 15,
+   "claude_coauthor": 435,
+   "claude_code": 2,
+   "copilot": 47
+  },
+  "total_commits": 6027
+ },
+ "eval": {
+  "by_layers": {
+   "both": {
+    "labeled": 27,
+    "positive": 0,
+    "precision": 0.0
+   },
+   "fieldset-only": {
+    "labeled": 68,
+    "positive": 0,
+    "precision": 0.0
+   },
+   "samename-only": {
+    "labeled": 25,
+    "positive": 0,
+    "precision": 0.0
+   }
+  },
+  "by_origin": {
+   "ai": {
+    "labeled": 59,
+    "positive": 0,
+    "rate": 0.0
+   },
+   "human": {
+    "labeled": 61,
+    "positive": 0,
+    "rate": 0.0
+   }
+  },
+  "by_same_file": {
+   "cross_file": {
+    "labeled": 98,
+    "positive": 0,
+    "precision": 0.0
+   },
+   "same_file": {
+    "labeled": 22,
+    "positive": 0,
+    "precision": 0.0
+   }
+  },
+  "by_score": {
+   "0.5-0.8": {
+    "labeled": 58,
+    "positive": 0,
+    "precision": 0.0
+   },
+   "<0.5": {
+    "labeled": 30,
+    "positive": 0,
+    "precision": 0.0
+   },
+   ">=0.8": {
+    "labeled": 32,
+    "positive": 0,
+    "precision": 0.0
+   }
+  },
+  "by_size": {
+   "2-3": {
+    "labeled": 67,
+    "positive": 0,
+    "precision": 0.0
+   },
+   "4-6": {
+    "labeled": 45,
+    "positive": 0,
+    "precision": 0.0
+   },
+   "7+": {
+    "labeled": 8,
+    "positive": 0,
+    "precision": 0.0
+   }
+  },
+  "label_agreement": {
+   "agree": 40,
+   "agree_rate": 0.8,
+   "common": 50,
+   "kappa": 0.3075
+  },
+  "labeled": 120,
+  "override": {
+   "ai_fork": 0,
+   "by_layers": {},
+   "by_score": {},
+   "human_reviewed": 0,
+   "overridden": 0,
+   "override_rate": null,
+   "unreviewed_ai_fork": 0
+  },
+  "pending_backlog": 0,
+  "precision": [
+   {
+    "k": 10,
+    "labeled": 10,
+    "positive": 0,
+    "precision": 0.0,
+    "precision_strict": 0.0
+   },
+   {
+    "k": 25,
+    "labeled": 25,
+    "positive": 0,
+    "precision": 0.0,
+    "precision_strict": 0.0
+   },
+   {
+    "k": 50,
+    "labeled": 50,
+    "positive": 0,
+    "precision": 0.0,
+    "precision_strict": 0.0
+   }
+  ],
+  "states": {
+   "一致": 0,
+   "待复核": 0,
+   "未判断": 836,
+   "要处理": 0,
+   "非分叉": 0
+  },
+  "total": 836,
+  "unjudged_ratio": 1.0
+ },
+ "repo": "actual",
+ "scan": {
+  "by_layers": {
+   "fieldset": 325,
+   "fieldset+samename": 27,
+   "samename": 484
+  },
+  "candidates": 836,
+  "external_max_rss_mb": 1052.6,
+  "index_sec": 8.95,
+  "layers_sec": {
+   "fieldset@3": 1.26,
+   "samename@1": 0.77
+  },
+  "pipeline_peak_rss_mb": 775.2,
+  "source_membership": {
+   "fieldset": 352,
+   "samename": 511
+  },
+  "total_sec": 12.76,
+  "truncated_candidates": 1
+ },
+ "sorting": {
+  "distinct_scores": 33,
+  "same_file": 0,
+  "samename_only": 0,
+  "sat_1_0": 0,
+  "score_max": 0.9357,
+  "score_min": 0.3751,
+  "tier0_cross_file": 27
+ },
+ "synthetic": {
+  "found": 16,
+  "median_rank": 37,
+  "mutated": {
+   "branch_change": 8,
+   "const_change": 8,
+   "copy": 8
+  },
+  "planted": 24,
+  "recall_at": {
+   "10": {
+    "by_variant": {
+     "branch_change": 0.0,
+     "const_change": 0.0,
+     "copy": 0.5
+    },
+    "hits": 4,
+    "overall": 0.1667,
+    "total": 24
+   },
+   "25": {
+    "by_variant": {
+     "branch_change": 0.0,
+     "const_change": 0.0,
+     "copy": 0.5
+    },
+    "hits": 4,
+    "overall": 0.1667,
+    "total": 24
+   },
+   "50": {
+    "by_variant": {
+     "branch_change": 0.5,
+     "const_change": 0.25,
+     "copy": 0.5
+    },
+    "hits": 10,
+    "overall": 0.4167,
+    "total": 24
+   }
+  },
+  "samples": 8,
+  "seconds": 15.27
+ },
+ "tuning_candidates": {
+  "base_min2": 836,
+  "min3": 705,
+  "min4": 620
+ }
+}

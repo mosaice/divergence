@@ -23,18 +23,28 @@ class DemoError(Exception):
     pass
 
 
-def examples_dir():
-    """定位 examples/shop：环境变量 → 源码仓库根 → 当前目录。"""
+def _example_dir(env_name, subdir):
     here = os.path.dirname(os.path.abspath(__file__))
     candidates = [
-        os.environ.get("DIVERGENCE_EXAMPLES") or "",
-        os.path.normpath(os.path.join(here, "..", "..", "..", "examples", "shop")),
-        os.path.join(os.getcwd(), "examples", "shop"),
+        os.environ.get(env_name) or "",
+        os.path.normpath(os.path.join(here, "..", "..", "..", "examples", subdir)),
+        os.path.join(os.getcwd(), "examples", subdir),
     ]
     for cand in candidates:
         if cand and os.path.isdir(cand):
             return os.path.abspath(cand)
-    raise DemoError("找不到 examples/shop：请在仓库根目录运行，或用 DIVERGENCE_EXAMPLES 指向它")
+    raise DemoError("找不到 examples/%s：请在仓库根目录运行，或用 %s 指向它"
+                    % (subdir, env_name))
+
+
+def examples_dir():
+    """定位 examples/shop：环境变量 → 源码仓库根 → 当前目录。"""
+    return _example_dir("DIVERGENCE_EXAMPLES", "shop")
+
+
+def edge_dir():
+    """定位 examples/edge（v2 能力边界演示）。"""
+    return _example_dir("DIVERGENCE_EDGE_EXAMPLES", "edge")
 
 
 def _git_or_fail(repo, *args):
@@ -44,8 +54,64 @@ def _git_or_fail(repo, *args):
     return out
 
 
+def _capabilities(log):
+    """跑 examples/edge：同文件配对、字面量边界、complete-link、分层截断、name_sim。"""
+    src = edge_dir()
+    work = tempfile.mkdtemp(prefix="dv_demo_edge_")
+    try:
+        shutil.copytree(os.path.join(src, "src"), os.path.join(work, "src"))
+        shutil.copyfile(os.path.join(src, "scip.json"), os.path.join(work, "scip.json"))
+        with open(os.path.join(work, ".gitignore"), "w", encoding="utf-8") as fh:
+            fh.write(WORKDIR_NAME + "/\n")
+        _git_or_fail(work, "init", "-q")
+        _git_or_fail(work, "config", "user.email", "demo@example.invalid")
+        _git_or_fail(work, "config", "user.name", "dv demo")
+        _git_or_fail(work, "add", "-A")
+        _git_or_fail(work, "commit", "-qm", "demo: edge example")
+
+        def scan(layers, merge):
+            layout = layout_mod.Layout(work)
+            shutil.rmtree(layout.base, ignore_errors=True)
+            pipeline.run_scan(work, config_mod.Config(), layout, log,
+                              index=os.path.join(work, "scip.json"),
+                              layers=layers, merge=merge)
+            return store.read_candidates(layout)
+
+        def names(cand):
+            return {m.rsplit(":", 1)[-1] for m in cand.get("members") or []}
+
+        def paths(cand):
+            return {m.rsplit(":", 2)[0] for m in cand.get("members") or []}
+
+        fs = scan([{"name": "fieldset"}],
+                  {"name": "overlap", "params": {"max_members": 2}})
+        ns = scan([{"name": "name_sim"}], {"name": "overlap"})
+        omitted = []
+        for c in fs:
+            omitted.extend((c.get("extra") or {}).get("omitted") or [])
+        return {
+            "candidates": len(fs),
+            "same_file_pair": any(len(paths(c)) == 1 and len(c["members"]) >= 2 for c in fs),
+            "literal_diff": any("literals:" in c["evidence"]
+                                and "num:0.13" in c["evidence"]
+                                and "str:CN" in c["evidence"] for c in fs),
+            "hex_sci_literals": any("num:255" in c["evidence"]
+                                    and "num:1000" in c["evidence"] for c in fs),
+            "private_field_kept": any("num:0.25" in c["evidence"] for c in fs),
+            "regex_not_leaked": not any("str:/" in c["evidence"]
+                                        or "return" in c["evidence"] for c in fs),
+            "complete_link_no_chain": not any({"chainA", "chainC"} <= names(c) for c in fs),
+            "merge_truncated": bool(omitted),
+            "omitted": sorted(omitted),
+            "name_sim_candidates": len(ns),
+            "name_sim_tokens": sorted(c["evidence"] for c in ns),
+        }
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
 def run(workdir=None, log=None):
-    """跑一次演示；返回 {dir, kept, scan, candidates, forks, snapshot, report}。"""
+    """跑一次演示；返回 {dir, kept, scan, candidates, forks, snapshot, report, capabilities}。"""
     src = examples_dir()
     keep = workdir is not None
     work = os.path.abspath(workdir) if keep else tempfile.mkdtemp(prefix="dv_demo_")
@@ -97,6 +163,7 @@ def run(workdir=None, log=None):
             "forks": forks,
             "snapshot": entry,
             "report": report,
+            "capabilities": _capabilities(log),
         }
     finally:
         if not keep:

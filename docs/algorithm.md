@@ -1,5 +1,7 @@
 # 候选算法：契约、版本、参数与基准
 
+> **负结果状态（重要）**：6 个真实仓库重跑后 top-50 精度 0/300、分层 120 条/仓无确认正样本；`fieldset@3` 排序修复提升了证据区分度（top-50 无 samename-only、score 不再饱和），但**仍不能宣称高精度**；v1 已删除无回退。详见 `examples/real/README.md` 与 `docs/eval.md`。
+
 候选算法是「哪几处代码可能在算同一条规则」的唯一来源，它是纯函数模块：
 读 `(data, params)`，返回同格式的 `groups` / `candidates`。本文是它的规格说明。
 
@@ -16,8 +18,8 @@ src/divergence/algorithms/
   contract.py                     输出格式校验：normalize_group / validate_candidate
   samename/v1.py                  同名顶层定义
   fieldset/core.py                extract / extract_literals / build_features / score_pairs / cluster
-  fieldset/v2.py                  PARAMS + 调用 core（当前版本 v2）
-  merge/overlap_v2.py             跨层合并（Jaccard）+ 分层截断 + 分数归一化 + cid/key
+  fieldset/v3.py                  PARAMS + 调用 core（当前版本 v2）
+  merge/overlap_v3.py             跨层合并（Jaccard）+ 分层截断 + 分数归一化 + cid/key
   name_sim/v1.py                  标识符 token containment 相似（改名线索，opt-in）
 src/divergence/bundle.py          PARAMS（材料包参数）
 src/divergence/diff.py            PARAMS（对比配对阈值）
@@ -67,12 +69,15 @@ class X:
 当前各层的行为要点：
 
 - `samename@1`：同名顶层定义（跨文件 ≥ `min_files`）。
-- `fieldset@2`：跨单元共享**稀有符号特征 + 字面量特征**，按 df/IDF 过滤后配对（同文件
+- `fieldset@3`：跨单元共享**稀有符号特征 + 字面量特征**，按 df/IDF 过滤后配对（同文件
   两个单元也允许配对），再按 **complete-link** 聚类（组内任意两个成员都必须共享
   ≥ `min_shared` 个稀有特征，防止 A~B~C 链式混合）。字面量抽取（`literal_tokens`）支持
   数字（含 hex/下划线/科学计数、保留负号）与字符串；忽略 `0`/`1`/布尔/null；跳过模板
   字符串与 `/.../` 正则字面量；TS 私有成员 `#x` 不当注释（`#` 只在 Python 文件是注释）。
   evidence 形如 `fields:a,b;literals:str:CN,num:0.13`。
+  配对/组分数（非饱和）：`0.45*weighted_jaccard + 0.45*(shared/(shared+2)) + 0.1*(有共享字面量)`
+  （weighted_jaccard=`sidf/(ta+tb-sidf)`），避免旧 `min(sidf/ta,sidf/tb)` 恒为 1.0；
+  group `extra` 带 `shared`/`idf`/`has_literals`。
 - `name_sim@1`：顶层名字 token 集合的 containment 相似度（`|交|/min(两侧)`），
   默认不进默认 `layers`（改名线索、误报偏多，按需显式加入）。
 
@@ -91,7 +96,7 @@ def run(self, groups, params):
  "key": "933eaa169efe2ff0",           // 稳定身份：成员「文件:名字」集合的 sha1 前 16 位
  "layers": ["fieldset", "samename"],  // sources 里 name 去重后的顺序
  "sources": [                         // 每个参与算法：名字+版本+层内分数+证据
-   {"kind": "layer", "name": "fieldset", "version": 2,
+   {"kind": "layer", "name": "fieldset", "version": 3,
     "score": 1.0, "evidence": "fields:heightTwips,heightRule;literals:num:12700,num:9525"},
    {"kind": "layer", "name": "samename", "version": 1,
     "score": 0.6667, "evidence": "name:rowHeightPx;files:3"}],
@@ -103,7 +108,7 @@ def run(self, groups, params):
 `contract.validate_candidates()` 检查：字段白名单、key 长度 16、sources 非空且合法、
 `layers` 与 sources 一致、`size == len(members)`、`cid` 顺序编号、key 不重复。
 
-当前 merge（`overlap@2`）：
+当前 merge（`overlap@3`）：
 
 - 不同来源（`name@version` 不同）的组用 **Jaccard**（`|交|/|并|`）重叠 ≥
   `cross_layer_overlap_min` 合并（同来源不合并）；一个小组不会被大组按
@@ -114,11 +119,19 @@ def run(self, groups, params):
 - 分数归一化：来源内组数 ≥5 用百分位；组数 <5 用 `0.5*百分位 + 0.5*绝对分`；
   单组来源直接用绝对分（避免单组恒为 1.0 误排到高分候选前）。原始分保留在
   `sources[].score` / `score`，归一化分在 `extra.norm_score`。
+- **证据强度排序**：evidence tier（`fieldset∩samename` 0 > `fieldset` 1 > 其它 2；
+  仅 `samename` 的组降到 tier 2）→ 跨文件优先（同文件组降权）→ 证据分（有 fieldset
+  来源取 fieldset 分，否则来源最高分）→ 是否含字面量 → 来源内归一化分 → `size` 升序
+  （2–3 成员小组优先）→ 成员串。候选 `score` 是证据强度；`extra` 写
+  `same_file` / `has_literals` / `strength`，供 eval 分层统计。
+- 排序后按稳定 `key` 去重（真实仓库里同一文件可能有多个同名定义，`member_key`
+  只看「文件:名字」会把它们归成同一个 key）：保留排序最靠前的一条，其余丢弃并记
+  `diagnostics.duplicate_keys_dropped`，保证候选 key 唯一。
 
 ## 3. 版本（`name@version`）与实现指纹
 
 - 注册表 key = `(kind, name, version)`；选择：配置/CLI 写
-  `{"name": "fieldset", "version": 2}`；**不写 version 取该 name 的当前版本**。
+  `{"name": "fieldset", "version": 3}`；**不写 version 取该 name 的当前版本**。
   未知 name / 未知 version / 非对象、带未知字段 → `AlgorithmError`（列出可用项）。
 - **内置算法只注册当前版本**：不保留旧版本文件/注册/兼容开关；`version` 字段仍写进
   fingerprint、快照与 `diff` 可比性，用来识别「行为版本不同 → 不可比」。
@@ -154,13 +167,13 @@ Spec(type, default, min=None, max=None, choices=None, doc="")   # params.py（L0
 | 拥有者 | 参数 | 默认 | 约束 / 说明 |
 |---|---|---|---|
 | `samename@1` | `min_files` | 2 | ≥2 |
-| `fieldset@2` | `min_shared` | 2 | ≥1（符号特征 + 字面量特征合计） |
+| `fieldset@3` | `min_shared` | 2 | ≥1（符号特征 + 字面量特征合计） |
 | | `max_df` | 0.0002 | ≥0 |
 | | `max_df_abs` | 500 | ≥1 |
 | | `df_floor` | 8 | ≥1 |
 | | `top` | 2000 | ≥1 |
 | | `max_group` | 30 | ≥2（合并后组大小上限，超过不再合并） |
-| `overlap@2`（merge） | `cross_layer_overlap_min` | 0.5 | 0~1（Jaccard） |
+| `overlap@3`（merge） | `cross_layer_overlap_min` | 0.5 | 0~1（Jaccard） |
 | | `max_members` | 30 | ≥2（超出按来源分层保留并报告省略） |
 | `name_sim@1` | `min_score` / `min_shared_tokens` / `min_name_len` / `max_group` / `top_pairs` | 0.5 / 1 / 4 / 10 / 500 | containment=`\|交\|/min(两侧)`；默认**不进默认 layers** |
 | `bundle.PARAMS` | `context` / `member_lines` / `max_members` / `max_lines` / `types` / `limit` | 15 / 120 / 16 / 900 / true / 0 | 成员超上限时列出被省略成员 |
@@ -172,7 +185,7 @@ Spec(type, default, min=None, max=None, choices=None, doc="")   # params.py（L0
 {
   "layers": [
     {"name": "samename"},
-    {"name": "fieldset", "version": 2, "params": {"top": 5000}}
+    {"name": "fieldset", "version": 3, "params": {"top": 5000}}
   ],
   "merge": {"name": "overlap", "params": {"cross_layer_overlap_min": 0.6}},
   "bundle": {"context": 20},
@@ -183,7 +196,7 @@ Spec(type, default, min=None, max=None, choices=None, doc="")   # params.py（L0
 }
 ```
 
-CLI 覆盖（不走配置文件也方便试）：`dv scan --layers fieldset@2,samename --merge overlap@2`；
+CLI 覆盖（不走配置文件也方便试）：`dv scan --layers fieldset@3,samename --merge overlap@3`；
 `dv diff A B --match-overlap-min 0.9`。CLI 覆盖的 `--layers`/`--merge` 只改选择
 （name/version）：配置里**同名算法**的 `params` 会保留并合并进来（`dv bench --layers`
 同理）。
@@ -214,7 +227,7 @@ CLI 覆盖（不走配置文件也方便试）：`dv scan --layers fieldset@2,sa
 ## 7. 基准 `dv bench`
 
 ```bash
-dv bench --repo R --index path/to/scip.json [--layers samename@1,fieldset@2] \
+dv bench --repo R --index path/to/scip.json [--layers samename@1,fieldset@3] \
          [--clones 24] [--seed 0] [--out bench.json] [--json]
 ```
 
@@ -250,9 +263,9 @@ dv bench --repo R --index path/to/scip.json [--layers samename@1,fieldset@2] \
 | 语料 | 层 | copy / rename / rename_fields / const_change / rename_fields_const |
 |---|---|---|
 | `tests/fixtures/tiny`（3 个函数单元） | `samename@1` | 1.0 / 0.0 / 0.0 / 0.0 / 0.0 |
-| `tests/fixtures/tiny` | `fieldset@2` | 0.6667 / 0.6667 / 0.6667 / 0.6667 / 0.0 |
+| `tests/fixtures/tiny` | `fieldset@3` | 0.6667 / 0.6667 / 0.6667 / 0.6667 / 0.0 |
 | `examples/shop`（4 个函数单元） | `samename@1` | 1.0 / 0.0 / 0.0 / 0.0 / 0.0 |
-| `examples/shop` | `fieldset@2` | 1.0 / 1.0 / 1.0 / 1.0 / 0.25 |
+| `examples/shop` | `fieldset@3` | 1.0 / 1.0 / 1.0 / 1.0 / 0.25 |
 
 字面量特征让 `rename_fields` / `const_change` 从「完全抓不到」变成「可抓」，
 但最难一档仍低——这是当前算法的天花板，不要拿 copy/rename 数字代表真实召回。
@@ -277,7 +290,7 @@ dv bench --repo R --index path/to/scip.json [--layers samename@1,fieldset@2] \
 - **字面量特征**：evidence 里带类型前缀（`num:0.13` / `str:CN`）；模板字符串（含跨行）
   整体跳过；TS 私有成员 `this.#x` 不当注释；`/.../` 正则字面量跳过；数字支持 `0xFF` /
   `1_000` / `1e3`，保留负号（`-0.13` ≠ `0.13`）。
-- **诊断**：`fieldset@2` 的 `diagnostics` 有 `literal_features`、
+- **诊断**：`fieldset@3` 的 `diagnostics` 有 `literal_features`、
   `literals_missing_files`（`Dataset.lines` 取不到源码的文件，不会静默当成「没字面量」）、
   `literals_truncated_units`（单元超过 400 行被截断的个数）。看到两者非空时先查
   `repo`/fixture 是否带源码，再判断算法召回。

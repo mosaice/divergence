@@ -1,0 +1,238 @@
+{
+ "candidate_origin_all": {
+  "ai": 277,
+  "human": 379
+ },
+ "commits": {
+  "ai_commits": 79,
+  "ai_first": "2025-07-31T08:17:20+02:00",
+  "ai_last": "2026-12-11T15:23:53+01:00",
+  "ai_ratio": 0.0035,
+  "ai_span_months": 11,
+  "can_split_human_ai": true,
+  "repo_signals": {
+   "branch_prefixes": [],
+   "files": {
+    ".cursor/rules": false,
+    ".cursorrules": false,
+    ".github/copilot-instructions.md": false,
+    "AGENTS.md": true,
+    "CLAUDE.md": true
+   }
+  },
+  "signals": {
+   "ai_bot_author": 0,
+   "assisted_by": 0,
+   "claude_coauthor": 78,
+   "claude_code": 0,
+   "copilot": 1
+  },
+  "total_commits": 22746
+ },
+ "eval": {
+  "by_layers": {
+   "both": {
+    "labeled": 1,
+    "positive": 0,
+    "precision": 0.0
+   },
+   "fieldset-only": {
+    "labeled": 98,
+    "positive": 0,
+    "precision": 0.0
+   },
+   "samename-only": {
+    "labeled": 21,
+    "positive": 0,
+    "precision": 0.0
+   }
+  },
+  "by_origin": {
+   "ai": {
+    "labeled": 64,
+    "positive": 0,
+    "rate": 0.0
+   },
+   "human": {
+    "labeled": 56,
+    "positive": 0,
+    "rate": 0.0
+   }
+  },
+  "by_same_file": {
+   "cross_file": {
+    "labeled": 94,
+    "positive": 0,
+    "precision": 0.0
+   },
+   "same_file": {
+    "labeled": 26,
+    "positive": 0,
+    "precision": 0.0
+   }
+  },
+  "by_score": {
+   "0.5-0.8": {
+    "labeled": 74,
+    "positive": 0,
+    "precision": 0.0
+   },
+   "<0.5": {
+    "labeled": 24,
+    "positive": 0,
+    "precision": 0.0
+   },
+   ">=0.8": {
+    "labeled": 22,
+    "positive": 0,
+    "precision": 0.0
+   }
+  },
+  "by_size": {
+   "2-3": {
+    "labeled": 70,
+    "positive": 0,
+    "precision": 0.0
+   },
+   "4-6": {
+    "labeled": 44,
+    "positive": 0,
+    "precision": 0.0
+   },
+   "7+": {
+    "labeled": 6,
+    "positive": 0,
+    "precision": 0.0
+   }
+  },
+  "label_agreement": {
+   "agree": 46,
+   "agree_rate": 0.92,
+   "common": 50,
+   "kappa": 0.6721
+  },
+  "labeled": 120,
+  "override": {
+   "ai_fork": 0,
+   "by_layers": {},
+   "by_score": {},
+   "human_reviewed": 0,
+   "overridden": 0,
+   "override_rate": null,
+   "unreviewed_ai_fork": 0
+  },
+  "pending_backlog": 0,
+  "precision": [
+   {
+    "k": 10,
+    "labeled": 10,
+    "positive": 0,
+    "precision": 0.0,
+    "precision_strict": 0.0
+   },
+   {
+    "k": 25,
+    "labeled": 25,
+    "positive": 0,
+    "precision": 0.0,
+    "precision_strict": 0.0
+   },
+   {
+    "k": 50,
+    "labeled": 50,
+    "positive": 0,
+    "precision": 0.0,
+    "precision_strict": 0.0
+   }
+  ],
+  "states": {
+   "一致": 0,
+   "待复核": 0,
+   "未判断": 656,
+   "要处理": 0,
+   "非分叉": 0
+  },
+  "total": 656,
+  "unjudged_ratio": 1.0
+ },
+ "repo": "saleor",
+ "scan": {
+  "by_layers": {
+   "fieldset": 458,
+   "fieldset+samename": 1,
+   "samename": 197
+  },
+  "candidates": 656,
+  "external_max_rss_mb": 4289.6,
+  "index_sec": 43.47,
+  "layers_sec": {
+   "fieldset@3": 1.85,
+   "samename@1": 1.96
+  },
+  "pipeline_peak_rss_mb": 1930.2,
+  "source_membership": {
+   "fieldset": 459,
+   "samename": 198
+  },
+  "total_sec": 50.45,
+  "truncated_candidates": 2
+ },
+ "sorting": {
+  "distinct_scores": 30,
+  "same_file": 0,
+  "samename_only": 0,
+  "sat_1_0": 0,
+  "score_max": 0.9471,
+  "score_min": 0.6868,
+  "tier0_cross_file": 1
+ },
+ "synthetic": {
+  "found": 17,
+  "median_rank": 11,
+  "mutated": {
+   "branch_change": 8,
+   "const_change": 8,
+   "copy": 8
+  },
+  "planted": 24,
+  "recall_at": {
+   "10": {
+    "by_variant": {
+     "branch_change": 0.125,
+     "const_change": 0.0,
+     "copy": 0.75
+    },
+    "hits": 7,
+    "overall": 0.2917,
+    "total": 24
+   },
+   "25": {
+    "by_variant": {
+     "branch_change": 0.625,
+     "const_change": 0.375,
+     "copy": 0.75
+    },
+    "hits": 14,
+    "overall": 0.5833,
+    "total": 24
+   },
+   "50": {
+    "by_variant": {
+     "branch_change": 0.75,
+     "const_change": 0.625,
+     "copy": 0.75
+    },
+    "hits": 17,
+    "overall": 0.7083,
+    "total": 24
+   }
+  },
+  "samples": 8,
+  "seconds": 13.64
+ },
+ "tuning_candidates": {
+  "base_min2": 656,
+  "min3": 427,
+  "min4": 340
+ }
+}

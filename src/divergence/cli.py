@@ -13,6 +13,7 @@ from . import __version__, adapters, algorithms, params as params_mod
 from . import bench as bench_mod
 from . import bundle, config as config_mod, demo as demo_mod, diff as diff_mod
 from . import doctor as doctor_mod
+from . import eval as eval_mod
 from . import render, settings as settings_mod, store
 from . import pipeline
 from .judge import run as judge_run
@@ -49,7 +50,7 @@ def _print_json(doc):
 
 
 def _parse_algo_list(text, where):
-    """CLI 简写：'fieldset@2,samename' -> [{'name': 'fieldset', 'version': 2}, {'name': 'samename'}]"""
+    """CLI 简写：'fieldset@3,samename' -> [{'name': 'fieldset', 'version': 2}, {'name': 'samename'}]"""
     if not text:
         return None
     out = []
@@ -321,6 +322,16 @@ def cmd_demo(args):
     print()
     print(out["report"])
     print()
+    caps = out.get("capabilities") or {}
+    print("5) v2 能力边界（examples/edge，离线）")
+    print("   同文件配对=%s  字面量差异=%s  hex/科学计数=%s  私有字段=%s  正则不吞行=%s"
+          % (caps.get("same_file_pair"), caps.get("literal_diff"),
+             caps.get("hex_sci_literals"), caps.get("private_field_kept"),
+             caps.get("regex_not_leaked")))
+    print("   complete-link 不串链=%s  merge 分层截断=%s（省略 %d 个成员）  name_sim 线索=%d 组"
+          % (caps.get("complete_link_no_chain"), caps.get("merge_truncated"),
+             len(caps.get("omitted") or []), caps.get("name_sim_candidates", 0)))
+    print()
     if out["kept"]:
         print("已保留演示仓库：%s" % out["dir"])
         print("  cd %s && dv config show   # 继续探索；dv report / dv diff 也可用" % out["dir"])
@@ -414,6 +425,37 @@ def cmd_bench(args):
         _print_json(report)
     else:
         print(bench_mod.render_text(report))
+    return EXIT_OK
+
+
+def cmd_eval(args):
+    repo, cfg, layout = _setup(args)
+    try:
+        entry = store.resolve_snapshot(layout, args.snapshot)
+    except KeyError as exc:
+        die(str(exc))
+    meta, forks = store.load_snapshot(layout, entry["name"])
+    labels_path = (os.path.abspath(os.path.expanduser(args.labels))
+                   if args.labels else layout.eval_labels_jsonl)
+    try:
+        _rows, by_key = eval_mod.load_labels(labels_path)
+    except eval_mod.EvalError as exc:
+        die(str(exc))
+    report = eval_mod.evaluate(forks, by_key)
+    if args.second_labels:
+        second_path = os.path.abspath(os.path.expanduser(args.second_labels))
+        try:
+            _rows2, by_key2 = eval_mod.load_labels(second_path)
+        except eval_mod.EvalError as exc:
+            die(str(exc))
+        report["label_agreement"] = eval_mod.agreement(by_key, by_key2)
+    if args.json:
+        doc = dict(report)
+        doc["snapshot"] = {"name": meta.get("name") or entry["name"],
+                           "commit": meta.get("commit") or entry.get("commit") or ""}
+        _print_json(doc)
+    else:
+        print(eval_mod.render_text(report, meta))
     return EXIT_OK
 
 
@@ -534,6 +576,14 @@ def build_parser():
     bn.add_argument("--out", help="把报告写到文件（JSON）")
     bn.add_argument("--json", action="store_true")
     bn.set_defaults(func=cmd_bench)
+
+    ev = sub.add_parser("eval", help="真实标注评估：precision@k / AI 改判率 / 堆积 / 未判断")
+    add_common(ev)
+    ev.add_argument("--snapshot", help="快照名（默认最新一期）")
+    ev.add_argument("--labels", help="labels.jsonl（默认用工作目录 eval/labels.jsonl）")
+    ev.add_argument("--second-labels", help="第二遍独立标注（报一致率 / Cohen's kappa）")
+    ev.add_argument("--json", action="store_true")
+    ev.set_defaults(func=cmd_eval)
 
     doc = sub.add_parser("doctor", help="环境自检")
     add_common(doc)

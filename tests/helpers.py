@@ -77,12 +77,14 @@ def copy_tiny(dest, index=None):
     return dest
 
 
-def dv(repo, *args):
-    """在 repo 里跑 dv；返回 CompletedProcess（文本输出）。"""
-    env = dict(os.environ)
-    env["PYTHONPATH"] = SRC
-    env.pop("DIVERGENCE_TOOLCHAIN", None)
-    env.pop("DV_TOOLCHAIN", None)
+def dv(repo, *args, env=None):
+    """在 repo 里跑 dv；返回 CompletedProcess（文本输出）。env 用于隔离工具 PATH。"""
+    base = dict(os.environ)
+    base["PYTHONPATH"] = SRC
+    base.pop("DIVERGENCE_TOOLCHAIN", None)
+    base.pop("DV_TOOLCHAIN", None)
+    if env:
+        base.update(env)
     return subprocess.run([sys.executable, "-m", "divergence"] + list(args), cwd=repo,
-                          env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                          env=base, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                           universal_newlines=True)

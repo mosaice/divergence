@@ -1,5 +1,11 @@
 # divergence
 
+> **验证状态（重要）**：排序修复后的默认算法（`fieldset@3` + `overlap@3`）在 6 个真实仓库
+> （`examples/real/`）上重跑：top-50 标注精度 **0/300（0%）**，每仓 120 条分层抽样也未
+> 确认到 `inconsistent` 正样本。**不能宣称高精度**。`examples/edge` 只证明能力边界；
+> `examples/real/` 是负结果/噪声报告。`dv demo`（examples/shop）是已确认分叉的完整链路
+> （scan → 材料包 → canned 判断 → 报告里的文件:行与差异）；v1 兼容已按 owner 要求删除，无回退。
+
 **找出同一条业务规则被多处各写一份的地方——在副本已经分道之前。**
 
 [English](README.md) · [MIT 许可](LICENSE)
@@ -53,6 +59,10 @@ examples/shop：同一条「税额计算」写在 3 个文件里
       src/rules/cart.ts:3-7:cartTax
       src/rules/checkout.ts:3-7:checkoutTax
       src/rules/invoice.ts:3-7:invoiceTax
+
+5) v2 能力边界（examples/edge，离线）
+   同文件配对=True  字面量差异=True  hex/科学计数=True  私有字段=True  正则不吞行=True
+   complete-link 不串链=True  merge 分层截断=True（省略 1 个成员）  name_sim 线索=2 组
 ```
 
 在真实仓库里流程一样，只是判断步骤换成真的模型：
@@ -63,7 +73,7 @@ dv judge --endpoint http://localhost:11434/v1 --model qwen2.5-coder:7b
 dv snapshot && dv report --format md     # 按提交冻结；用 dv diff 对比任意两期
 ```
 
-（`dv doctor` 检查工具链；任何 SCIP JSON 都能用 `dv scan --index file.json` 喂进来，非 TS 语言只需换 indexer；`dv bench` 离线度量候选算法召回。）
+（`dv doctor` 检查工具链；任何 SCIP JSON 都能用 `dv scan --index file.json` 喂进来，非 TS 语言只需换 indexer；`dv bench` 离线度量候选算法召回；`dv eval --labels file.jsonl` 用真实标注度量快照精度。）
 
 ## 为什么这样设计
 

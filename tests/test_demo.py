@@ -39,6 +39,17 @@ class DemoTest(unittest.TestCase):
                           "src/rules/invoice.ts"])
         self.assertIn("要处理", doc["report"])
         self.assertIn("差异:", doc["report"])
+        caps = doc["capabilities"]
+        self.assertTrue(caps["same_file_pair"])
+        self.assertTrue(caps["literal_diff"])
+        self.assertTrue(caps["hex_sci_literals"])
+        self.assertTrue(caps["private_field_kept"])
+        self.assertTrue(caps["regex_not_leaked"])
+        self.assertTrue(caps["complete_link_no_chain"])
+        self.assertTrue(caps["merge_truncated"])
+        self.assertTrue(caps["omitted"])
+        self.assertEqual(caps["name_sim_candidates"], 2)
+        self.assertIn("name_sim:tokens:calc", caps["name_sim_tokens"])
         # 示例目录保持原样（没有在 examples 里留下工作目录）
         self.assertFalse(os.path.exists(os.path.join(ROOT, "examples", "shop",
                                                      ".divergence")))
@@ -76,6 +87,8 @@ class DemoTest(unittest.TestCase):
         self.assertIn("候选 1 组", proc.stdout)
         self.assertIn("状态：要处理", proc.stdout)
         self.assertIn("US 税率在三处实现里不一致", proc.stdout)
+        self.assertIn("v2 能力边界", proc.stdout)
+        self.assertIn("complete-link 不串链=True", proc.stdout)
         self.assertIn("临时目录已清理", proc.stdout)
 
     def test_shop_bench_baseline(self):
@@ -84,7 +97,7 @@ class DemoTest(unittest.TestCase):
                "--json", "--quiet")
         self.assertEqual(p.returncode, 0, p.stderr)
         report = json.loads(p.stdout)
-        self.assertEqual(report["recall"]["fieldset@2"]["by_variant"],
+        self.assertEqual(report["recall"]["fieldset@3"]["by_variant"],
                          {"copy": 1.0, "rename": 1.0, "rename_fields": 1.0,
                           "const_change": 1.0, "rename_fields_const": 0.25})
         self.assertEqual(report["recall"]["samename@1"]["by_variant"],
