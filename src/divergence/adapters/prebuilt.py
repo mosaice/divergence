@@ -26,6 +26,11 @@ class Prebuilt(Adapter):
         return path
 
     def available(self, cfg):
+        path = cfg.get("adapter.path") or ""
+        if path:
+            resolved = os.path.abspath(os.path.expanduser(path))
+            if not os.path.isfile(resolved):
+                return False, "prebuilt 找不到索引：%s" % resolved
         return True, ""
 
     def version(self, cfg):
@@ -37,10 +42,16 @@ class Prebuilt(Adapter):
         if os.path.abspath(src) != os.path.abspath(dst):
             shutil.copyfile(src, dst)
         check_scip(dst)
+        real_repo = os.path.realpath(repo)
+        real_src = os.path.realpath(src)
+        try:
+            in_repo = os.path.commonpath([real_repo, real_src]) == real_repo
+        except ValueError:
+            in_repo = False
         meta = {
             "adapter": self.name,
             "adapter_version": self.version(cfg),
-            "source": os.path.relpath(src, repo) if src.startswith(repo) else os.path.basename(src),
+            "source": os.path.relpath(real_src, real_repo) if in_repo else os.path.basename(src),
         }
         write_meta(out_dir, meta)
         return meta

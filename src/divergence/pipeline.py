@@ -16,7 +16,7 @@ from . import adapters, algorithms, bundle, indexfile, settings as settings_mod,
 from .algorithms import contract
 from .config import ConfigError
 from .dataset import Dataset
-from .jsonio import write_json
+from .jsonio import atomic_write_text, write_json, write_jsonl
 from .model import parse_member
 from .params import ParamError
 from .profiles import ProfileError
@@ -42,17 +42,15 @@ def peak_rss_mb():
 
 def write_candidates(layout, cands):
     """写 candidates.jsonl（机器读，契约校验过的行）与 candidates.tsv（人看）。"""
-    with open(layout.candidates_jsonl, "w", encoding="utf-8") as fh:
-        for c in cands:
-            fh.write(json.dumps(c, ensure_ascii=False, sort_keys=True) + "\n")
-    with open(layout.candidates_tsv, "w", encoding="utf-8") as fh:
-        fh.write("cid\tkey\tlayers\tscore\tsize\tevidence\tmembers\n")
-        for c in cands:
-            layers = ",".join("%s@%d" % (s["name"], s["version"]) for s in c.get("sources") or [])
-            fh.write("%s\t%s\t%s\t%.4f\t%d\t%s\t%s\n" % (
-                c["cid"], c["key"], layers, c["score"], c["size"],
-                (c["evidence"] or "").replace("\t", " ").replace("\n", " "),
-                ";".join(c["members"])))
+    write_jsonl(layout.candidates_jsonl, cands)
+    tsv_lines = ["cid\tkey\tlayers\tscore\tsize\tevidence\tmembers\n"]
+    for c in cands:
+        layers = ",".join("%s@%d" % (s["name"], s["version"]) for s in c.get("sources") or [])
+        tsv_lines.append("%s\t%s\t%s\t%.4f\t%d\t%s\t%s\n" % (
+            c["cid"], c["key"], layers, c["score"], c["size"],
+            (c["evidence"] or "").replace("\t", " ").replace("\n", " "),
+            ";".join(c["members"])))
+    atomic_write_text(layout.candidates_tsv, "".join(tsv_lines))
 
 
 def _write_artifacts(layout, label, out):
@@ -122,6 +120,8 @@ def run_scan(repo, cfg, layout, log, *, index=None, adapter=None, layers=None,
             adapter_obj.build(repo, layout.index_dir, cfg, log)
         except adapters.AdapterError as exc:
             raise ScanError("建索引失败：%s" % exc, 3)
+        except indexfile.IndexError_ as exc:
+            raise ScanError("索引格式非法：%s" % exc, 2)
     timings["index_sec"] = round(time.time() - t0, 2)
     idx_meta = adapters.read_meta(layout.index_dir)
 
@@ -136,6 +136,11 @@ def run_scan(repo, cfg, layout, log, *, index=None, adapter=None, layers=None,
         if os.path.isdir(path) and name not in expected_dirs:
             shutil.rmtree(path, ignore_errors=True)    # 算法选择变了的旧层目录
     data = Dataset(layout.scip_json, cfg.kept, repo=repo)
+    if skip_index:
+        try:
+            next(data.documents(), None)
+        except indexfile.IndexError_ as exc:
+            raise ScanError("已有索引格式非法：%s" % exc, 2)
     groups_in = []
     layer_sec = {}
     layer_meta = []

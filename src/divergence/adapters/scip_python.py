@@ -52,8 +52,9 @@ class ScipPython(Adapter):
             raise AdapterError("缺工具：%s" % "、".join(missing))
         t0 = time.time()
         scip_file = os.path.join(out_dir, "index.scip")
+        project_name = os.path.basename(os.path.abspath(repo)) or "project"
         cmd = [idx, "index", "--output", scip_file,
-               "--project-name", os.path.basename(os.path.abspath(repo))]
+               "--project-name=" + project_name]
         env = node_env(cfg)
         run_tool(cmd, repo, env, log, timeout=7200)
         if not os.path.exists(scip_file):

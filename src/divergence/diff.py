@@ -54,23 +54,31 @@ def comparability(meta_a, meta_b):
         reasons.append("口径指纹不同（%s vs %s）：算法版本/参数/实现、源码口径或 bundle 参数变过"
                        % (meta_a.get("fingerprint"), meta_b.get("fingerprint")))
 
-    ma = {(k, n): (v, p, s) for k, n, v, p, s in _algo_list(meta_a)}
-    mb = {(k, n): (v, p, s) for k, n, v, p, s in _algo_list(meta_b)}
+    ma = {}
+    for k, n, v, p, s in _algo_list(meta_a):
+        ma.setdefault((k, n), []).append((v, p, s))
+    mb = {}
+    for k, n, v, p, s in _algo_list(meta_b):
+        mb.setdefault((k, n), []).append((v, p, s))
     for kind, name in sorted(set(ma) | set(mb)):
-        if (kind, name) not in ma or (kind, name) not in mb:
+        la = ma.get((kind, name)) or []
+        lb = mb.get((kind, name)) or []
+        if not la or not lb:
             reasons.append("算法 %s:%s 只在其中一期出现" % (kind, name))
             continue
-        v1, p1, s1 = ma[(kind, name)]
-        v2, p2, s2 = mb[(kind, name)]
-        if v1 != v2:
-            reasons.append("算法 %s:%s 版本不同（%s vs %s）" % (kind, name, v1, v2))
-        elif s1 != s2:
-            reasons.append("算法 %s:%s@%s 同版本实现已变（impl_sha %s → %s；忘了升 VERSION？）"
-                           % (kind, name, v1, s1, s2))
-        elif p1 != p2:
-            diffs = ["%s: %r → %r" % (k, p1.get(k), p2.get(k))
-                     for k in sorted(set(p1) | set(p2)) if p1.get(k) != p2.get(k)]
-            reasons.append("算法 %s:%s@%s 参数不同（%s）" % (kind, name, v1, "; ".join(diffs)))
+        if len(la) != len(lb):
+            reasons.append("算法 %s:%s 出现次数不同（%d vs %d）" % (kind, name, len(la), len(lb)))
+        for (v1, p1, s1), (v2, p2, s2) in zip(la, lb):
+            if v1 != v2:
+                reasons.append("算法 %s:%s 版本不同（%s vs %s）" % (kind, name, v1, v2))
+            else:
+                if s1 != s2:
+                    reasons.append("算法 %s:%s@%s 同版本实现已变（impl_sha %s → %s；忘了升 VERSION？）"
+                                   % (kind, name, v1, s1, s2))
+                if p1 != p2:
+                    diffs = ["%s: %r → %r" % (k, p1.get(k), p2.get(k))
+                             for k in sorted(set(p1) | set(p2)) if p1.get(k) != p2.get(k)]
+                    reasons.append("算法 %s:%s@%s 参数不同（%s）" % (kind, name, v1, "; ".join(diffs)))
 
     if (meta_a.get("adapter_version") or "") != (meta_b.get("adapter_version") or ""):
         warnings.append("adapter 版本不同（%s vs %s）"
@@ -154,7 +162,8 @@ def diff_forks(forks_a, forks_b, match_overlap_min=0.5):
 
     transitions = {}
     for m in matched + changed:
-        sa, sb = m["a"].get("state"), m["b"].get("state")
+        sa = m["a"].get("state") or STATUS_UNJUDGED
+        sb = m["b"].get("state") or STATUS_UNJUDGED
         label = "%s→%s" % (sa, sb)
         transitions[label] = transitions.get(label, 0) + 1
 

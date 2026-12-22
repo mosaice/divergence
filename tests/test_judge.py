@@ -75,8 +75,37 @@ class ValidateTest(unittest.TestCase):
     def test_parse_json_reply_accepts_code_fence(self):
         doc = parse_json_reply('好的：\n```json\n{"verdict": "fork"}\n```\n')
         self.assertEqual(doc["verdict"], "fork")
+        doc2 = parse_json_reply('```json\n{"verdict": "fork", "fact": "a```b"}\n```')
+        self.assertEqual(doc2["fact"], "a```b")
         with self.assertRaises(Invalid):
             parse_json_reply("没有 JSON")
+
+    def test_validate_hardened_checks(self):
+        # bool extra_reads rejected
+        doc = good()
+        doc["extra_reads"] = False
+        with self.assertRaises(Invalid):
+            validate(doc, MEMBERS)
+        # end line out of window rejected
+        doc = good()
+        doc["evidence"] = ["src/rules.ts:3-999 bad range", "src/panel.ts:4 ok"]
+        with self.assertRaises(Invalid):
+            validate(doc, MEMBERS)
+        # diff_points bad ref rejected
+        doc = good()
+        doc["diff_points"][0]["a"]["ref"] = "src/rules.ts:999"
+        with self.assertRaises(Invalid):
+            validate(doc, MEMBERS)
+        # diff_points empty field rejected
+        doc = good()
+        doc["diff_points"][0]["b"]["result"] = "   "
+        with self.assertRaises(Invalid):
+            validate(doc, MEMBERS)
+        # canonical out of range rejected
+        doc = good()
+        doc["canonical"] = "src/rules.ts:999"
+        with self.assertRaises(Invalid):
+            validate(doc, MEMBERS)
 
 
 class StateTest(unittest.TestCase):

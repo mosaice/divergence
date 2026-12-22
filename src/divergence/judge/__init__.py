@@ -26,7 +26,7 @@ def parse_json_reply(text):
     if not isinstance(text, str):
         raise Invalid("回复不是字符串")
     s = text.strip()
-    m = re.search(r"```(?:json)?\s*(.*?)```", s, re.S)
+    m = re.search(r"```(?:json)?\s*\n?(.*)```", s, re.S)
     if m:
         s = m.group(1).strip()
     start = s.find("{")
@@ -56,15 +56,20 @@ def _refs_in(text):
 
 
 def _check_refs(text, windows):
-    """文本里出现的「路径:行号」必须落在某个成员窗口内；没有引用则放行。"""
+    """文本里出现的「路径:行号(-结束行)」必须落在某个成员窗口内；没有引用则放行。"""
     for m in _RANGE_RE.finditer(text or ""):
         path = m.group(1)
         line = int(m.group(2))
+        end_line = int(m.group(3)) if m.group(3) is not None else line
         if path not in windows:
             continue      # 只校验落在成员文件上的引用，其它文字（如 URL）不管
+        if end_line < line:
+            raise Invalid("证据行范围非法：%s:%d-%d" % (path, line, end_line))
         spans = windows[path]
         if not any(lo <= line <= hi for lo, hi in spans):
             raise Invalid("证据行号不在材料包范围内：%s:%d" % (path, line))
+        if not any(lo <= end_line <= hi for lo, hi in spans):
+            raise Invalid("证据结束行号不在材料包范围内：%s:%d-%d" % (path, line, end_line))
 
 
 def validate(doc, members, context=15):
@@ -88,9 +93,11 @@ def validate(doc, members, context=15):
     fact = doc.get("fact")
     if not isinstance(fact, str) or not fact.strip():
         bad("fact 必填：这组在算什么（非分叉写为什么不算同一规则）")
-    if doc.get("extra_reads", 0) not in (0, None):
-        bad("extra_reads 必须为 0：只凭材料包判断")
+    extra_reads = doc.get("extra_reads", MAX_EXTRA_READS)
+    if isinstance(extra_reads, bool) or extra_reads not in (MAX_EXTRA_READS, None):
+        bad("extra_reads 必须为 %d：只凭材料包判断" % MAX_EXTRA_READS)
 
+    windows = _member_windows(members, context)
     if verdict == "fork":
         title = doc.get("title")
         if not isinstance(title, str) or not title.strip():
@@ -107,13 +114,21 @@ def validate(doc, members, context=15):
                 bad("consistent=no 必须给 diff_points（同一个输入下两边各算出什么）")
             else:
                 for i, p in enumerate(points):
-                    if not isinstance(p, dict) or "when" not in p:
-                        bad("diff_points[%d] 缺 when" % i)
+                    if not isinstance(p, dict) or not isinstance(p.get("when"), str) \
+                            or not p["when"].strip():
+                        bad("diff_points[%d] 缺非空 when" % i)
                         continue
                     for side in ("a", "b"):
                         sd = p.get(side)
-                        if not isinstance(sd, dict) or "ref" not in sd or "result" not in sd:
-                            bad("diff_points[%d].%s 需要 ref 与 result" % (i, side))
+                        if not isinstance(sd, dict) \
+                                or not isinstance(sd.get("ref"), str) or not sd["ref"].strip() \
+                                or not isinstance(sd.get("result"), str) or not sd["result"].strip():
+                            bad("diff_points[%d].%s 需要非空 ref 与 result" % (i, side))
+                            continue
+                        try:
+                            _check_refs(sd["ref"], windows)
+                        except Invalid as exc:
+                            bad("diff_points[%d].%s.ref %s" % (i, side, exc))
             if not isinstance(doc.get("divergence"), str) or not doc.get("divergence").strip():
                 bad("consistent=no 必须给 divergence（哪两处、什么输入下不同）")
 
@@ -121,7 +136,6 @@ def validate(doc, members, context=15):
     if not isinstance(evidence, list) or len(evidence) < MIN_EVIDENCE:
         bad("evidence 至少 %d 项" % MIN_EVIDENCE)
     else:
-        windows = _member_windows(members, context)
         for i, ev in enumerate(evidence):
             if not isinstance(ev, str) or not ev.strip():
                 bad("evidence[%d] 必须是非空字符串" % i)
@@ -130,8 +144,8 @@ def validate(doc, members, context=15):
                 _check_refs(ev, windows)
             except Invalid as exc:
                 bad("evidence[%d] %s" % (i, exc))
-        for field in ("divergence", "fact", "impact"):
-            if isinstance(doc.get(field), str):
+        for field in ("divergence", "fact", "impact", "canonical"):
+            if isinstance(doc.get(field), str) and doc[field].strip():
                 try:
                     _check_refs(doc[field], windows)
                 except Invalid as exc:

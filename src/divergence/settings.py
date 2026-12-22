@@ -8,6 +8,7 @@
 `fingerprint` 变 = 两期候选不可直接对比（`diff.comparability` 会给出具体哪一项变了）。
 """
 import hashlib
+import math
 
 from . import algorithms, bundle, params, profiles
 from .params import ParamError
@@ -91,6 +92,8 @@ class Settings(object):
 def _typed(value, dotted, types, minimum=None, strict_min=False):
     if isinstance(value, bool) or not isinstance(value, types):
         raise ParamError("%s 类型不对：%r" % (dotted, value))
+    if isinstance(value, float) and not math.isfinite(value):
+        raise ParamError("%s 必须是有限数值：%r" % (dotted, value))
     if minimum is not None:
         if strict_min and not value > minimum:
             raise ParamError("%s=%r 必须大于 %s" % (dotted, value, minimum))
@@ -99,7 +102,7 @@ def _typed(value, dotted, types, minimum=None, strict_min=False):
     return value
 
 
-def _validate_ops(cfg):
+def validate_ops(cfg):
     """运营旋钮 / 选择项的校验（它们不走 Spec，但同样不允许错类型静默）。"""
     for dotted in ("adapter.name", "adapter.path", "adapter.toolchain",
                    "judge.endpoint", "judge.model", "judge.api_key_env"):
@@ -108,6 +111,9 @@ def _validate_ops(cfg):
     _typed(cfg.get("judge.parallel"), "judge.parallel", int, minimum=1)
     _typed(cfg.get("judge.timeout_sec"), "judge.timeout_sec", (int, float), minimum=0, strict_min=True)
     _typed(cfg.get("judge.retries"), "judge.retries", int, minimum=0)
+
+
+_validate_ops = validate_ops
 
 
 def resolve(cfg):

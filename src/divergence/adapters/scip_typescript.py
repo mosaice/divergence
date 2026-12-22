@@ -7,7 +7,7 @@ import os
 import subprocess
 import time
 
-from . import (Adapter, AdapterError, node_env, register, run_tool,
+from . import (Adapter, AdapterError, check_scip, node_env, register, run_tool,
                toolchain_bins, write_meta)
 
 _TS_INDEXER = "scip-typescript"
@@ -57,6 +57,7 @@ class ScipTypeScript(Adapter):
         scip_json = os.path.join(out_dir, "scip.json")
         run_tool([scip, "print", "--json", scip_file], repo, env, log,
                  timeout=3600, stdout_path=scip_json)
+        check_scip(scip_json)
         meta = {
             "adapter": self.name,
             "adapter_version": self.version(cfg),

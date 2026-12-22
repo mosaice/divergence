@@ -9,9 +9,11 @@
 """
 import hashlib
 import os
+import re
 
 from . import typedecl
 from .files import read_lines
+from .jsonio import atomic_write_text
 from .langs import fence_lang
 from .model import parse_member
 from .params import Spec
@@ -85,10 +87,14 @@ def render(repo, cand, params, type_index=None):
             blocks.append(block)
             continue
         rows = _slice(lines, start, end, ctx, member_lines)
-        block.append("```%s" % fence_lang(path))
-        for line_no, is_body, text in rows:
-            block.append("%5d%s%s" % (line_no, ">" if is_body else "|", text))
-        block.append("```")
+        snippet = ["%5d%s%s" % (line_no, ">" if is_body else "|", text)
+                   for line_no, is_body, text in rows]
+        longest = max((len(m.group(0)) for line in snippet
+                       for m in re.finditer(r"`+", line)), default=0)
+        fence = "`" * max(3, longest + 1)
+        block.append("%s%s" % (fence, fence_lang(path)))
+        block.extend(snippet)
+        block.append(fence)
         body_lo, body_hi = body_range(start, end, len(lines))
         want_lo, want_hi = window(start, end, ctx, len(lines))
         shown_hi = min(body_hi, body_lo + member_lines - 1)
@@ -140,8 +146,7 @@ def write_bundles(repo, bundles_dir, candidates, params, type_index=None, log=No
     hashes = {}
     for cand in selected:
         text = render(repo, cand, params, type_index=type_index)
-        with open(os.path.join(bundles_dir, cand["key"] + ".md"), "w", encoding="utf-8") as fh:
-            fh.write(text)
+        atomic_write_text(os.path.join(bundles_dir, cand["key"] + ".md"), text)
         hashes[cand["key"]] = hashlib.sha1(text.encode("utf-8")).hexdigest()
     if log:
         log.info("[bundles] 写了 %d 份材料包" % len(hashes))

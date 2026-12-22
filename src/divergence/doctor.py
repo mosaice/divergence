@@ -1,11 +1,9 @@
 """环境自检：缺什么、怎么补。"""
 import os
 import shutil
-import subprocess
 import sys
 
 from . import adapters, algorithms, settings as settings_mod
-from .layout import Layout
 from .params import ParamError
 from .profiles import ProfileError
 from .store import commit_info
@@ -28,7 +26,7 @@ def check(repo, cfg):
     rows.append(("python", py >= MIN_PY,
                  "%d.%d.%d（需要 ≥ %d.%d）" % (py[0], py[1], py[2], MIN_PY[0], MIN_PY[1])))
 
-    rows.append(("git", bool(shutil.which("git") or commit_info(repo)),
+    rows.append(("git", bool(shutil.which("git")),
                  "git 在不在（按提交存档要用）"))
 
     try:

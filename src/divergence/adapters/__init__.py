@@ -17,6 +17,7 @@ import shutil
 import subprocess
 
 from .. import indexfile
+from ..jsonio import write_json
 
 REGISTRY = {}
 
@@ -56,8 +57,7 @@ class Adapter(object):
 
 
 def write_meta(out_dir, meta):
-    with open(os.path.join(out_dir, "meta.json"), "w", encoding="utf-8") as fh:
-        json.dump(meta, fh, ensure_ascii=False, indent=1)
+    write_json(os.path.join(out_dir, "meta.json"), meta)
 
 
 def read_meta(out_dir):
@@ -142,6 +142,9 @@ def run_tool(cmd, cwd, env, log, timeout, stdout_path=None):
         tail = ""
         if stdout_path and os.path.exists(stdout_path):
             with open(stdout_path, "rb") as fh:
+                fh.seek(0, os.SEEK_END)
+                size = fh.tell()
+                fh.seek(max(0, size - 8192))
                 lines = fh.read().decode("utf-8", "replace").splitlines()
             tail = lines[-1][:300] if lines else ""
         raise AdapterError("%s 退出码 %d %s"
