@@ -353,8 +353,8 @@ class SingleSourceTest(unittest.TestCase):
                 for k, v in row["params"].items():
                     self.assertIn("default", v, "%s.%s" % (row["name"], k))
                     self.assertIn("type", v)
-        for kind, name, version in (("layer", "samename", 1), ("layer", "fieldset", 3),
-                                    ("merge", "overlap", 3)):
+        for kind, name, version in (("layer", "samename", 1), ("layer", "fieldset", 4),
+                                    ("merge", "overlap", 4)):
             algo = algorithms.get(kind, name, version)
             for k, spec in algo.PARAMS.items():
                 self.assertIsInstance(spec, Spec)

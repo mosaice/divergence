@@ -1,7 +1,8 @@
 """同字段 + 字面量层：共享稀有字段 / 符号 / 字面量的定义单元聚类。
 
-v3 改动：score 改为非饱和证据分（weighted Jaccard + 共享特征数 + 字面量加成），
-不再用 min(sidf/ta, sidf/tb) 导致小单元被完全覆盖时恒为 1.0。
+v4 改动：把「符号相似」与「字面量差异」分开：symbol_sim 只算符号特征的 weighted
+Jaccard（不因字面量变化而下降）；literal_diff_signal 对「共享符号高但字面量缺失/不同」
+单独加分；另保留共享字面量项与共享符号数项。
 """
 from ...params import Spec
 from .. import register_layer
@@ -18,9 +19,9 @@ _BASE = {
 
 
 @register_layer
-class FieldsetV3(object):
+class FieldsetV4(object):
     NAME = "fieldset"
-    VERSION = 3
+    VERSION = 4
     TITLE = "多个函数读写同一批稀有字段/字面量"
     PARAMS = _BASE
     SOURCES = ("core.py",)

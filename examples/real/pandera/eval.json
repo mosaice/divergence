@@ -2,84 +2,78 @@
  "action_ratio": 0.0,
  "by_layers": {
   "both": {
-   "labeled": 19,
+   "labeled": 25,
    "positive": 0,
    "precision": 0.0
   },
   "fieldset-only": {
-   "labeled": 71,
+   "labeled": 75,
    "positive": 0,
    "precision": 0.0
   },
   "samename-only": {
-   "labeled": 30,
+   "labeled": 20,
    "positive": 0,
    "precision": 0.0
   }
  },
  "by_origin": {
   "ai": {
-   "labeled": 85,
+   "labeled": 87,
    "positive": 0,
    "rate": 0.0
   },
   "human": {
-   "labeled": 35,
+   "labeled": 33,
    "positive": 0,
    "rate": 0.0
   }
  },
  "by_same_file": {
   "cross_file": {
-   "labeled": 100,
+   "labeled": 97,
    "positive": 0,
    "precision": 0.0
   },
   "same_file": {
-   "labeled": 20,
+   "labeled": 23,
    "positive": 0,
    "precision": 0.0
   }
  },
  "by_score": {
   "0.5-0.8": {
-   "labeled": 60,
+   "labeled": 39,
    "positive": 0,
    "precision": 0.0
   },
   "<0.5": {
-   "labeled": 25,
+   "labeled": 28,
    "positive": 0,
    "precision": 0.0
   },
   ">=0.8": {
-   "labeled": 35,
+   "labeled": 53,
    "positive": 0,
    "precision": 0.0
   }
  },
  "by_size": {
   "2-3": {
-   "labeled": 57,
+   "labeled": 43,
    "positive": 0,
    "precision": 0.0
   },
   "4-6": {
-   "labeled": 40,
+   "labeled": 50,
    "positive": 0,
    "precision": 0.0
   },
   "7+": {
-   "labeled": 23,
+   "labeled": 27,
    "positive": 0,
    "precision": 0.0
   }
- },
- "label_agreement": {
-  "agree": 30,
-  "agree_rate": 0.6,
-  "common": 50,
-  "kappa": 0.1722
  },
  "labeled": 120,
  "labels_outside_snapshot": 0,
@@ -124,18 +118,28 @@
  "states": {
   "一致": 0,
   "待复核": 0,
-  "未判断": 380,
+  "未判断": 489,
   "要处理": 0,
   "非分叉": 0
  },
  "strata": {
+  "both|0.5-0.8|2-3|cross_file": {
+   "labeled": 2,
+   "positive": 0,
+   "precision": 0.0
+  },
   "both|0.5-0.8|4-6|cross_file": {
    "labeled": 1,
    "positive": 0,
    "precision": 0.0
   },
-  "both|0.5-0.8|7+|cross_file": {
-   "labeled": 6,
+  "both|<0.5|2-3|cross_file": {
+   "labeled": 3,
+   "positive": 0,
+   "precision": 0.0
+  },
+  "both|<0.5|4-6|cross_file": {
+   "labeled": 1,
    "positive": 0,
    "precision": 0.0
   },
@@ -145,102 +149,107 @@
    "precision": 0.0
   },
   "both|>=0.8|7+|cross_file": {
-   "labeled": 9,
+   "labeled": 15,
    "positive": 0,
    "precision": 0.0
   },
   "fieldset-only|0.5-0.8|2-3|cross_file": {
-   "labeled": 17,
-   "positive": 0,
-   "precision": 0.0
-  },
-  "fieldset-only|0.5-0.8|2-3|same_file": {
    "labeled": 7,
    "positive": 0,
    "precision": 0.0
   },
-  "fieldset-only|0.5-0.8|4-6|cross_file": {
-   "labeled": 13,
-   "positive": 0,
-   "precision": 0.0
-  },
-  "fieldset-only|0.5-0.8|4-6|same_file": {
-   "labeled": 3,
-   "positive": 0,
-   "precision": 0.0
-  },
-  "fieldset-only|0.5-0.8|7+|cross_file": {
-   "labeled": 1,
-   "positive": 0,
-   "precision": 0.0
-  },
-  "fieldset-only|<0.5|2-3|cross_file": {
-   "labeled": 6,
-   "positive": 0,
-   "precision": 0.0
-  },
-  "fieldset-only|<0.5|2-3|same_file": {
-   "labeled": 6,
-   "positive": 0,
-   "precision": 0.0
-  },
-  "fieldset-only|<0.5|4-6|same_file": {
-   "labeled": 1,
-   "positive": 0,
-   "precision": 0.0
-  },
-  "fieldset-only|>=0.8|2-3|cross_file": {
-   "labeled": 8,
-   "positive": 0,
-   "precision": 0.0
-  },
-  "fieldset-only|>=0.8|2-3|same_file": {
-   "labeled": 1,
-   "positive": 0,
-   "precision": 0.0
-  },
-  "fieldset-only|>=0.8|4-6|cross_file": {
+  "fieldset-only|0.5-0.8|2-3|same_file": {
    "labeled": 5,
    "positive": 0,
    "precision": 0.0
   },
-  "fieldset-only|>=0.8|4-6|same_file": {
+  "fieldset-only|0.5-0.8|4-6|cross_file": {
+   "labeled": 9,
+   "positive": 0,
+   "precision": 0.0
+  },
+  "fieldset-only|0.5-0.8|4-6|same_file": {
+   "labeled": 5,
+   "positive": 0,
+   "precision": 0.0
+  },
+  "fieldset-only|0.5-0.8|7+|cross_file": {
    "labeled": 2,
    "positive": 0,
    "precision": 0.0
   },
-  "fieldset-only|>=0.8|7+|cross_file": {
+  "fieldset-only|<0.5|2-3|cross_file": {
+   "labeled": 4,
+   "positive": 0,
+   "precision": 0.0
+  },
+  "fieldset-only|<0.5|2-3|same_file": {
+   "labeled": 4,
+   "positive": 0,
+   "precision": 0.0
+  },
+  "fieldset-only|<0.5|4-6|cross_file": {
+   "labeled": 4,
+   "positive": 0,
+   "precision": 0.0
+  },
+  "fieldset-only|<0.5|4-6|same_file": {
+   "labeled": 4,
+   "positive": 0,
+   "precision": 0.0
+  },
+  "fieldset-only|>=0.8|2-3|cross_file": {
+   "labeled": 6,
+   "positive": 0,
+   "precision": 0.0
+  },
+  "fieldset-only|>=0.8|2-3|same_file": {
+   "labeled": 4,
+   "positive": 0,
+   "precision": 0.0
+  },
+  "fieldset-only|>=0.8|4-6|cross_file": {
+   "labeled": 14,
+   "positive": 0,
+   "precision": 0.0
+  },
+  "fieldset-only|>=0.8|4-6|same_file": {
    "labeled": 1,
    "positive": 0,
    "precision": 0.0
   },
-  "samename-only|0.5-0.8|2-3|cross_file": {
+  "fieldset-only|>=0.8|7+|cross_file": {
    "labeled": 6,
+   "positive": 0,
+   "precision": 0.0
+  },
+  "samename-only|0.5-0.8|2-3|cross_file": {
+   "labeled": 4,
    "positive": 0,
    "precision": 0.0
   },
   "samename-only|0.5-0.8|4-6|cross_file": {
-   "labeled": 6,
+   "labeled": 4,
    "positive": 0,
    "precision": 0.0
   },
   "samename-only|<0.5|4-6|cross_file": {
-   "labeled": 6,
+   "labeled": 4,
    "positive": 0,
    "precision": 0.0
   },
   "samename-only|<0.5|7+|cross_file": {
-   "labeled": 6,
+   "labeled": 4,
    "positive": 0,
    "precision": 0.0
   },
   "samename-only|>=0.8|2-3|cross_file": {
-   "labeled": 6,
+   "labeled": 4,
    "positive": 0,
    "precision": 0.0
   }
  },
- "total": 380,
+ "total": 489,
  "unjudged_ratio": 1.0,
- "unlabeled": 260
+ "unlabeled": 369
 }

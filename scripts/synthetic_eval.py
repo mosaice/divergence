@@ -19,8 +19,8 @@ from divergence.algorithms import contract  # noqa: E402
 from divergence.bench import _make_clone, _pick_units  # noqa: E402
 from divergence.dataset import ListDataset  # noqa: E402
 from divergence.files import read_lines  # noqa: E402
-from divergence.model import member_key  # noqa: E402
-from divergence.scipdesc import range_lines  # noqa: E402
+from divergence.model import member_key, parse_member  # noqa: E402
+from divergence.scipdesc import is_unit_desc, range_lines, short_name, split_sym  # noqa: E402
 
 SYNTH_VARIANTS = ("copy", "const_change", "branch_change")
 _OP_RE = re.compile(r"(?<![=!<>])(===|!==|==|!=|<=|>=|<|>)")
@@ -50,15 +50,20 @@ def _mutate_branch(lines):
 def _make_planted(doc, oi, old_path, name, new_path, variant, repo):
     s0, e0 = range_lines(doc["occurrences"][oi].get("enclosing_range")
                          or doc["occurrences"][oi].get("range"))
+    # 所有变体都保留原函数名（复制一份到新文件），只改常量/条件/分支；
+    # 这样 samename + fieldset 都能参与，符合「真实同体重复注入」。
+    clone_doc, source = _make_clone(doc, oi, new_path, "copy", repo)
     if variant == "copy":
-        clone_doc, source = _make_clone(doc, oi, new_path, "copy", repo)
         return clone_doc, source, True
     if variant == "const_change":
-        clone_doc, source = _make_clone(doc, oi, new_path, "const_change", repo)
+        from divergence.bench import _new_literal
         orig = read_lines(repo, old_path) or []
-        changed = source[s0:e0 + 1] != orig[s0:e0 + 1]
+        mut = _new_literal(source[s0:e0 + 1])
+        changed = mut != orig[s0:e0 + 1]
+        if changed:
+            source = list(source)
+            source[s0:e0 + 1] = mut
         return clone_doc, source, changed
-    clone_doc, source = _make_clone(doc, oi, new_path, "rename", repo)
     mut, changed = _mutate_branch(source[s0:e0 + 1])
     if changed:
         source = list(source)
@@ -66,7 +71,75 @@ def _make_planted(doc, oi, old_path, name, new_path, variant, repo):
     return clone_doc, source, changed
 
 
-def run(repo, index_path=None, samples=10, seed=0, log=None):
+def _load_member_pool(repo, labels_path=None):
+    """真实候选成员池：优先 labels.jsonl 里 consistent 的成员，再补候选成员。"""
+    import glob
+    consistent, others = [], []
+    rank = {}
+    cand_path = os.path.join(repo, ".divergence", "work", "30-candidates",
+                             "candidates.jsonl")
+    if os.path.isfile(cand_path):
+        with open(cand_path, encoding="utf-8") as fh:
+            for idx, line in enumerate(fh):
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    row = json.loads(line)
+                except ValueError:
+                    continue
+                for m in row.get("members") or []:
+                    rank.setdefault(m, idx)
+                if "fieldset" in (row.get("layers") or []) and row.get("size", 0) <= 3:
+                    others.extend(row.get("members") or [])
+    if labels_path and os.path.isfile(labels_path):
+        with open(labels_path, encoding="utf-8") as fh:
+            for line in fh:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    row = json.loads(line)
+                except ValueError:
+                    continue
+                if (row.get("label") == "consistent"
+                        and "fieldset" in (row.get("layers") or [])
+                        and len(row.get("members") or []) <= 3):
+                    consistent.extend(row.get("members") or [])
+        consistent.sort(key=lambda m: rank.get(m, 10**9))
+    return consistent, others
+
+
+def _resolve_members(docs, kept, members):
+    """把成员串映射到 (di, oi, path, name) 定义单元。"""
+    by_path = {}
+    for di, doc in enumerate(docs):
+        by_path.setdefault(doc.get("relative_path") or "", []).append((di, doc))
+    out = []
+    seen = set()
+    for m in members:
+        try:
+            path, start, end, name = parse_member(m)
+        except Exception:
+            continue
+        for di, doc in by_path.get(path, ()):
+            for oi, o in enumerate(doc.get("occurrences") or []):
+                if not ((o.get("symbol_roles") or 0) & 1):
+                    continue
+                d = split_sym(o.get("symbol") or "")
+                if not d or not is_unit_desc(d) or short_name(d) != name:
+                    continue
+                er = o.get("enclosing_range") or o.get("range")
+                s0, e0 = range_lines(er)
+                if s0 + 1 == start and e0 + 1 == end:
+                    key = (path, name, start, end)
+                    if key not in seen:
+                        seen.add(key)
+                        out.append((di, oi, path, name))
+    return out
+
+
+def run(repo, index_path=None, samples=10, seed=0, log=None, labels_path=None):
     repo = os.path.abspath(os.path.expanduser(repo))
     index_path = index_path or os.path.join(repo, ".divergence", "work",
                                             "10-index", "scip.json")
@@ -75,29 +148,54 @@ def run(repo, index_path=None, samples=10, seed=0, log=None):
     cfg = config_mod.load(repo)
     st = settings_mod.resolve(cfg)
     docs = list(indexfile.iter_documents(index_path))
-    units = _pick_units(docs, cfg.kept)
     rng = random.Random(seed)
+    consistent_members, other_members = [], []
+    preferred, fallback = [], []
+    if labels_path:
+        consistent_members, other_members = _load_member_pool(repo, labels_path)
+        preferred = _resolve_members(docs, cfg.kept, consistent_members)
+        fallback = _resolve_members(docs, cfg.kept, other_members)
+        units = preferred + [u for u in fallback if u not in preferred]
+    else:
+        units = _pick_units(docs, cfg.kept)
     # 优先选「既有数字字面量又有比较/布尔运算」的单元，保证 const/branch 变异有效
-    eligible = []
-    for item in units:
-        di, oi, path, _name = item
-        er = docs[di]["occurrences"][oi].get("enclosing_range") \
-            or docs[di]["occurrences"][oi].get("range")
-        s0, e0 = range_lines(er)
-        src = "\n".join((read_lines(repo, path) or [])[s0:e0 + 1])
-        has_num = bool(re.search(r"\d", src))
-        has_branch = bool(_OP_RE.search(src)) or any(x in src for x in _BOOL_FLIP)
-        if has_num and has_branch:
-            eligible.append(item)
-    pool = eligible if len(eligible) >= int(samples) else eligible + [
-        u for u in units if u not in eligible]
-    chosen = rng.sample(pool, min(int(samples), len(pool))) if pool else []
+    def _eligible(items):
+        out = []
+        for item in items:
+            di, oi, path, _name = item
+            er = docs[di]["occurrences"][oi].get("enclosing_range") \
+                or docs[di]["occurrences"][oi].get("range")
+            s0, e0 = range_lines(er)
+            lines = (read_lines(repo, path) or [])[s0:e0 + 1]
+            from divergence.bench import _new_literal
+            has_num = _new_literal(lines) != list(lines)
+            _mut, has_branch = _mutate_branch(lines)
+            if has_num and has_branch:
+                out.append(item)
+        return out
+
+    pref_eligible = _eligible(preferred)
+    fall_eligible = _eligible(fallback)
+    all_eligible = _eligible(units)
+    # 注入点：真实 fieldset 小组成员按候选排名取前 N（preferred consistent 也按排名排在前面）
+    chosen = list(fall_eligible[:int(samples)])
+    if len(chosen) < int(samples):
+        for item in pref_eligible:
+            if item not in chosen:
+                chosen.append(item)
+            if len(chosen) >= int(samples):
+                break
+    if len(chosen) < int(samples) and not preferred and not fallback:
+        pool = all_eligible if len(all_eligible) >= int(samples) else all_eligible + [
+            u for u in units if u not in all_eligible]
+        chosen = rng.sample(pool, min(int(samples), len(pool))) if pool else []
+    eligible = all_eligible
     records = []
     t0 = time.time()
     for i, (di, oi, path, name) in enumerate(chosen):
         for v in SYNTH_VARIANTS:
             clone_path = "src/synth_clones/clone_%03d_%s.ts" % (i, v)
-            clone_name = name if v == "copy" else name + "_clone"
+            clone_name = name
             clone_doc, source, changed = _make_planted(
                 docs[di], oi, path, name, clone_path, v, repo)
             if v != "copy" and not changed:
@@ -141,13 +239,28 @@ def run(repo, index_path=None, samples=10, seed=0, log=None):
             "by_variant": {v: by_v[v]["recall"] for v in SYNTH_VARIANTS},
         }
     ranks = sorted(r["rank"] for r in records if r["rank"] is not None)
+    errors = {}
+    for k in ks:
+        def _split(rows):
+            not_cand = sum(1 for r in rows if r["rank"] is None)
+            low = sum(1 for r in rows if r["rank"] is not None and r["rank"] > k)
+            return {"not_candidate": not_cand, "ranked_low": low,
+                    "hit": sum(1 for r in rows if r["rank"] is not None and r["rank"] <= k)}
+        errors[str(k)] = _split(records)
+        errors[str(k)]["by_variant"] = {
+            v: _split([r for r in records if r["variant"] == v])
+            for v in SYNTH_VARIANTS}
     return {
         "repo": os.path.basename(repo),
         "seed": seed, "samples": len(chosen), "variants": list(SYNTH_VARIANTS),
+        "pool": {"consistent_members": len(consistent_members),
+                 "preferred_units": len(preferred), "fallback_units": len(fallback),
+                 "eligible_units": len(eligible)},
         "planted": len(records),
         "mutated": {v: sum(1 for r in records if r["variant"] == v and r["mutated"])
                     for v in SYNTH_VARIANTS},
         "recall_at": recall,
+        "error_analysis": errors,
         "found": sum(1 for r in records if r["rank"] is not None),
         "median_rank": ranks[len(ranks) // 2] if ranks else None,
         "seconds": round(time.time() - t0, 2),
@@ -172,12 +285,14 @@ def main(argv=None):
     ap.add_argument("--repo", required=True)
     ap.add_argument("--index", default="")
     ap.add_argument("--samples", type=int, default=10)
+    ap.add_argument("--labels", help="labels.jsonl（优先用 consistent 成员作注入点）")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--out")
     ap.add_argument("--json", action="store_true")
     args = ap.parse_args(argv)
     try:
-        doc = run(args.repo, args.index or None, samples=args.samples, seed=args.seed)
+        doc = run(args.repo, args.index or None, samples=args.samples, seed=args.seed,
+                  labels_path=args.labels)
     except RuntimeError as exc:
         sys.stderr.write("synthetic_eval: %s\n" % exc)
         return 2

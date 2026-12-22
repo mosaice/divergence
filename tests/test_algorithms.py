@@ -20,15 +20,15 @@ class RegistryTest(unittest.TestCase):
         rows = algorithms.describe("layer") + algorithms.describe("merge")
         names_ = {(r["name"], r["version"]) for r in rows}
         # 只注册当前（最新）版本，不保留旧版本实现
-        self.assertEqual(names_, {("samename", 1), ("fieldset", 3),
-                                  ("name_sim", 1), ("overlap", 3)})
+        self.assertEqual(names_, {("samename", 1), ("fieldset", 4),
+                                  ("name_sim", 1), ("overlap", 4)})
         for r in rows:
             self.assertEqual(len(r["impl_sha"]), 12)
             self.assertTrue(r["title"])
             self.assertIsInstance(r["params"], dict)
         # 每个参数声明都是 Spec
-        for kind, name, version in (("layer", "samename", 1), ("layer", "fieldset", 3),
-                                    ("layer", "name_sim", 1), ("merge", "overlap", 3)):
+        for kind, name, version in (("layer", "samename", 1), ("layer", "fieldset", 4),
+                                    ("layer", "name_sim", 1), ("merge", "overlap", 4)):
             algo = algorithms.get(kind, name, version)
             for key, spec in algo.PARAMS.items():
                 self.assertIsInstance(spec, Spec, "%s.%s" % (name, key))
@@ -56,7 +56,7 @@ class RegistryTest(unittest.TestCase):
         res = algorithms.resolve_layer({"name": "fieldset", "params": {"top": 5}})
         self.assertEqual(res.params["top"], 5)
         self.assertEqual(res.params["min_shared"], 2)
-        self.assertEqual(res.label, "fieldset@3")       # 名字省略 → 当前版本
+        self.assertEqual(res.label, "fieldset@4")       # 名字省略 → 当前版本
         with self.assertRaises(algorithms.AlgorithmError):
             algorithms.resolve_layer({"name": "fieldset", "version": 1})
         self.assertEqual(len(res.meta()["impl_sha"]), 12)
@@ -64,10 +64,10 @@ class RegistryTest(unittest.TestCase):
     def test_only_latest_versions_registered(self):
         # 行为版本仍记录在注册项里，但旧实现不注册、不兼容
         self.assertEqual(algorithms.get("layer", "samename").VERSION, 1)
-        self.assertEqual(algorithms.get("layer", "fieldset").VERSION, 3)
-        self.assertEqual(algorithms.get("merge", "overlap").VERSION, 3)
+        self.assertEqual(algorithms.get("layer", "fieldset").VERSION, 4)
+        self.assertEqual(algorithms.get("merge", "overlap").VERSION, 4)
         with self.assertRaises(algorithms.AlgorithmError):
-            algorithms.get("merge", "overlap", 2)
+            algorithms.get("merge", "overlap", 3)
 
 
 class ContractTest(unittest.TestCase):
@@ -286,17 +286,17 @@ def _syn_dataset(docs, sources=None):
                        sources={p: [] for p in paths} if sources is None else sources)
 
 
-class FieldsetV3Test(unittest.TestCase):
+class FieldsetV4Test(unittest.TestCase):
     def _run(self, data, **params):
         p = {"min_shared": 2, "max_df": 0.0002, "max_df_abs": 500,
              "df_floor": 8, "top": 2000, "max_group": 30}
         p.update(params)
         # 用 resolved 的 Spec 形式，保证参数口径与流水线一致
-        from divergence.algorithms.fieldset import v3 as v3mod
-        specs = v3mod.FieldsetV3.PARAMS
+        from divergence.algorithms.fieldset import v4 as v4mod
+        specs = v4mod.FieldsetV4.PARAMS
         resolved = {k: spec.check(p[k], k) for k, spec in specs.items()}
-        out = v3mod.FieldsetV3().run(data, resolved)
-        return contract.normalize_groups(out["groups"], where="fieldset@3"), out
+        out = v4mod.FieldsetV4().run(data, resolved)
+        return contract.normalize_groups(out["groups"], where="fieldset@4"), out
 
     def test_single_field_plus_literal_becomes_candidate(self):
         a = "if (k === \"CN\") return 0.13;"
@@ -313,7 +313,7 @@ class FieldsetV3Test(unittest.TestCase):
         self.assertIn("fields:onlyField", groups[0]["evidence"])
         self.assertIn("literals:", groups[0]["evidence"])
         self.assertIn("str:CN", groups[0]["evidence"])
-        # 只有同一个字段、字面量都不同 → 1 个共享特征，达不到 min_shared=2
+        # 只有同一个字段、字面量不同 → literal_diff 也算证据（1 符号 + 字面量差异）
         diff = _syn_dataset([
             _syn_doc("src/a.ts", [("calcA", ["onlyField"], 0, 2)]),
             _syn_doc("src/b.ts", [("calcB", ["onlyField"], 0, 2)]),
@@ -321,7 +321,10 @@ class FieldsetV3Test(unittest.TestCase):
         ], {"src/a.ts": [a],
             "src/b.ts": ["if (k === \"US\") return 0.15;"],
             "src/c.ts": []})
-        self.assertEqual(self._run(diff)[0], [])
+        dgroups, _ = self._run(diff)
+        self.assertEqual(len(dgroups), 1)
+        self.assertTrue(dgroups[0]["extra"]["literal_diff"])
+        self.assertGreater(dgroups[0]["extra"]["literal_diff_signal"], 0)
 
     def test_complete_link_prevents_chain_merge(self):
         docs = [
@@ -439,6 +442,7 @@ class MergeV2Test(unittest.TestCase):
         self.assertEqual(len(same), 1)
         self.assertEqual(cands[-1]["key"], same[0]["key"])
         self.assertIn("strength", same[0]["extra"])
+        self.assertIn("rank_strength", same[0]["extra"])
         self.assertIn("has_literals", same[0]["extra"])
 
     def test_score_normalization_per_source(self):
@@ -564,7 +568,7 @@ class LiteralTokensTest(unittest.TestCase):
             _syn_doc("src/c.ts", [("h", [], 0, 2)]),
         ]
         data = _syn_dataset(docs, {"src/a.ts": long_lines, "src/b.ts": ["", "", ""]})
-        _, out = FieldsetV3Test("test_same_file_pairs_are_found")._run(data)
+        _, out = FieldsetV4Test("test_same_file_pairs_are_found")._run(data)
         diag = out["diagnostics"]
         self.assertEqual(diag["literals_truncated_units"], 1)
         self.assertIn("src/c.ts", diag["literals_missing_files"])

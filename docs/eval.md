@@ -63,20 +63,39 @@ python3 scripts/dataset_build.py --repo /path/to/clone --out examples/real/<repo
 输出 `labels.jsonl` 骨架。`dv eval` 的 `by_layers` / `by_score` / `by_size` /
 `by_same_file` / `strata` 分别给每层 precision（只看已标注）。
 
-**标注口径（先写规则再标）**：
-- `inconsistent`（正样本）：确认是同一业务规则且同一输入下行为/结果不同（必须给出差异）；
-- `consistent`：确认是同一规则、行为一致（如完全相同的复制/同体重复）；
-- `not_fork`：不是同一规则、并行 API/后端/UI 实现、共享形状或证据不足；
+**标注口径（先写规则再标；`fieldset` 组没有同名时也按此判）**：
+- **同规则**：同名/同语义入口，或 `fieldset` 组共享同一字段集合且共享同一组字面量/错误码/
+  控制流（至少满足「共享字段 + 共享常量/错误消息」或「字段集合相同且 body 相似度 ≥0.85」）。
+  跨后端/跨 UI 主题的并行实现、同名异义（model vs GraphQL type）、只有共享形状 → 不算同规则。
+- **body 相似度**：源码区间去掉 `#`/`//` 注释、折叠空白后，按标识符/数字/符号 token 序列做
+  `difflib.SequenceMatcher.ratio()`；同规则且相似度 ≥0.85（或归一化文本完全相等）判
+  `consistent`。
+- `inconsistent`（正样本）：同规则且同一输入下行为/结果不同（必须有常量/条件/分支差异证据）；
+- `consistent`：同规则且行为一致（完全复制、同体重复、等价实现）；
+- `not_fork`：不是同一规则、并行 API/后端/UI、共享形状或证据不足；
 - 空/null/`unknown`：未标注（不计入分母）。
-- 第一遍（保守）与第二遍独立规则（如「同名 + 归一化 body 相似度阈值」）分开保存；
-  `dv eval --second-labels other.jsonl` 输出 `label_agreement`（一致率 + Cohen's kappa）。
-  kappa 低时不得把 0 正样本解释为「没有分叉」，必须先修口径并做独立人工双标。
+- **双标流程**：第一遍（精确文本：归一化 body 完全相等或同名 token 相似度 ≥0.99 → consistent）
+  与第二遍（规则：同规则 + token 相似度 ≥0.85 → consistent）独立跑，分歧按上面规则仲裁；
+  `dv eval --second-labels other.jsonl` 输出一致率 + Cohen's kappa。结果存
+  `examples/real/consistency/{sample,labels_pass1,labels_pass2,labels_adjudicated}.jsonl`
+  与 `report.json`。**这是规则化两遍 + 仲裁，不是独立人工双标**；一致率 ≥0.6 才引用
+  precision，kappa 低时不得把 0 正样本解释为「没有分叉」。
 
 ## 5. 半合成 ground truth（`scripts/synthetic_eval.py`）
 
-从真实仓库索引选函数单元（优先含数字字面量 + 比较/布尔运算的单元），克隆成新文件并做：
-`copy`（原名复制）、`const_change`（改名 + 改一个数值常量）、`branch_change`（改名 +
-翻转一个比较/布尔运算符），注入临时数据集后跑**完整层 + merge 排序**，检查「原成员 + 克隆」
-是否出现在候选前 k 名：输出 `recall_at.10/25/50`（按变体）、`found`（进入任意候选名次）、
-`median_rank`、`mutated` 计数。`found` 与 recall@k 的差距区分「没召回」与「召回但排序靠后」。
+**注入点**：优先取 `labels.jsonl` 里 `consistent` 且含 `fieldset`、size ≤3 的真实重复组成员，
+不足时用候选排序靠前的 `fieldset` 小组成员补齐（每仓 8 个单元）；只选「可改一个数值常量
+且可翻转一个比较/布尔运算符」的单元，保证三变体都真实发生变异。克隆保留原函数名（复制到
+新文件）并只改：
+- `copy`：原样复制；
+- `const_change`：改一个数值常量；
+- `branch_change`：翻转一个比较/布尔运算符。
+注入临时数据集后跑**完整层 + merge 排序**，检查「原成员 + 克隆」是否出现在候选前 k 名：
+输出 `recall_at.10/25/50`（按变体）、`found`、`median_rank`、`mutated`，以及
+`error_analysis`：每个 k 把未命中分成 `not_candidate`（没进任何候选）与 `ranked_low`
+（成了候选但排名靠后）。`found` 与 recall@k 的差距用于定位召回还是排序问题。
 它是确定正样本的排序回归，不是真实仓库的精度替代。
+
+**历史修复挖掘**：在 6 仓库的完整 git 历史里按 commit 关键词（also/duplicate/forgot/
+same logic/copy-paste 等）找「同一修复跨多处相似实现」的提交，作为真实 known divergence
+候选；当前案例见 `examples/real/actual/historical-case.md`（actual 提交 `5359007d`）。

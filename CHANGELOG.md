@@ -3,7 +3,7 @@
 ## 未发布
 
 ### 破坏性变化（不保留兼容）
-- 候选算法只保留当前版本实现：`fieldset@3`、`overlap@3`、`name_sim@1`、`samename@1`。
+- 候选算法只保留当前版本实现：`fieldset@4`、`overlap@4`、`name_sim@1`、`samename@1`。
   旧版 `fieldset@1` / `overlap@1` 代码与注册已删除，配置里显式写 `"version": 1` 会报错；
   不提供旧版本切换或迁移代码。
 - `protocol.VERSIONS["bundle"]` 1→2（成员超上限时列出被省略成员 `文件:行:名字`），
@@ -11,11 +11,11 @@
   跨算法版本 / `impl_sha` / bundle 协议的 `dv diff` 直接判不可比。
 
 ### 算法（当前版本）
-- `fieldset@3`：字面量特征（`num:`/`str:`，支持 hex/下划线/科学计数、保留负号、
+- `fieldset@4`：字面量特征（`num:`/`str:`，支持 hex/下划线/科学计数、保留负号、
   跳过模板字符串与正则字面量、TS `#private` 不当注释、Python `#` 注释、Python `//`
   不当注释；过滤 0/1/布尔/null）、同文件单元配对、complete-link 聚类防链式混合；
   诊断 `literals_missing_files` / `literals_truncated_units`。
-- `overlap@3`：跨层 Jaccard 重叠、按来源分层保覆盖截断并报告省略成员、
+- `overlap@4`：跨层 Jaccard 重叠、按来源分层保覆盖截断并报告省略成员、
   来源内分数归一化（组数 <5 时百分位与绝对分各半，单组用绝对分，避免误排序）；
   真实仓库验证修复：排序后按稳定 `key` 去重（同文件多个同名定义导致 key 冲突），
   去重后不足 2 个成员的组丢弃（`duplicate_keys_dropped` / `dropped_small` 诊断）。
@@ -37,12 +37,12 @@
   `merge/overlap_v1.py` / 旧 `fieldset/core.py`；`core_v2.py` 合并为 `fieldset/core.py`。
 - 修复 `literal_tokens` 解析缺陷、单组来源归一化误排序、`name_sim` 默认值抓不到
   文档示例、`name_sim` 合并重复计数、`bench._new_literal` 对 0/1 空变异。
-- 文档/协议示例同步到当前版本（`bundle: 2`、`fieldset@3`、`overlap@3`）。
+- 文档/协议示例同步到当前版本（`bundle: 2`、`fieldset@4`、`overlap@4`）。
 
 ### 排序修复与评估升级（PR #5 后续）
-- `fieldset@3`：配对/组 score 改为非饱和证据分（weighted Jaccard + 共享特征数 + 字面量加成），
+- `fieldset@4`：配对/组 score 改为非饱和证据分（weighted Jaccard + 共享特征数 + 字面量加成），
   修复旧 `min(sidf/ta, sidf/tb)` 恒为 1.0；group extra 带 `shared/idf/has_literals`。
-- `overlap@3`：evidence tier（fieldset∩samename > fieldset > 其它；仅 samename 降后）→
+- `overlap@4`：evidence tier（fieldset∩samename > fieldset > 其它；仅 samename 降后）→
   跨文件优先（同文件降权）→ 证据分 → 字面量 → 归一化 → `size` 升序；候选 `score` 为证据强度，
   `extra` 标 `same_file/has_literals/strength`。
 - 评估：`dv eval` 增加分层 precision（layer/score/size/same_file/strata）与
@@ -50,3 +50,19 @@
   `scripts/synthetic_eval.py`（真实函数注入半合成 recall@10/25/50）。
 - `examples/real/` 更新 before/after、分层 120 条/仓、半合成 recall、一致率/kappa、
   真实代码注入案例（`actual/injected-case.md`）；结论仍为负结果（top-50 0/300，不能宣称高精度）。
+
+### 评分/排序 v4 与评估升级（真实样例跟进）
+- `fieldset@4`：符号与字面量特征分离：`symbol_sim`（符号特征 weighted Jaccard）与
+  `literal_sim` 分开，`literal_diff_signal` 对字面量缺失/不同单独加分；不再用混合特征
+  weighted Jaccard 让改常量拉低相似度；配对资格允许「共享符号 + 字面量差异」；group extra
+  增加 `shared_symbols/shared_literals/symbol_sim/literal_diff_signal/full_equal`。
+- `overlap@4`：排序按证据强度 `rank_strength = strength - 0.005*(size-2)
+  + 0.03*(fieldset∩samename)`（size 弱惩罚），tier 只把无 fieldset 的 samename-only 降后；
+  候选 extra 增加 `rank_strength`。
+- `scripts/synthetic_eval.py`：注入点改为真实重复组（consistent fieldset size≤3 + 排序靠前
+  fieldset 小组），克隆保留函数名只改常量/分支；新增 `error_analysis`（not_candidate /
+  ranked_low / hit）；聚合 6 仓 48/变体 recall@10：copy 0.729、const 0.646、branch 0.729（const/branch 达 ≥0.60；copy 未达 0.80，错误分析：copy 1 not_candidate + 12 ranked_low；recall@25/50 0.938/0.958）。
+- `examples/real/consistency/`：50 条规则化两遍双标 + 分歧仲裁（一致 88%，kappa 0.359；
+  非独立人工双标）；`actual/historical-case.md`：历史修复提交 5359007d（AQL 转义）被召回但
+  排名 217/1024；`actual/injected-case.md` 更新为当前排序第 16/1024。
+- 真实仓库 top-50 精度仍 0/300（负结果基线保留）；自检基线随 fieldset@4/overlap@4 更新。

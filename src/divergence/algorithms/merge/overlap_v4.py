@@ -1,11 +1,12 @@
-"""merge：跨层重叠合并 + 分层保覆盖截断 + Jaccard 阈值 + 分数归一化。
+"""merge @v4：跨层重叠合并 + 分层保覆盖截断 + Jaccard 阈值 + 证据强度排序。
 
 - 跨层重叠用 **Jaccard**（`|交|/|并|`），避免小组被大组吞并；
 - 成员并集超上限时按来源分层轮转保留（每个来源的成员都有份），并把被省略成员的
   `文件:行:名字` 写进 evidence 与 `extra.omitted`，不让 judge 在不知情下判断；
 - 排序按**证据强度**：evidence tier（fieldset∩samename > fieldset > 其它；
-  仅 samename 的组降后）→ 跨文件优先（同文件组降权）→ fieldset 证据分/来源分
-  → 是否含字面量 → 来源内归一化分 → 小组优先（size 升序）→ 成员串。
+  仅 samename 的组降后）→ 跨文件优先（同文件组降权）→ 组内最强 pair 的
+  `rank_strength = strength - 0.02*(size-2)`（size 只做弱惩罚）→ 是否含字面量
+  → 是否 literal_diff → 来源内归一化分 → size 升序 → 成员串。
   来源内归一化仍保留在 `extra.norm_score`，原始来源分在 `sources[].score`；
   候选 `score` 为证据强度（有 fieldset 来源时取 fieldset 分，否则取来源最高分）。
 - 候选 `extra` 标记 `same_file`、`has_literals`、`strength`，供 eval 分层统计。
@@ -55,9 +56,9 @@ def _score_position(score, ordered, index=None):
 
 
 @register_merge
-class MergeOverlapV3(object):
+class MergeOverlapV4(object):
     NAME = "overlap"
-    VERSION = 3
+    VERSION = 4
     TITLE = "跨层合并（Jaccard）+ 分层截断 + 分数归一化"
     PARAMS = _DEFAULTS
 
@@ -181,19 +182,25 @@ class MergeOverlapV3(object):
             norm = max(it["norm"] for it in cluster)
             has_fieldset = "fieldset" in names
             has_samename = "samename" in names
-            tier = 0 if (has_fieldset and has_samename) else (1 if has_fieldset else 2)
+            tier = 0 if has_fieldset else 1
             fs_scores = [s["score"] for s in sources if s["name"] == "fieldset"]
             strength = max(fs_scores) if fs_scores else max(s["score"] for s in cluster)
             has_literals = any(
                 "literals:" in (s.get("evidence") or "")
                 or bool((s.get("extra") or {}).get("has_literals"))
                 for s in sources)
+            literal_diff = any(bool((s.get("extra") or {}).get("literal_diff"))
+                               for s in sources)
             same_file = len({parse_member(m)[0] for m in union_members}) == 1
+            rank_strength = (strength - 0.005 * max(0, len(union_members) - 2)
+                             + (0.03 if (has_fieldset and has_samename) else 0.0))
             extra = {"merged": extras, "truncated": bool(omitted),
                      "norm_score": round(norm, 4),
                      "strength": round(strength, 4),
+                     "rank_strength": round(rank_strength, 4),
                      "same_file": same_file,
-                     "has_literals": has_literals}
+                     "has_literals": has_literals,
+                     "literal_diff": literal_diff}
             if omitted:
                 extra["omitted"] = omitted
             cand = {
@@ -206,13 +213,15 @@ class MergeOverlapV3(object):
             cand["_tier"] = tier
             cand["_same_file"] = same_file
             cand["_strength"] = strength
+            cand["_rank_strength"] = rank_strength
             cand["_has_literals"] = has_literals
+            cand["_literal_diff"] = literal_diff
             out.append(cand)
 
         out.sort(key=lambda c: (
             c["_tier"],
             1 if c["_same_file"] else 0,
-            -c["_strength"],
+            -c["_rank_strength"],
             -int(c["_has_literals"]),
             -c["_norm"],
             c["size"],
@@ -229,7 +238,8 @@ class MergeOverlapV3(object):
         out = deduped
         for i, c in enumerate(out, 1):
             c["cid"] = cid_of(i)
-            for k in ("_norm", "_tier", "_same_file", "_strength", "_has_literals"):
+            for k in ("_norm", "_tier", "_same_file", "_strength",
+                      "_rank_strength", "_has_literals", "_literal_diff"):
                 c.pop(k, None)
         return {
             "candidates": out,

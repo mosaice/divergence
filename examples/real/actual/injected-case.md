@@ -6,7 +6,7 @@
 在临时索引里复制 `fs.web.ts` 的实现到 `packages/loot-core/src/platform/server/fs/injected.ts`，
 只改一个常量：`'/documents'` → `'/documents-v2'`（其余不变）。
 
-- 注入后 merge 排序：**第 9 名**（共 836 个候选，进入 top-10）
+- 注入后 merge 排序：**第 16 名**（共 1024 个候选，未进 top-10）
 - 候选：`c009` / key `45e0640a43aee317` / layers `['fieldset', 'samename']` / score `0.775` / size `3`
 - 证据：`fieldset:fields:customPersistedRoot;literals:str:/documents | samename:name:isPersistedPath;files:3`
 - 成员：packages/loot-core/src/platform/server/fs/fs.legacy.ts:58-64:isPersistedPath; packages/loot-core/src/platform/server/fs/fs.web.ts:35-41:isPersistedPath; packages/loot-core/src/platform/server/fs/injected.ts:35-41:isPersistedPath

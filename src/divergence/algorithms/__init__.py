@@ -20,7 +20,7 @@
     @register_merge
     class Y(object): ...           # 同样字段；run(groups, params) -> {"candidates": [...]}
 
-选择格式（配置 / CLI）：`{"name": "fieldset", "version": 3, "params": {...}}`；
+选择格式（配置 / CLI）：`{"name": "fieldset", "version": 4, "params": {...}}`；
 `version` 不写 = 该 name 的当前版本。内置算法只保留当前版本实现，不保留旧版本。
 """
 import hashlib
@@ -174,6 +174,6 @@ def describe(kind):
 
 # 内置算法（导入即注册；显式列在这里 = 算法清单的唯一定义处）
 from .samename import v1 as _samename_v1            # noqa: E402,F401
-from .fieldset import v3 as _fieldset_v3            # noqa: E402,F401
-from .merge import overlap_v3 as _merge_overlap_v3  # noqa: E402,F401
+from .fieldset import v4 as _fieldset_v4            # noqa: E402,F401
+from .merge import overlap_v4 as _merge_overlap_v4  # noqa: E402,F401
 from .name_sim import v1 as _name_sim_v1            # noqa: E402,F401
