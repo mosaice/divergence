@@ -154,36 +154,65 @@ class DiffScopingUnitTest(unittest.TestCase):
         self.assertNotIn("<script>", md)
         self.assertIn("&lt;script&gt;", md)
 
-    def test_pr_md_scan_only_compact_table_and_fold(self):
-        # 无模型模式：按分数降序、前 8 组主表 + 其余折叠 + 单一后续动作折叠块
-        forks = []
-        for i in range(10):
-            forks.append({
-                "key": "%016x" % i,
-                "state": STATUS_UNJUDGED,
-                "score": i / 10.0,
-                "members": ["src/m%d.ts:1-5:fn" % i, "src/o%d.ts:1-5:fn" % i],
-                "evidence": "ev<%d>" % i,
-            })
-        touched = {"%016x" % i: ["src/m%d.ts:1-5:fn" % i] for i in range(10)}
+    def test_pr_md_scan_only_strong_signals_and_plain_reasons(self):
+        # 无模型模式：单字段/标点噪音折叠，多信号低 Jaccard 排前，带 literal_diff/samename 优先，人话说明
+        forks = [
+            {"key": "weak_single_fld1", "state": STATUS_UNJUDGED, "layers": ["fieldset"], "score": 0.90,
+             "members": ["src/layout.py:1-3:a", "src/layout.py:5-7:b"],
+             "evidence": "fieldset:fields:judge_dir"},
+            {"key": "weak_punct_lits1", "state": STATUS_UNJUDGED, "layers": ["fieldset"], "score": 0.85,
+             "members": ["src/diff.py:1-5:norm", "src/config.py:1-5:kept"],
+             "evidence": "fieldset:literals:str:\\,str:[,str:],str:'\""},
+            {"key": "strong_many_lits", "state": STATUS_UNJUDGED, "layers": ["fieldset"], "score": 0.22,
+             "members": ["src/render.py:10-20:pr_md", "src/render.py:1-9:_entry_lines"],
+             "evidence": "fieldset:literals:str:diff_points,str:fact,str:impact,str:ref,str:result,str:when"},
+            {"key": "strong_lit_diff1", "state": STATUS_UNJUDGED, "layers": ["fieldset"], "score": 0.30,
+             "members": ["src/tax_a.ts:1-5:calcA", "src/tax_b.ts:1-5:calcB"],
+             "evidence": "fieldset:fields:base,rate;literals:num:0.08,num:0.13",
+             "extra": {"literal_diff": True, "diff_literals": ["0.08", "0.13"]}},
+            {"key": "strong_samename1", "state": STATUS_UNJUDGED, "layers": ["samename"], "score": 0.40,
+             "members": ["src/a.ts:1-5:calcTax", "src/b.ts:1-5:calcTax"],
+             "evidence": "samename:name:calcTax;files:2"},
+        ]
+        touched = {
+            "weak_single_fld1": ["src/layout.py:1-3:a"],
+            "weak_punct_lits1": ["src/diff.py:1-5:norm"],
+            "strong_many_lits": ["src/render.py:10-20:pr_md"],
+            "strong_lit_diff1": ["src/tax_a.ts:1-5:calcA"],
+            "strong_samename1": ["src/a.ts:1-5:calcTax"],
+        }
         md = render.pr_md(
             {"commit_short": "abc1234567", "fingerprint": "fp001"},
             forks,
             touched_by_key=touched,
-            total_candidates=30,
+            total_candidates=20,
             scope_label="changed:origin/main",
         )
         self.assertIn("模式：仅扫描线索（未启用 judge 模型）", md)
-        self.assertIn("命中 **10** / 30 组候选", md)
-        self.assertIn("### 🟡 跨文件核对线索（前 8 组，按分数降序）", md)
-        self.assertIn("展开其余 2 组低分候选", md)
-        self.assertIn("后续动作：排雷静音 / 交给 Agent 复核", md)
+        self.assertIn("建议核对的跨文件怀疑（3 组，按有效信号排序）", md)
+        self.assertIn("其余 2 组低信号 / 备选候选（已折叠）", md)
+        # 排序：literal_diff > 多信号（6 项）> 纯 samename（0 共享字段/常量）
+        self.assertLess(md.index("strong_lit_diff1"), md.index("strong_many_lits"))
+        self.assertLess(md.index("strong_many_lits"), md.index("strong_samename1"))
+        # 弱信号只能出现在折叠区
+        fold_pos = md.index("其余 2 组低信号")
+        self.assertGreater(md.index("weak_single_fld1"), fold_pos)
+        self.assertGreater(md.index("weak_punct_lits1"), fold_pos)
+        # 人话输出：去掉 str: 前缀
+        self.assertIn("发现常量/数值分歧", md)
+        self.assertIn("共享 6 个关键常量/字面量", md)
+        self.assertNotIn("str:diff_points", md)
         self.assertIn("pr-audit-bundles/", md)
-        self.assertEqual(md.count("<details>"), 2)
-        # 最高分（0.90）排在最前面
-        self.assertLess(md.index("%016x" % 9), md.index("%016x" % 8))
-        self.assertNotIn("<9>", md)
-        self.assertIn("&lt;9&gt;", md)
+
+    def test_pr_md_scan_only_all_weak(self):
+        forks = [{
+            "key": "0" * 16, "state": STATUS_UNJUDGED, "layers": ["fieldset"], "score": 0.6,
+            "members": ["src/a.py:1-2:f", "src/b.py:1-2:g"],
+            "evidence": "fieldset:fields:judge_dir",
+        }]
+        md = render.pr_md({}, forks, total_candidates=5, scope_label="changed:origin/main")
+        self.assertIn("本次改动未命中强信号跨文件怀疑（1 组低信号候选已折叠）", md)
+        self.assertIn("其余 1 组低信号 / 备选候选（已折叠）", md)
 
 
 class FeedbackPathAndCLITest(unittest.TestCase):
