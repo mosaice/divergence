@@ -26,9 +26,12 @@ jobs:
           python-version: "${{ matrix.python }}"
       - name: Run gate
         shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
         run: |
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            python3 scripts/gate.py --changed-from "origin/${{ github.base_ref }}"
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            python3 scripts/gate.py --changed-from "origin/${BASE_REF}"
           else
             python3 scripts/gate.py --force deep
           fi
@@ -49,7 +52,10 @@ jobs:
           printf '{"private":true}\n' > "$TC/node/package.json"
           (cd "$TC/node" && pnpm add @sourcegraph/scip-python@0.6.8)
           curl -fsSL https://github.com/sourcegraph/scip/releases/download/v0.10.0/scip-linux-amd64.tar.gz \
-            | tar xz -C "$TC/bin"
+            -o "$RUNNER_TEMP/scip.tar.gz"
+          echo "eeb28ebbff443c01609fb1691809958f3f0c7a8651af689a5bc8560061cd8ab0  $RUNNER_TEMP/scip.tar.gz" \
+            | sha256sum -c -
+          tar xzf "$RUNNER_TEMP/scip.tar.gz" -C "$TC/bin"
           "$TC/bin/scip" --version
       - name: Self-check (scip-python)
         env:

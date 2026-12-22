@@ -31,13 +31,22 @@ MUTATIONS = [
      "tests.test_architecture.LayeringTest.test_network_only_in_judge_provider", "网络"),
     ("print-outside-cli", "src/divergence/bundle.py", "", "\nprint('debug')\n",
      "tests.test_architecture.LayeringTest.test_only_cli_prints_and_exits", "print"),
+    ("from-sys-exit", "src/divergence/bundle.py", "", "\nfrom sys import exit\n",
+     "tests.test_architecture.LayeringTest.test_only_cli_prints_and_exits", "exit"),
     ("workdir-literal", "src/divergence/render.py", "", "\nWORKDIR_NAME = '.divergence'\n",
      "tests.test_architecture.LayeringTest.test_workdir_literal_only_in_layout", "工作目录"),
     ("algorithms-touch-fs", "src/divergence/algorithms/samename/v1.py", "", "\nimport os\n",
      "tests.test_architecture.LayeringTest.test_algorithms_are_isolated", "import 了 os"),
+    ("algorithms-importfrom-os", "src/divergence/algorithms/samename/v1.py", "",
+     "\nfrom os import listdir\n",
+     "tests.test_architecture.LayeringTest.test_algorithms_are_isolated", "import 了 os"),
     # ---- SingleSourceTest ----
     ("duplicate-protocol-constant", "src/divergence/store.py", "",
      "\nGROUP_MIN_MEMBERS = 2\n",
+     "tests.test_architecture.SingleSourceTest.test_protocol_constants_defined_once",
+     "协议常量"),
+    ("annassign-protocol-constant", "src/divergence/store.py", "",
+     "\nGROUP_MIN_MEMBERS: int = 2\n",
      "tests.test_architecture.SingleSourceTest.test_protocol_constants_defined_once",
      "协议常量"),
     ("duplicate-defaults", "src/divergence/store.py", "", "\nDEFAULTS = {}\n",
@@ -50,6 +59,10 @@ MUTATIONS = [
      "version"),
     ("params-literal-fallback", "src/divergence/algorithms/fieldset/core.py", "",
      "\ndef _probe(params):\n    return params.get('min_shared', 2)\n",
+     "tests.test_architecture.SingleSourceTest.test_params_no_literal_fallback_in_owners",
+     "默认值回退"),
+    ("params-keyword-fallback", "src/divergence/algorithms/fieldset/core.py", "",
+     "\ndef _probe(params):\n    return params.get('min_shared', default=2)\n",
      "tests.test_architecture.SingleSourceTest.test_params_no_literal_fallback_in_owners",
      "默认值回退"),
     ("config-unknown-key", "src/divergence/bundle.py", "",
@@ -233,7 +246,11 @@ class GateTierTest(unittest.TestCase):
         for path in ("scripts/gate.py", "scripts/ai_review.py",
                      "tests/test_architecture.py", "tests/test_guardrails.py",
                      "tests/test_invariants.py", "src/divergence/bundle.py",
-                     "src/divergence/diff.py", "src/divergence/render.py"):
+                     "src/divergence/diff.py", "src/divergence/render.py",
+                     "AGENTS.md", "docs/architecture.md",
+                     ".github/workflows/ci.yml", ".githooks/pre-commit",
+                     "examples/self-check/baseline.json",
+                     "src/divergence/model.py", "src/divergence/eval.py"):
             self.assertEqual(gate.classify({path})[0], "deep", path)
         self.assertEqual(
             gate.classify({"src/divergence/algorithms/fieldset/v4.py"})[0], "deep")
