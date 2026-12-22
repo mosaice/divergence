@@ -1,0 +1,22 @@
+{
+ "bundle_sha": "2834ad68c342bc484dc291bf520dda252fcf4c3a",
+ "canonical": "",
+ "cid": "c002",
+ "confidence": "high",
+ "evidence": [
+  "saleor/plugins/admin_email/plugin.py:171-181 先调用 _parse_email_config_or_get_default 做配置回退，再组装 EmailConfig。",
+  "saleor/plugins/user_email/plugin.py:347-357 直接把配置字典中的同名字段拷贝到 EmailConfig。",
+  "saleor/plugins/email_common.py:292-301 在 validate_default_email_configuration 中同样只是把配置字段拷贝到 EmailConfig 用于后续校验。",
+  "saleor/plugins/email_common.py:218-226 与 saleor/plugins/email_common.py:250-259 只是把 EmailConfig 字段再传给 EmailBackend，属于同一字段形状的搬运而非独立规则。"
+ ],
+ "extra_reads": 0,
+ "fact": "共同点只是 EmailConfig 的同一组字段（host/port/username/password/sender_name/sender_address/use_tls/use_ssl）在配置字典、EmailConfig 与 EmailBackend 之间复制/传递；各处真正的逻辑分别是 admin 的默认值回退、validate_default 的校验、send/validate 的后端构造，并没有重复实现同一条业务规则或校验条件。",
+ "judged_at": "2026-12-22T12:50:07Z",
+ "key": "5659892a0d3d1a67",
+ "model": "group/standard",
+ "prompt_sha": "2c2b6a46d7615a024ce3af66b75393b36278a127",
+ "verdict": "shared-shape",
+ "versions": {
+  "judge": 2
+ }
+}

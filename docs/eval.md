@@ -136,3 +136,16 @@ same logic/copy-paste 等）找「同一修复跨多处相似实现」的提交�
   按本轮覆盖）。旧单 agent 0/720 标签已名 `labels_legacy.jsonl`，不再用作精度基线。
 - 各仓 `labels.jsonl` 已并入 top-10 标签，`eval.json` / `metrics.json` 已按新 labels 重算；
   历史基准仍只报 recall（recall@10=0.10、median=55，目标未达）。
+
+
+## 9. judge 参照校准（group/standard，agent-judge vs 仲裁标签）
+
+- 产物：`examples/real/consistency/judge_calib/{report.json,summary.md,judgments/}`；
+  model=`group/standard`（magpie 路由组），冻结 prompt_sha=`2c2b6a46…`，106/106 validate。
+- top-10 60 条：inconsistent **precision 75.0%、recall 92.3%**，三分类一致 46/60=76.7%、
+  kappa 0.649；fork binary 一致 47/60=78.3%、precision 73.3%、recall 97.1%。
+- 独立 50 条（负样本为主）：三分类一致 29/50=58.0%、kappa 0.253；fork **precision 29.6%**、
+  recall 100%——对并行实现过度判 fork（R-C 不稳定）。
+- 全部 106 条：三分类一致 73/106=68.9%、kappa 0.521；inconsistent precision 54.2%/recall 92.9%。
+- c075 正确判 `fork/no/high`（3 条 diff_points）。定位：**top-10 一筛 / 待复核入口，不是终审**；
+  高置信 fork 仍需人工复核；不能把 judge 结果当 labels，两组数字必须同时报告。

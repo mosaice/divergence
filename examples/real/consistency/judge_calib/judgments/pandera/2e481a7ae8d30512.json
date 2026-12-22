@@ -1,0 +1,27 @@
+{
+ "bundle_sha": "73674b26f946c6c407bf5c14ed58b0bc95f61350",
+ "canonical": "pandera/api/function_dispatch.py:37",
+ "cid": "c201",
+ "confidence": "high",
+ "consistent": "yes",
+ "evidence": [
+  "pandera/api/function_dispatch.py:18 register 中 self._name = fn.__name__，是该名称规则的唯一写入点",
+  "pandera/api/function_dispatch.py:38 __name__ 属性返回 f\"{self._name}\"",
+  "pandera/api/function_dispatch.py:41 __str__ 返回 f\"{self._name}\"",
+  "pandera/api/function_dispatch.py:44 __repr__ 返回 f\"{self._name}\"",
+  "四处均使用同一 fstring 格式，对同一 _name 输入结果逐字相同"
+ ],
+ "extra_reads": 0,
+ "fact": "register 把 fn.__name__ 写入实例状态 self._name，而 __name__ 属性、__str__、__repr__ 都以 f\"{self._name}\" 这一同一表达式把该状态派生成名称字符串，属同一条「Dispatcher 名称派生」规则的四份表达。",
+ "impact": "目前四处输出完全相同；若 _name 的取值或格式化方式（如 None 处理、前缀、去下划线）需要调整，register 与三个字符串化方法必须同步修改，否则 __name__/__str__/__repr__ 会给出不同的展示结果。",
+ "judged_at": "2026-12-22T12:55:06Z",
+ "key": "2e481a7ae8d30512",
+ "model": "group/standard",
+ "prompt_sha": "2c2b6a46d7615a024ce3af66b75393b36278a127",
+ "severity": "low",
+ "title": "Dispatcher 名称派生的四处重复",
+ "verdict": "fork",
+ "versions": {
+  "judge": 2
+ }
+}

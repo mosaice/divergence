@@ -1,0 +1,26 @@
+{
+ "bundle_sha": "8bb94c191092065332505539c83938ebbaaf4d52",
+ "canonical": "saleor/graphql/app/mutations/app_delete.py:44",
+ "cid": "c029",
+ "confidence": "high",
+ "consistent": "yes",
+ "evidence": [
+  "saleor/graphql/app/mutations/app_delete.py:44-51 clean_instance 用 not superuser and not can_manage_app(requestor, instance) 判权限，code=OUT_OF_SCOPE_APP",
+  "saleor/graphql/app/mutations/app_token_create.py:60-68 clean_input 对 cleaned_input[\"app\"] 施加同一 superuser/can_manage_app 守卫，code=OUT_OF_SCOPE_APP",
+  "saleor/graphql/app/mutations/app_token_delete.py:40-46 clean_instance 对 instance.app 施加同一守卫，code=OUT_OF_SCOPE_APP",
+  "saleor/graphql/app/mutations/app_update.py:49-57 clean_input 对 instance 施加同一守卫，code=OUT_OF_SCOPE_APP"
+ ],
+ "extra_reads": 0,
+ "fact": "四个成员实现同一条业务规则：requestor 不是 superuser 且 can_manage_app(requestor, <目标 app>) 为假时，抛出 ValidationError，code 固定为 AppErrorCode.OUT_OF_SCOPE_APP.value。差异只在错误文案与 ValidationError 的字段键（app_delete/app_update/app_token_delete 用 \"id\"，app_token_create 用 \"app\"/目标取 cleaned_input[\"app\"]），而这一步的字段键差异源于各 mutation 输入字段本身不同，非规则分歧。",
+ "impact": "四处都把「非 superuser 且 can_manage_app 不通过」映射为 AppErrorCode.OUT_OF_SCOPE_APP 的 ValidationError；目前条件与错误码一致，仅提示文案与报错字段键不同，不会造成行为分歧，只是重复实现。",
+ "judged_at": "2026-12-22T12:50:55Z",
+ "key": "7b566c6a40c2a14e",
+ "model": "group/standard",
+ "prompt_sha": "2c2b6a46d7615a024ce3af66b75393b36278a127",
+ "severity": "low",
+ "title": "多处以同一守卫校验 App 管理权限",
+ "verdict": "fork",
+ "versions": {
+  "judge": 2
+ }
+}

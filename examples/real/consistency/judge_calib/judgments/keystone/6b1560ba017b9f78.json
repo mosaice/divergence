@@ -1,0 +1,64 @@
+{
+ "bundle_sha": "db1bd1e11729730431f3e1c6a589a8bacf16ad92",
+ "canonical": "packages/core/src/lib/core/mutations/nested-mutation-many-input-resolvers.ts:39",
+ "cid": "c002",
+ "confidence": "high",
+ "consistent": "no",
+ "diff_points": [
+  {
+   "a": {
+    "ref": "packages/core/src/lib/core/mutations/nested-mutation-many-input-resolvers.ts:46",
+    "result": "接受 set 并继续解析，返回 {connect: [item 的解析结果]}（同文件 76-80）"
+   },
+   "b": {
+    "ref": "packages/fields-document/src/structure-graphql-input.ts:314",
+    "result": "抛出 Error：You must provide \"connect\" or \"create\"..."
+   },
+   "when": "to-many create 输入 {set:[item]}"
+  },
+  {
+   "a": {
+    "ref": "packages/core/src/lib/core/mutations/nested-mutation-many-input-resolvers.ts:51",
+    "result": "抛出 userInputError"
+   },
+   "b": {
+    "ref": "packages/fields-document/src/structure-graphql-input.ts:315",
+    "result": "抛出普通 Error"
+   },
+   "when": "to-many create 输入 {}（无 connect/create/set）"
+  },
+  {
+   "a": {
+    "ref": "packages/core/src/lib/core/mutations/nested-mutation-many-input-resolvers.ts:138",
+    "result": "返回操作对象 {set:[A], disconnect:[], connect:[]}"
+   },
+   "b": {
+    "ref": "packages/fields-document/src/structure-graphql-input.ts:396",
+    "result": "返回最终值数组 [A]"
+   },
+   "when": "to-many update 输入 {set:[A]}，prevVal=[B]"
+  }
+ ],
+ "divergence": "core:46-54/76-80 与 fields-document:314-318/340 对 {set:[item]} 的 to-many create 处理不同：core 接受并返回对象，fields-document 直接抛错；core:138-143 与 fields-document:396-406 对 update 的 set+prevVal 返回结构不同。",
+ "evidence": [
+  "packages/core/src/lib/core/mutations/nested-mutation-many-input-resolvers.ts:46-54 core create 校验允许 set/connect/create，并抛 userInputError",
+  "packages/fields-document/src/structure-graphql-input.ts:314-318 fields-document create 只允许 connect/create，并抛普通 Error",
+  "packages/core/src/lib/core/mutations/nested-mutation-many-input-resolvers.ts:76-80 core create 返回 {connect: ...} 对象",
+  "packages/fields-document/src/structure-graphql-input.ts:333-340 fields-document create 返回数组",
+  "packages/core/src/lib/core/mutations/nested-mutation-many-input-resolvers.ts:138-143 core update 返回 set/disconnect/connect 操作对象",
+  "packages/fields-document/src/structure-graphql-input.ts:396-406 fields-document update 基于 prevVal 返回最终数组"
+ ],
+ "extra_reads": 0,
+ "fact": "成员 1、2、4、5 都在校验并汇总 to-many 关联的 connect/create/disconnect/set 输入，属于同一条关系输入解析规则；成员 3 只是通用的 Promise allSettled 错误聚合工具，不是该关系规则本身。",
+ "impact": "同一份 to-many 输入在 core 与 fields-document 中会得到不同校验结果或返回结构，导致文档字段拒绝 set 或写入结果不一致。",
+ "judged_at": "2026-12-22T12:59:18Z",
+ "key": "6b1560ba017b9f78",
+ "model": "group/standard",
+ "prompt_sha": "2c2b6a46d7615a024ce3af66b75393b36278a127",
+ "severity": "high",
+ "title": "to-many 关联输入解析分叉",
+ "verdict": "fork",
+ "versions": {
+  "judge": 2
+ }
+}

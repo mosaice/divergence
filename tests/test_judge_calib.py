@@ -104,14 +104,11 @@ class JudgeCalibTest(unittest.TestCase):
         self.assertEqual(self.mod.verdict_to_label(
             {"verdict": "fork", "consistent": "yes"}), "consistent")
         self.assertEqual(self.mod.verdict_to_label(
-            {"verdict": "fork", "consistent": "unknown"}), "unsure")
+            {"verdict": "fork", "consistent": "unknown"}), "consistent")
         self.assertEqual(self.mod.verdict_to_label(
             {"verdict": "shared-shape"}), "not_fork")
         self.assertEqual(self.mod.verdict_to_label({"verdict": "unsure"}), "unsure")
 
-
-if __name__ == "__main__":
-    unittest.main()
 
 
 class CommittedArtifactsTest(unittest.TestCase):
@@ -128,7 +125,33 @@ class CommittedArtifactsTest(unittest.TestCase):
         report = json.load(open(os.path.join(
             root, "examples", "real", "consistency", "judge_calib", "report.json"),
             encoding="utf-8"))
-        self.assertFalse(report["verified"])
-        self.assertIn("缺端点", report["reason"])
+        self.assertTrue(report["verified"])
+        self.assertEqual(report["model"], "group/standard")
+        self.assertEqual(report["endpoint"], "http://127.0.0.1:3425/v1")
         self.assertEqual(report["prompt_sha"], provider.prompt_sha())
-        self.assertIsNone(report["c075"])
+        self.assertEqual(report["counts"]["judged"], 106)
+        self.assertEqual(report["counts"]["validate_passed"], 106)
+        self.assertEqual(report["per_split"]["union"]["agreement"], 73)
+        self.assertEqual(report["per_split"]["union"]["kappa"], 0.5213)
+        self.assertEqual(report["per_split"]["top10"]["agreement"], 46)
+        self.assertEqual(report["per_split"]["top10"]["kappa"], 0.649)
+        self.assertEqual(report["per_split"]["top10"]["inconsistent"]["precision"], 0.75)
+        self.assertEqual(report["per_split"]["top10"]["inconsistent"]["recall"], 0.9231)
+        self.assertEqual(report["per_split"]["indep50"]["agreement"], 29)
+        self.assertEqual(report["per_split"]["indep50"]["kappa"], 0.2527)
+        self.assertEqual(report["per_split"]["indep50"]["fork_binary"]["precision"], 0.2963)
+        self.assertEqual(report["c075"]["verdict"], "fork")
+        self.assertEqual(report["c075"]["consistent"], "no")
+        self.assertEqual(report["c075"]["judge"], "inconsistent")
+        self.assertGreaterEqual(len(report["c075"]["diff_points"]), 3)
+        jroot = os.path.join(root, "examples", "real", "consistency",
+                             "judge_calib", "judgments")
+        files = []
+        for dirpath, _dirs, names in os.walk(jroot):
+            files.extend(n for n in names if n.endswith(".json"))
+        self.assertEqual(len(files), 106)
+        self.assertTrue(os.path.isfile(os.path.join(
+            root, "examples", "real", "consistency", "judge_calib", "summary.md")))
+
+if __name__ == "__main__":
+    unittest.main()

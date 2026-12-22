@@ -1,0 +1,24 @@
+{
+ "bundle_sha": "095677e2f3caf4feb06347bd4dd01c50ef53debe",
+ "canonical": null,
+ "cid": "c026",
+ "confidence": "high",
+ "consistent": "unknown",
+ "evidence": [
+  "packages/desktop-client/src/components/budget/goals/cleanupModel.ts:89-110 editorToCleanupDef 将 CleanupConfig 的 global/group 映射为 role=source/sink/overspend 的 CleanupTemplate 行",
+  "packages/desktop-client/src/components/budget/goals/cleanupToNotes.ts:3-26 cleanupToNotes 将同一组 role/groupId/weight 编码为 #cleanup 文本行，是输出序列化",
+  "packages/loot-core/src/server/api-automations.ts:610-660 cleanupToInternal 从外部 API 的 JSON 形状校验并构造 CleanupTemplate，输入形状与编辑器配置不同",
+  "packages/loot-core/src/server/budget/cleanup-template-notes.ts:68-100 负责笔记文本→ParsedCleanupRow 的解析",
+  "packages/loot-core/src/server/budget/cleanup-template-notes.ts:113-138 toCleanupTemplate 负责 ParsedCleanupRow→CleanupTemplate 的字段映射"
+ ],
+ "extra_reads": 0,
+ "fact": "这 5 个成员都在不同表示形式之间搬运 CleanupTemplate 的 role/groupId/weight 字段：编辑器配置→模板行、模板行→#cleanup 笔记文本、外部 API JSON→模板行、笔记文本→ParsedCleanupRow→模板行。它们只是同一批字段的序列化/反序列化与形状转换，并非两处独立实现同一条换算或校验规则，因此不算同一业务规则的分叉。",
+ "judged_at": "2026-12-22T12:56:58Z",
+ "key": "23410bb1e070f628",
+ "model": "group/standard",
+ "prompt_sha": "2c2b6a46d7615a024ce3af66b75393b36278a127",
+ "verdict": "shared-shape",
+ "versions": {
+  "judge": 2
+ }
+}

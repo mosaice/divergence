@@ -47,12 +47,8 @@ def verdict_to_label(doc):
     """judge JSON → 与 eval 对齐的标签。"""
     verdict = doc.get("verdict")
     if verdict == "fork":
-        consistent = doc.get("consistent", "unknown")
-        if consistent == "no":
-            return "inconsistent"
-        if consistent == "yes":
-            return "consistent"
-        return "unsure"
+        # 校准口径（owner 定）：fork+no = inconsistent；其余 fork（yes/unknown）= consistent
+        return "inconsistent" if doc.get("consistent", "unknown") == "no" else "consistent"
     if verdict in ("shared-shape", "unrelated"):
         return "not_fork"
     return "unsure"
@@ -110,6 +106,182 @@ def _agreement(rows, results_by_id):
 def _is_c075(row):
     return row.get("repo") == "actual" and (
         row.get("cid") == "c075" or "c075" in (row.get("sources") or []))
+
+
+def _split_rows(rows, split):
+    if split == "union":
+        return list(rows)
+    source = "independent50" if split == "indep50" else split
+    return [r for r in rows if source in (r.get("sources") or [])]
+
+
+def _split_ref_label(row, split):
+    if split == "top10" and row.get("label_top10") in LABEL_VALUES:
+        return row.get("label_top10")
+    if split == "indep50" and row.get("label_independent50") in LABEL_VALUES:
+        return row.get("label_independent50")
+    return row.get("label")
+
+
+def _metrics(rows, docs, split):
+    n = len(rows)
+    ref, pred = [], []
+    for r in rows:
+        doc = docs.get((r.get("repo"), r.get("key"))) or {}
+        ref.append(_split_ref_label(r, split))
+        pred.append(verdict_to_label(doc))
+    agree = sum(1 for a, b in zip(ref, pred) if a == b)
+    labels = set(ref) | set(pred)
+    pe = sum((ref.count(l) / float(n)) * (pred.count(l) / float(n))
+             for l in labels) if n else 0.0
+    po = agree / float(n) if n else 0.0
+    kappa = None if pe == 1.0 else (1.0 if pe == 1.0 and po == 1.0 else round(
+        (po - pe) / (1.0 - pe), 4))
+    conf = {}
+    for a, b in zip(ref, pred):
+        key = "%s->%s" % (a, b)
+        conf[key] = conf.get(key, 0) + 1
+    tp = sum(1 for a, b in zip(ref, pred) if a == "inconsistent" and b == "inconsistent")
+    fp = sum(1 for a, b in zip(ref, pred) if a != "inconsistent" and b == "inconsistent")
+    fn = sum(1 for a, b in zip(ref, pred) if a == "inconsistent" and b != "inconsistent")
+    def _fork_ref(v):
+        return v in ("inconsistent", "consistent")
+    def _fork_pred(doc):
+        return doc.get("verdict") == "fork"
+    docs2 = [docs.get((r.get("repo"), r.get("key"))) or {} for r in rows]
+    f_agree = sum(1 for r, doc in zip(ref, docs2) if _fork_ref(r) == _fork_pred(doc))
+    f_tp = sum(1 for r, doc in zip(ref, docs2) if _fork_ref(r) and _fork_pred(doc))
+    f_fp = sum(1 for r, doc in zip(ref, docs2) if not _fork_ref(r) and _fork_pred(doc))
+    f_fn = sum(1 for r, doc in zip(ref, docs2) if _fork_ref(r) and not _fork_pred(doc))
+    return {
+        "total": n,
+        "agreement": agree,
+        "agree_rate": round(po, 4),
+        "kappa": kappa,
+        "confusion": {k: conf[k] for k in sorted(conf)},
+        "inconsistent": {
+            "ref": ref.count("inconsistent"), "judge": pred.count("inconsistent"),
+            "tp": tp, "fp": fp, "fn": fn,
+            "precision": round(tp / float(tp + fp), 4) if tp + fp else None,
+            "recall": round(tp / float(tp + fn), 4) if tp + fn else None,
+        },
+        "fork_binary": {
+            "agreement": f_agree,
+            "agree_rate": round(f_agree / float(n), 4) if n else None,
+            "ref_fork": sum(1 for r in ref if _fork_ref(r)),
+            "judge_fork": sum(1 for d in docs2 if _fork_pred(d)),
+            "tp": f_tp, "fp": f_fp, "fn": f_fn,
+            "precision": round(f_tp / float(f_tp + f_fp), 4) if f_tp + f_fp else None,
+            "recall": round(f_tp / float(f_tp + f_fn), 4) if f_tp + f_fn else None,
+        },
+    }
+
+
+def analyze_judgments(rows, docs, endpoint="", model="", prompt_sha=None,
+                      context=15):
+    """对已保存的 50-judge JSON 做参照校准（不重新调模型）。"""
+    prompt_sha = prompt_sha or provider.prompt_sha()
+    model = model or ""
+    models, shas, missing, validate_passed, errors = set(), set(), [], 0, []
+    details = []
+    for row in rows:
+        pair = (row.get("repo"), row.get("key"))
+        doc = docs.get(pair)
+        rid = row.get("id") or "%s:%s" % pair
+        if not doc:
+            missing.append({"id": rid, "repo": row.get("repo"), "key": row.get("key")})
+            continue
+        if doc.get("model"):
+            models.add(doc["model"])
+        if doc.get("prompt_sha"):
+            shas.add(doc["prompt_sha"])
+        ok = True
+        try:
+            validate(doc, row.get("members") or [], context=context)
+            validate_passed += 1
+        except Invalid as exc:
+            ok = False
+            errors.append({"id": rid, "error": str(exc)})
+        details.append({
+            "id": rid, "repo": row.get("repo"), "cid": row.get("cid"),
+            "key": row.get("key"), "sources": row.get("sources") or [],
+            "ref": _split_ref_label(row, "union"), "label": verdict_to_label(doc),
+            "verdict": doc.get("verdict"), "consistent": doc.get("consistent"),
+            "severity": doc.get("severity"), "validate": ok,
+        })
+    if len(models) == 1 and not model:
+        model = sorted(models)[0]
+    if len(shas) == 1:
+        prompt_sha = sorted(shas)[0]
+    splits = {}
+    for split in ("union", "top10", "indep50"):
+        splits[split] = _metrics(_split_rows(rows, split), docs, split)
+    disagreements = []
+    for r in rows:
+        pair = (r.get("repo"), r.get("key"))
+        doc = docs.get(pair) or {}
+        ref = _split_ref_label(r, "union")
+        got = verdict_to_label(doc)
+        if ref != got:
+            disagreements.append({
+                "repo": r.get("repo"), "cid": r.get("cid"), "key": r.get("key"),
+                "sources": r.get("sources") or [], "ref": ref, "judge": got,
+                "verdict": doc.get("verdict"), "consistent": doc.get("consistent"),
+                "note": r.get("note") or "",
+            })
+    c075 = None
+    for r in rows:
+        if _is_c075(r):
+            doc = docs.get((r.get("repo"), r.get("key")))
+            if doc:
+                c075 = {
+                    "repo": r.get("repo"), "cid": r.get("cid"), "key": r.get("key"),
+                    "ref": _split_ref_label(r, "union"),
+                    "judge": verdict_to_label(doc), "verdict": doc.get("verdict"),
+                    "consistent": doc.get("consistent"), "severity": doc.get("severity"),
+                    "title": doc.get("title"), "impact": doc.get("impact"),
+                    "diff_points": doc.get("diff_points") or [],
+                    "evidence": doc.get("evidence") or [],
+                    "model": doc.get("model"), "prompt_sha": doc.get("prompt_sha"),
+                }
+    counts = {
+        "manifest": len(rows),
+        "judged": len(details),
+        "failed": len(missing) + len(errors),
+        "validate_passed": validate_passed,
+        "validate_pass_rate": round(validate_passed / float(len(details)), 4)
+        if details else None,
+        "missing": len(missing),
+    }
+    return {
+        "verified": bool(details) and not missing and not errors,
+        "source": "saved_judgments",
+        "reason": "已用保存的 50-judge 判定核对（不重新调模型）" if details else "无判定",
+        "model": model,
+        "model_note": "magpie 路由组；owner 预期上游 deepseek-v4.1；保存响应未含上游模型名",
+        "prompt_sha": prompt_sha,
+        "endpoint": endpoint,
+        "counts": counts,
+        "tokens": {"prompt": None, "completion": None, "total": None,
+                   "note": "保存的 verdict 未含 usage；真实运行 report 由 judge_calib 直接调用统计"},
+        "elapsed_sec": None,
+        "confusion": splits["union"]["confusion"],
+        "per_split": splits,
+        "per_repo_top10": {
+            repo: {
+                "agreement": _metrics(
+                    [r for r in rows if r.get("repo") == repo
+                     and "top10" in (r.get("sources") or [])], docs, "top10")["agreement"],
+                "total": len([r for r in rows if r.get("repo") == repo
+                              and "top10" in (r.get("sources") or [])]),
+            } for repo in sorted({r.get("repo") for r in rows})
+        },
+        "c075": c075,
+        "disagreements": disagreements,
+        "missing_bundles": missing,
+        "errors": errors,
+        "rows": details,
+    }
 
 
 def run_calibration(rows, work_root, endpoint="", model="", api_key="",
@@ -233,6 +405,9 @@ def main(argv=None):
     ap.add_argument("--context", type=int, default=15)
     ap.add_argument("--out")
     ap.add_argument("--limit", type=int, default=0)
+    ap.add_argument("--judgments-root", default="",
+                    help="已保存的 <repo>/.divergence/work/50-judge 根（不重新调模型）")
+    ap.add_argument("--endpoint-note", default="")
     args = ap.parse_args(argv)
     try:
         rows = load_manifest(args.manifest)
@@ -241,10 +416,21 @@ def main(argv=None):
         return 2
     if args.limit > 0:
         rows = rows[:args.limit]
-    report = run_calibration(
-        rows, args.work_root, endpoint=args.endpoint, model=args.model,
-        api_key=os.environ.get(args.api_key_env, ""), timeout=args.timeout,
-        context=args.context)
+    if args.judgments_root:
+        docs = {}
+        for row in rows:
+            p = os.path.join(args.judgments_root, row["repo"], ".divergence", "work",
+                             "50-judge", row["key"] + ".json")
+            if os.path.isfile(p):
+                with open(p, encoding="utf-8") as fh:
+                    docs[(row["repo"], row["key"])] = json.load(fh)
+        report = analyze_judgments(rows, docs, endpoint=args.endpoint_note,
+                                   model=args.model, context=args.context)
+    else:
+        report = run_calibration(
+            rows, args.work_root, endpoint=args.endpoint, model=args.model,
+            api_key=os.environ.get(args.api_key_env, ""), timeout=args.timeout,
+            context=args.context)
     text = json.dumps(report, ensure_ascii=False, sort_keys=True, indent=1) + "\n"
     if args.out:
         parent = os.path.dirname(os.path.abspath(args.out))

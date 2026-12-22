@@ -1,36 +1,2251 @@
 {
- "agreement": {
-  "agree": 0,
-  "agree_rate": null,
-  "common": 0,
-  "kappa": null
+ "c075": {
+  "cid": "c075",
+  "consistent": "no",
+  "diff_points": [
+   {
+    "a": {
+     "ref": "packages/desktop-client/src/util/error.ts:243",
+     "result": "'We had an unknown problem opening \"<id>\".'"
+    },
+    "b": {
+     "ref": "packages/loot-core/src/shared/errors.ts:162",
+     "result": "getSchemaMismatchError() 的 schema 不匹配提示"
+    },
+    "when": "error='invalid-schema' 且 meta 表示数据库 schema 不匹配"
+   },
+   {
+    "a": {
+     "ref": "packages/desktop-client/src/util/error.ts:243",
+     "result": "'We had an unknown problem opening \"<id>\".'"
+    },
+    "b": {
+     "ref": "packages/loot-core/src/shared/errors.ts:178",
+     "result": "提示本地副本与服务器不同步、需删除数据目录后重新下载"
+    },
+    "when": "error='out-of-sync'"
+   },
+   {
+    "a": {
+     "ref": "packages/desktop-client/src/util/error.ts:235",
+     "result": "getOpfsUnavailableError(id) 文案，并在有 browserError 时追加浏览器报错；结尾为“delete this copy and download it again”"
+    },
+    "b": {
+     "ref": "packages/loot-core/src/shared/errors.ts:172",
+     "result": "固定文案，结尾为“otherwise delete this copy and download the budget again”，且不追加 browserError"
+    },
+    "when": "error='opfs-unavailable' 且带 browserError"
+   }
+  ],
+  "evidence": [
+   "packages/desktop-client/src/util/error.ts:209 desktop 版只对 out-of-sync-migrations/out-of-sync-data 返回版本不兼容提示，无 invalid-schema/out-of-sync 分支",
+   "packages/loot-core/src/shared/errors.ts:162 core 版对 invalid-schema + isDatabaseSchemaMismatch(meta) 走 getSchemaMismatchError()",
+   "packages/loot-core/src/shared/errors.ts:178 core 版单独处理 'out-of-sync'，desktop 版无对应分支",
+   "packages/desktop-client/src/util/error.ts:235 opfs-unavailable 走 getOpfsUnavailableError(id)，与 core 版 :172 的固定文案不同"
+  ],
+  "impact": "同一错误码（invalid-schema 且 schema 不匹配、out-of-sync、opfs-unavailable 的细节）在 core 与桌面端映射出不同文案，用户看到错误提示与实际原因不符。",
+  "judge": "inconsistent",
+  "key": "33457f0245d66fa0",
+  "model": "group/standard",
+  "prompt_sha": "2c2b6a46d7615a024ce3af66b75393b36278a127",
+  "ref": "inconsistent",
+  "repo": "actual",
+  "severity": "high",
+  "title": "两条 getSyncError 分支覆盖不一致",
+  "verdict": "fork"
  },
- "avg_sec": null,
- "c075": null,
- "confusion": {},
- "elapsed_sec": 0.0,
- "endpoint_configured": false,
- "errors": [],
- "judged": 0,
- "manifest": {
-  "labels": {
-   "consistent": 28,
-   "inconsistent": 14,
-   "not_fork": 64
+ "confusion": {
+  "consistent->consistent": 25,
+  "consistent->inconsistent": 3,
+  "inconsistent->inconsistent": 13,
+  "inconsistent->not_fork": 1,
+  "not_fork->consistent": 21,
+  "not_fork->inconsistent": 8,
+  "not_fork->not_fork": 35
+ },
+ "counts": {
+  "failed": 0,
+  "judged": 106,
+  "manifest": 106,
+  "missing": 0,
+  "validate_pass_rate": 1.0,
+  "validate_passed": 106
+ },
+ "disagreements": [
+  {
+   "cid": "c002",
+   "consistent": null,
+   "judge": "not_fork",
+   "key": "5659892a0d3d1a67",
+   "note": "R-A/R-C：两条同名 __init__(admin_email/plugin.py:168 与 user_email/plugin.py:345)同为从配置构造 EmailConfig，但 admin 经 _parse_email_config_or_get_default 回退 settings 默认值并置空 username/password，user 直接读 dict 无回退，同输入结果不同；send_email/validate_* 为组污染",
+   "ref": "inconsistent",
+   "repo": "saleor",
+   "sources": [
+    "top10"
+   ],
+   "verdict": "shared-shape"
   },
-  "total": 106
- },
+  {
+   "cid": "c005",
+   "consistent": "no",
+   "judge": "inconsistent",
+   "key": "016beb7f8617ea06",
+   "note": "R-A/R-C：_calculate_checkout_shipping(avatax/plugin.py:256) 与 _calculate_order_shipping(avatax/plugin.py:604) 同规则，JPY 特例(currency=='JPY' and prices_entered_with_tax)、net=lineAmount-discount、gross=net+tax 均一致；append_shipping_to_data/_get_checkout_discount_amount/convert_response_lines_list_to_dict 为组污染",
+   "ref": "consistent",
+   "repo": "saleor",
+   "sources": [
+    "top10"
+   ],
+   "verdict": "fork"
+  },
+  {
+   "cid": "c007",
+   "consistent": "yes",
+   "judge": "consistent",
+   "key": "d02805938c3fe72a",
+   "note": "_restore_assigned_delivery_as_valid(410) 与 _invalidate_assigned_delivery(427) 是镜像的相反操作(is_valid=True vs False)，先删同键 sibling 的逻辑相同但目标值相反，属按用途不同而非同规则分歧；models.py:90 shipping_method_id property 为组污染",
+   "ref": "not_fork",
+   "repo": "saleor",
+   "sources": [
+    "top10"
+   ],
+   "verdict": "fork"
+  },
+  {
+   "cid": "c018",
+   "consistent": "no",
+   "judge": "inconsistent",
+   "key": "09452a99d2d3f0a7",
+   "note": "core/validators/file.py:206-218 与 thumbnail/validators.py:28-36 用相同 getexif 异常元组与相同错误消息校验 EXIF，差异仅在 GraphQL 层包成 {field_name: ValidationError} 与 error_class.INVALID.value。",
+   "ref": "consistent",
+   "repo": "saleor",
+   "sources": [
+    "independent50"
+   ],
+   "verdict": "fork"
+  },
+  {
+   "cid": "c032",
+   "consistent": "yes",
+   "judge": "consistent",
+   "key": "c7b9000413bf4e8a",
+   "note": "csv/notifications.py:32-40 与 :52-59 分别构造 CSV_EXPORT_SUCCESS/CSV_EXPORT_FAILED 通知 payload（失败无 csv_link），types.py:97-103 是权限校验，非同一规则。",
+   "ref": "not_fork",
+   "repo": "saleor",
+   "sources": [
+    "independent50"
+   ],
+   "verdict": "fork"
+  },
+  {
+   "cid": "c682",
+   "consistent": "no",
+   "judge": "inconsistent",
+   "key": "c60bca20f9e598bd",
+   "note": "checkout/calculations.py:724-754 与 order/calculations.py:578-637 同名 _apply_tax_data 分别作用于 checkout/order 不同模型（后者还计算 undiscounted 与 unit price），属跨领域并行实现。",
+   "ref": "not_fork",
+   "repo": "saleor",
+   "sources": [
+    "independent50"
+   ],
+   "verdict": "fork"
+  },
+  {
+   "cid": "c003",
+   "consistent": "yes",
+   "judge": "consistent",
+   "key": "16cea7749c44f230",
+   "note": "abstract_models.py 的 clean(288 去空白+邮编校验)、salutation(351)、name(360) 与 customer/forms.py:322 __init__、core/compat.py:54 existing_user_fields 语义各异，仅共享 first_name/last_name 常见字段，非同规则",
+   "ref": "not_fork",
+   "repo": "oscar",
+   "sources": [
+    "top10"
+   ],
+   "verdict": "fork"
+  },
+  {
+   "cid": "c005",
+   "consistent": "yes",
+   "judge": "consistent",
+   "key": "3bbe051a39346b78",
+   "note": "仲裁: validate_shipping_event 与 validate_payment_event 分别校验不同事件域（is_shipping_event_permitted vs is_payment_event_permitted，异常类不同），按事件类型并行 API，不算同规则",
+   "ref": "not_fork",
+   "repo": "oscar",
+   "sources": [
+    "top10"
+   ],
+   "verdict": "fork"
+  },
+  {
+   "cid": "c009",
+   "consistent": "yes",
+   "judge": "consistent",
+   "key": "f8921d0571176bdd",
+   "note": "四个 send_*_email 是不同事件(CustomerDispatcher 的 password_reset/registration/email_changed/password_changed 方法不同，extra_context 键不同)，属按事件并行的实现(R-C)，仅共享构造 context+调用 dispatcher 的形状",
+   "ref": "not_fork",
+   "repo": "oscar",
+   "sources": [
+    "top10"
+   ],
+   "verdict": "fork"
+  },
+  {
+   "cid": "c012",
+   "consistent": "yes",
+   "judge": "consistent",
+   "key": "57014af964eb5c18",
+   "note": "get_messages、__str__、send_email_messages、dispatch_direct_messages、dispatch_user_messages 分属通信模块的不同职责，仅共享 messages/subject 字段。",
+   "ref": "not_fork",
+   "repo": "oscar",
+   "sources": [
+    "independent50"
+   ],
+   "verdict": "fork"
+  },
+  {
+   "cid": "c132",
+   "consistent": "yes",
+   "judge": "consistent",
+   "key": "3e2f4ce501469d93",
+   "note": "abstract_models.py:633-727 的 clean_multibuy/clean_shipping_* 是按 benefit.type 分派的并列校验器，条件各不相同，_effective_max_affected_items(:773-778) 又是另一规则。",
+   "ref": "not_fork",
+   "repo": "oscar",
+   "sources": [
+    "independent50"
+   ],
+   "verdict": "fork"
+  },
+  {
+   "cid": "c012",
+   "consistent": "yes",
+   "judge": "consistent",
+   "key": "cb2a34e2db27ec42",
+   "note": "not_equal_to 在 api/checks.py:293 与各 backend/builtin_checks.py 是工厂加跨后端并行内置检查注册，base/builtin_checks.py:24-26 为 NotImplementedError 桩。",
+   "ref": "not_fork",
+   "repo": "pandera",
+   "sources": [
+    "independent50"
+   ],
+   "verdict": "fork"
+  },
+  {
+   "cid": "c030",
+   "consistent": "no",
+   "judge": "inconsistent",
+   "key": "157bb607a5473818",
+   "note": "failure_cases_metadata 在 7 个 backend/*/base.py 是跨后端并行实现（pyspark/base.py:124-135 甚至直接返回 None/空 counts），属规则排除的跨后端并行。",
+   "ref": "not_fork",
+   "repo": "pandera",
+   "sources": [
+    "independent50"
+   ],
+   "verdict": "fork"
+  },
+  {
+   "cid": "c144",
+   "consistent": "yes",
+   "judge": "consistent",
+   "key": "b4247ca58c259015",
+   "note": "ibis/base.py:169-215 的 drop_invalid_rows 过滤无效行，ibis/checks.py:59-122 的 apply 执行检查，虽共用 POSITIONAL_JOIN_BACKENDS 与位置 join 逻辑但规则不同。",
+   "ref": "not_fork",
+   "repo": "pandera",
+   "sources": [
+    "independent50"
+   ],
+   "verdict": "fork"
+  },
+  {
+   "cid": "c165",
+   "consistent": "yes",
+   "judge": "consistent",
+   "key": "0f97c1b43ddc585d",
+   "note": "base/builtin_hypotheses.py:15-21 是 NotImplementedError 桩，pandas/builtin_hypotheses.py:7-26 与 :29-45 分别是 two_sample_ttest 与 one_sample_ttest，非同一规则。",
+   "ref": "not_fork",
+   "repo": "pandera",
+   "sources": [
+    "independent50"
+   ],
+   "verdict": "fork"
+  },
+  {
+   "cid": "c201",
+   "consistent": "yes",
+   "judge": "consistent",
+   "key": "2e481a7ae8d30512",
+   "note": "function_dispatch.py:36-44 的 __name__/__str__/__repr__ 同为返回 self._name 的协议别名，register(:16-21) 是注册逻辑，非业务规则多处实现。",
+   "ref": "not_fork",
+   "repo": "pandera",
+   "sources": [
+    "independent50"
+   ],
+   "verdict": "fork"
+  },
+  {
+   "cid": "c010",
+   "consistent": "yes",
+   "judge": "consistent",
+   "key": "cdbed04282e4859b",
+   "note": "仲裁: envelope/tracking 的 useBudgetMonthMenu 是按预算类型并行的菜单实现，envelope 多 cleanup-goal-template 属类型能力差异；R-C 按类型不同不算同规则",
+   "ref": "not_fork",
+   "repo": "actual",
+   "sources": [
+    "top10"
+   ],
+   "verdict": "fork"
+  },
+  {
+   "cid": "c291",
+   "consistent": "no",
+   "judge": "inconsistent",
+   "key": "ba09bad79a9e999a",
+   "note": "populateDefaultFilesystem 在 fs.legacy.ts:293-316 与 fs.web.ts:182-204 是两套 fs 后端的并行实现（eager _writeFile 对 lazyFiles 注册），属规则排除的跨后端并行。",
+   "ref": "not_fork",
+   "repo": "actual",
+   "sources": [
+    "independent50"
+   ],
+   "verdict": "fork"
+  },
+  {
+   "cid": "c776",
+   "consistent": "no",
+   "judge": "inconsistent",
+   "key": "0a699c2562268be3",
+   "note": "populateFileHierarchy 在 fs.legacy.ts:318-331 与 fs.web.ts:206-217 是两套 fs 后端并行实现（Emscripten FS + _createPersistedFile 对 memfs.writeFile），属规则排除的跨后端并行。",
+   "ref": "not_fork",
+   "repo": "actual",
+   "sources": [
+    "independent50"
+   ],
+   "verdict": "fork"
+  },
+  {
+   "cid": "c001",
+   "consistent": "no",
+   "judge": "inconsistent",
+   "key": "fc7c54707a0ee202",
+   "note": "bigInt/bytes/decimal/float/integer/text/timestamp 的 controller 是按字段类型的并行实现：校验规则按类型而变(bigInt 用 BigInt 与 !==undefined 边界、decimal 查 isFinite、float parseFloat、text 查 length/match)、filter 操作符集也不同，属 R-C 按类型本就不同；仅共享 FieldController 形状",
+   "ref": "not_fork",
+   "repo": "keystone",
+   "sources": [
+    "independent50",
+    "top10"
+   ],
+   "verdict": "fork"
+  },
+  {
+   "cid": "c003",
+   "consistent": "yes",
+   "judge": "consistent",
+   "key": "452ff58beea8f3f3",
+   "note": "四处都围绕 AND/OR/NOT 组合符但操作不同：filters.ts:19 isConditionalFilterOperator 判定关键字、field-assertions.ts:47 禁止字段重名抛错、queries/resolvers.ts:91 traverseWhere 递归收集字段、where-inputs.ts:114 resolveWhereInput 递归生成 Prisma 过滤；仅共享字面量，非同规则",
+   "ref": "not_fork",
+   "repo": "keystone",
+   "sources": [
+    "top10"
+   ],
+   "verdict": "fork"
+  },
+  {
+   "cid": "c009",
+   "consistent": "yes",
+   "judge": "consistent",
+   "key": "0f039f7d2b06a05c",
+   "note": "仲裁: cloudinary 与 multipart image controller 是不同存储后端的并行实现（RULES 明确跨后端并行不算同规则）",
+   "ref": "not_fork",
+   "repo": "keystone",
+   "sources": [
+    "top10"
+   ],
+   "verdict": "fork"
+  },
+  {
+   "cid": "c021",
+   "consistent": "yes",
+   "judge": "consistent",
+   "key": "52f0a60de67cd9e1",
+   "note": "writeAdminFile、generateAdminUI、doesConfigExist、readFileOrUndefined、fileExists、applyMigrations 仅共享 ENOENT 容错与 Path 操作，职责各异。",
+   "ref": "not_fork",
+   "repo": "keystone",
+   "sources": [
+    "independent50"
+   ],
+   "verdict": "fork"
+  },
+  {
+   "cid": "c036",
+   "consistent": "yes",
+   "judge": "consistent",
+   "key": "5dbe28f224c7040c",
+   "note": "system.ts:11-13 的 getBuiltPrismaModulePath 返回 .keystone/prisma.js 路径，esbuild.ts:147-155 的 getEsbuildPrismaConfig 构造构建配置，仅共享同一路径字面量。",
+   "ref": "not_fork",
+   "repo": "keystone",
+   "sources": [
+    "independent50"
+   ],
+   "verdict": "fork"
+  },
+  {
+   "cid": "c001",
+   "consistent": "no",
+   "judge": "inconsistent",
+   "key": "72e0fc507d7f435e",
+   "note": "仲裁: AutoSaveIndicator 是跨 UI 主题并行实现，RULES 明确不算同规则；ui-tests 为污染",
+   "ref": "not_fork",
+   "repo": "refine",
+   "sources": [
+    "top10"
+   ],
+   "verdict": "fork"
+  },
+  {
+   "cid": "c003",
+   "consistent": "yes",
+   "judge": "consistent",
+   "key": "51c53528f76a7225",
+   "note": "useCreate/useCreateMany/useDelete/useDeleteMany/useUpdate/useUpdateMany 是按操作(single/many、create/update/delete)并行的数据 hook，mutationFn、乐观更新、失效与通知规则按操作本就不同(R-C)；useForm(hooks/form/index.ts:60) 是编排层，属组污染",
+   "ref": "not_fork",
+   "repo": "refine",
+   "sources": [
+    "top10"
+   ],
+   "verdict": "fork"
+  },
+  {
+   "cid": "c005",
+   "consistent": "yes",
+   "judge": "consistent",
+   "key": "b22502a54336d804",
+   "note": "getWantedWithPreferredWildcard(cli/check-updates:84) 处理版本通配符，与 MUI 操作符转换无关；transformCrudOperatorToMuiOperator(dataGrid:102) 与 transformMuiOperatorToCrudOperator(35) 是互逆方向且签名不同(前者按 columnType 分支)，按用途不同非同规则",
+   "ref": "not_fork",
+   "repo": "refine",
+   "sources": [
+    "top10"
+   ],
+   "verdict": "fork"
+  },
+  {
+   "cid": "c008",
+   "consistent": "no",
+   "judge": "inconsistent",
+   "key": "9edcb35d16238e24",
+   "note": "仲裁: CodeViewerComponent 是跨 UI 主题并行实现，RULES 明确不算同规则",
+   "ref": "not_fork",
+   "repo": "refine",
+   "sources": [
+    "top10"
+   ],
+   "verdict": "fork"
+  },
+  {
+   "cid": "c012",
+   "consistent": "no",
+   "judge": "inconsistent",
+   "key": "3e5e78ed663053e9",
+   "note": "8 个 renderer 是 chakra-ui/headless/mantine/mui 四套 UI 主题 × create/edit 的并行代码生成实现，规则明确排除跨 UI 主题并行。",
+   "ref": "not_fork",
+   "repo": "refine",
+   "sources": [
+    "independent50"
+   ],
+   "verdict": "fork"
+  },
+  {
+   "cid": "c014",
+   "consistent": "no",
+   "judge": "inconsistent",
+   "key": "932ee8fd256a0010",
+   "note": "仲裁: graphql 与 nestjs-query 两处 getOperationFields 同规则同体 -> 一致；hasura 为 provider 特化 + 组污染（R-A/R-C）",
+   "ref": "consistent",
+   "repo": "refine",
+   "sources": [
+    "independent50"
+   ],
+   "verdict": "fork"
+  },
+  {
+   "cid": "c028",
+   "consistent": "yes",
+   "judge": "consistent",
+   "key": "1dcf216f1bb4182c",
+   "note": "base-example/routes/posts/create.tsx:45 与 edit.tsx:67 共享 title/content/status 表单字段，但分别是新建与编辑流程（编辑含 autoSave、category 与加载态）。",
+   "ref": "not_fork",
+   "repo": "refine",
+   "sources": [
+    "independent50"
+   ],
+   "verdict": "fork"
+  },
+  {
+   "cid": "c036",
+   "consistent": "yes",
+   "judge": "consistent",
+   "key": "bd660001efa5b012",
+   "note": "devtools/src/utilities/index.ts:22-91 的 getPanelPosition/getMaxPanelWidth/getMaxPanelHeight 计算面板几何，sheet.tsx:47-82 的 SheetContent 渲染抽屉，仅共享 placement 方向常量。",
+   "ref": "not_fork",
+   "repo": "refine",
+   "sources": [
+    "independent50"
+   ],
+   "verdict": "fork"
+  },
+  {
+   "cid": "c044",
+   "consistent": "yes",
+   "judge": "consistent",
+   "key": "15296017547ee323",
+   "note": "mantine auth 四个页面组件（forgotPassword:43、login:42、register:38、updatePassword:39）共享布局与邮箱正则 /^\\S+@\\S+$/，但对应不同认证流程。",
+   "ref": "not_fork",
+   "repo": "refine",
+   "sources": [
+    "independent50"
+   ],
+   "verdict": "fork"
+  }
+ ],
+ "elapsed_sec": null,
+ "endpoint": "http://127.0.0.1:3425/v1",
+ "errors": [],
  "missing_bundles": [],
- "model": "",
- "prompt_sha": "2c2b6a46d7615a024ce3af66b75393b36278a127",
- "reason": "judge 未验证（缺端点）",
- "rows": [],
- "tokens": {
-  "completion": 0,
-  "prompt": 0,
-  "total": 0
+ "model": "group/standard",
+ "model_note": "magpie 路由组；owner 预期上游 deepseek-v4.1；保存响应未含上游模型名",
+ "per_repo_top10": {
+  "actual": {
+   "agreement": 9,
+   "total": 10
+  },
+  "keystone": {
+   "agreement": 7,
+   "total": 10
+  },
+  "oscar": {
+   "agreement": 7,
+   "total": 10
+  },
+  "pandera": {
+   "agreement": 10,
+   "total": 10
+  },
+  "refine": {
+   "agreement": 6,
+   "total": 10
+  },
+  "saleor": {
+   "agreement": 7,
+   "total": 10
+  }
  },
- "validate_pass_rate": null,
- "validate_passed": 0,
- "verified": false
+ "per_split": {
+  "indep50": {
+   "agree_rate": 0.58,
+   "agreement": 29,
+   "confusion": {
+    "consistent->consistent": 5,
+    "consistent->inconsistent": 2,
+    "inconsistent->inconsistent": 1,
+    "not_fork->consistent": 12,
+    "not_fork->inconsistent": 7,
+    "not_fork->not_fork": 23
+   },
+   "fork_binary": {
+    "agree_rate": 0.62,
+    "agreement": 31,
+    "fn": 0,
+    "fp": 19,
+    "judge_fork": 27,
+    "precision": 0.2963,
+    "recall": 1.0,
+    "ref_fork": 8,
+    "tp": 8
+   },
+   "inconsistent": {
+    "fn": 0,
+    "fp": 9,
+    "judge": 10,
+    "precision": 0.1,
+    "recall": 1.0,
+    "ref": 1,
+    "tp": 1
+   },
+   "kappa": 0.2527,
+   "total": 50
+  },
+  "top10": {
+   "agree_rate": 0.7667,
+   "agreement": 46,
+   "confusion": {
+    "consistent->consistent": 20,
+    "consistent->inconsistent": 1,
+    "inconsistent->inconsistent": 12,
+    "inconsistent->not_fork": 1,
+    "not_fork->consistent": 9,
+    "not_fork->inconsistent": 3,
+    "not_fork->not_fork": 14
+   },
+   "fork_binary": {
+    "agree_rate": 0.7833,
+    "agreement": 47,
+    "fn": 1,
+    "fp": 12,
+    "judge_fork": 45,
+    "precision": 0.7333,
+    "recall": 0.9706,
+    "ref_fork": 34,
+    "tp": 33
+   },
+   "inconsistent": {
+    "fn": 1,
+    "fp": 4,
+    "judge": 16,
+    "precision": 0.75,
+    "recall": 0.9231,
+    "ref": 13,
+    "tp": 12
+   },
+   "kappa": 0.649,
+   "total": 60
+  },
+  "union": {
+   "agree_rate": 0.6887,
+   "agreement": 73,
+   "confusion": {
+    "consistent->consistent": 25,
+    "consistent->inconsistent": 3,
+    "inconsistent->inconsistent": 13,
+    "inconsistent->not_fork": 1,
+    "not_fork->consistent": 21,
+    "not_fork->inconsistent": 8,
+    "not_fork->not_fork": 35
+   },
+   "fork_binary": {
+    "agree_rate": 0.717,
+    "agreement": 76,
+    "fn": 1,
+    "fp": 29,
+    "judge_fork": 70,
+    "precision": 0.5857,
+    "recall": 0.9762,
+    "ref_fork": 42,
+    "tp": 41
+   },
+   "inconsistent": {
+    "fn": 1,
+    "fp": 11,
+    "judge": 24,
+    "precision": 0.5417,
+    "recall": 0.9286,
+    "ref": 14,
+    "tp": 13
+   },
+   "kappa": 0.5213,
+   "total": 106
+  }
+ },
+ "prompt_sha": "2c2b6a46d7615a024ce3af66b75393b36278a127",
+ "reason": "已用保存的 50-judge 判定核对（不重新调模型）",
+ "rows": [
+  {
+   "cid": "c001",
+   "consistent": "yes",
+   "id": "saleor:c001",
+   "key": "6a9507ace0ef16bb",
+   "label": "consistent",
+   "ref": "consistent",
+   "repo": "saleor",
+   "severity": "low",
+   "sources": [
+    "top10"
+   ],
+   "validate": true,
+   "verdict": "fork"
+  },
+  {
+   "cid": "c002",
+   "consistent": null,
+   "id": "saleor:c002",
+   "key": "5659892a0d3d1a67",
+   "label": "not_fork",
+   "ref": "inconsistent",
+   "repo": "saleor",
+   "severity": null,
+   "sources": [
+    "top10"
+   ],
+   "validate": true,
+   "verdict": "shared-shape"
+  },
+  {
+   "cid": "c003",
+   "consistent": "yes",
+   "id": "saleor:c003",
+   "key": "d1ef5a8e5df378bb",
+   "label": "consistent",
+   "ref": "consistent",
+   "repo": "saleor",
+   "severity": "low",
+   "sources": [
+    "top10"
+   ],
+   "validate": true,
+   "verdict": "fork"
+  },
+  {
+   "cid": "c004",
+   "consistent": null,
+   "id": "saleor:c004",
+   "key": "2a94220c10585bdc",
+   "label": "not_fork",
+   "ref": "not_fork",
+   "repo": "saleor",
+   "severity": null,
+   "sources": [
+    "independent50",
+    "top10"
+   ],
+   "validate": true,
+   "verdict": "shared-shape"
+  },
+  {
+   "cid": "c005",
+   "consistent": "no",
+   "id": "saleor:c005",
+   "key": "016beb7f8617ea06",
+   "label": "inconsistent",
+   "ref": "consistent",
+   "repo": "saleor",
+   "severity": "medium",
+   "sources": [
+    "top10"
+   ],
+   "validate": true,
+   "verdict": "fork"
+  },
+  {
+   "cid": "c006",
+   "consistent": "no",
+   "id": "saleor:c006",
+   "key": "8c284348cec7fbb7",
+   "label": "inconsistent",
+   "ref": "inconsistent",
+   "repo": "saleor",
+   "severity": "high",
+   "sources": [
+    "top10"
+   ],
+   "validate": true,
+   "verdict": "fork"
+  },
+  {
+   "cid": "c007",
+   "consistent": "yes",
+   "id": "saleor:c007",
+   "key": "d02805938c3fe72a",
+   "label": "consistent",
+   "ref": "not_fork",
+   "repo": "saleor",
+   "severity": "low",
+   "sources": [
+    "top10"
+   ],
+   "validate": true,
+   "verdict": "fork"
+  },
+  {
+   "cid": "c008",
+   "consistent": "yes",
+   "id": "saleor:c008",
+   "key": "aa7767215752e96a",
+   "label": "consistent",
+   "ref": "consistent",
+   "repo": "saleor",
+   "severity": "low",
+   "sources": [
+    "top10"
+   ],
+   "validate": true,
+   "verdict": "fork"
+  },
+  {
+   "cid": "c009",
+   "consistent": null,
+   "id": "saleor:c009",
+   "key": "bd260259b51a6734",
+   "label": "not_fork",
+   "ref": "not_fork",
+   "repo": "saleor",
+   "severity": null,
+   "sources": [
+    "top10"
+   ],
+   "validate": true,
+   "verdict": "unrelated"
+  },
+  {
+   "cid": "c010",
+   "consistent": "yes",
+   "id": "saleor:c010",
+   "key": "45cbb8a5f522ef9b",
+   "label": "consistent",
+   "ref": "consistent",
+   "repo": "saleor",
+   "severity": "low",
+   "sources": [
+    "top10"
+   ],
+   "validate": true,
+   "verdict": "fork"
+  },
+  {
+   "cid": "c015",
+   "consistent": "unknown",
+   "id": "saleor:c015",
+   "key": "1f4aaf15ce9a321f",
+   "label": "not_fork",
+   "ref": "not_fork",
+   "repo": "saleor",
+   "severity": null,
+   "sources": [
+    "independent50"
+   ],
+   "validate": true,
+   "verdict": "shared-shape"
+  },
+  {
+   "cid": "c018",
+   "consistent": "no",
+   "id": "saleor:c018",
+   "key": "09452a99d2d3f0a7",
+   "label": "inconsistent",
+   "ref": "consistent",
+   "repo": "saleor",
+   "severity": "medium",
+   "sources": [
+    "independent50"
+   ],
+   "validate": true,
+   "verdict": "fork"
+  },
+  {
+   "cid": "c029",
+   "consistent": "yes",
+   "id": "saleor:c029",
+   "key": "7b566c6a40c2a14e",
+   "label": "consistent",
+   "ref": "consistent",
+   "repo": "saleor",
+   "severity": "low",
+   "sources": [
+    "independent50"
+   ],
+   "validate": true,
+   "verdict": "fork"
+  },
+  {
+   "cid": "c032",
+   "consistent": "yes",
+   "id": "saleor:c032",
+   "key": "c7b9000413bf4e8a",
+   "label": "consistent",
+   "ref": "not_fork",
+   "repo": "saleor",
+   "severity": "low",
+   "sources": [
+    "independent50"
+   ],
+   "validate": true,
+   "verdict": "fork"
+  },
+  {
+   "cid": "c036",
+   "consistent": "unknown",
+   "id": "saleor:c036",
+   "key": "40e472ad31ecc6b5",
+   "label": "consistent",
+   "ref": "consistent",
+   "repo": "saleor",
+   "severity": "medium",
+   "sources": [
+    "independent50"
+   ],
+   "validate": true,
+   "verdict": "fork"
+  },
+  {
+   "cid": "c156",
+   "consistent": "yes",
+   "id": "saleor:c156",
+   "key": "96277e7cab3ef976",
+   "label": "consistent",
+   "ref": "consistent",
+   "repo": "saleor",
+   "severity": "low",
+   "sources": [
+    "independent50"
+   ],
+   "validate": true,
+   "verdict": "fork"
+  },
+  {
+   "cid": "c682",
+   "consistent": "no",
+   "id": "saleor:c682",
+   "key": "c60bca20f9e598bd",
+   "label": "inconsistent",
+   "ref": "not_fork",
+   "repo": "saleor",
+   "severity": "medium",
+   "sources": [
+    "independent50"
+   ],
+   "validate": true,
+   "verdict": "fork"
+  },
+  {
+   "cid": "c001",
+   "consistent": null,
+   "id": "oscar:c001",
+   "key": "807a8a733ba57fb1",
+   "label": "not_fork",
+   "ref": "not_fork",
+   "repo": "oscar",
+   "severity": null,
+   "sources": [
+    "top10"
+   ],
+   "validate": true,
+   "verdict": "unrelated"
+  },
+  {
+   "cid": "c002",
+   "consistent": "no",
+   "id": "oscar:c002",
+   "key": "581e6613fd353695",
+   "label": "inconsistent",
+   "ref": "inconsistent",
+   "repo": "oscar",
+   "severity": "high",
+   "sources": [
+    "top10"
+   ],
+   "validate": true,
+   "verdict": "fork"
+  },
+  {
+   "cid": "c003",
+   "consistent": "yes",
+   "id": "oscar:c003",
+   "key": "16cea7749c44f230",
+   "label": "consistent",
+   "ref": "not_fork",
+   "repo": "oscar",
+   "severity": "low",
+   "sources": [
+    "top10"
+   ],
+   "validate": true,
+   "verdict": "fork"
+  },
+  {
+   "cid": "c004",
+   "consistent": "yes",
+   "id": "oscar:c004",
+   "key": "90ff5bebef6529b3",
+   "label": "not_fork",
+   "ref": "not_fork",
+   "repo": "oscar",
+   "severity": null,
+   "sources": [
+    "top10"
+   ],
+   "validate": true,
+   "verdict": "shared-shape"
+  },
+  {
+   "cid": "c005",
+   "consistent": "yes",
+   "id": "oscar:c005",
+   "key": "3bbe051a39346b78",
+   "label": "consistent",
+   "ref": "not_fork",
+   "repo": "oscar",
+   "severity": "low",
+   "sources": [
+    "top10"
+   ],
+   "validate": true,
+   "verdict": "fork"
+  },
+  {
+   "cid": "c006",
+   "consistent": "unknown",
+   "id": "oscar:c006",
+   "key": "8cedafc76a829412",
+   "label": "not_fork",
+   "ref": "not_fork",
+   "repo": "oscar",
+   "severity": null,
+   "sources": [
+    "top10"
+   ],
+   "validate": true,
+   "verdict": "shared-shape"
+  },
+  {
+   "cid": "c007",
+   "consistent": null,
+   "id": "oscar:c007",
+   "key": "b099cfb96519973d",
+   "label": "not_fork",
+   "ref": "not_fork",
+   "repo": "oscar",
+   "severity": null,
+   "sources": [
+    "top10"
+   ],
+   "validate": true,
+   "verdict": "shared-shape"
+  },
+  {
+   "cid": "c008",
+   "consistent": "unknown",
+   "id": "oscar:c008",
+   "key": "70f8791aadbadca1",
+   "label": "not_fork",
+   "ref": "not_fork",
+   "repo": "oscar",
+   "severity": null,
+   "sources": [
+    "top10"
+   ],
+   "validate": true,
+   "verdict": "shared-shape"
+  },
+  {
+   "cid": "c009",
+   "consistent": "yes",
+   "id": "oscar:c009",
+   "key": "f8921d0571176bdd",
+   "label": "consistent",
+   "ref": "not_fork",
+   "repo": "oscar",
+   "severity": "low",
+   "sources": [
+    "top10"
+   ],
+   "validate": true,
+   "verdict": "fork"
+  },
+  {
+   "cid": "c010",
+   "consistent": "unknown",
+   "id": "oscar:c010",
+   "key": "2525b5242d0c9acc",
+   "label": "not_fork",
+   "ref": "not_fork",
+   "repo": "oscar",
+   "severity": null,
+   "sources": [
+    "top10"
+   ],
+   "validate": true,
+   "verdict": "shared-shape"
+  },
+  {
+   "cid": "c012",
+   "consistent": "yes",
+   "id": "oscar:c012",
+   "key": "57014af964eb5c18",
+   "label": "consistent",
+   "ref": "not_fork",
+   "repo": "oscar",
+   "severity": "low",
+   "sources": [
+    "independent50"
+   ],
+   "validate": true,
+   "verdict": "fork"
+  },
+  {
+   "cid": "c014",
+   "consistent": "unknown",
+   "id": "oscar:c014",
+   "key": "6fc15cf853b2ce27",
+   "label": "not_fork",
+   "ref": "not_fork",
+   "repo": "oscar",
+   "severity": null,
+   "sources": [
+    "independent50"
+   ],
+   "validate": true,
+   "verdict": "shared-shape"
+  },
+  {
+   "cid": "c095",
+   "consistent": "unknown",
+   "id": "oscar:c095",
+   "key": "4ac8c53a428dd5ff",
+   "label": "not_fork",
+   "ref": "not_fork",
+   "repo": "oscar",
+   "severity": null,
+   "sources": [
+    "independent50"
+   ],
+   "validate": true,
+   "verdict": "unrelated"
+  },
+  {
+   "cid": "c096",
+   "consistent": "unknown",
+   "id": "oscar:c096",
+   "key": "d707ba05bf684ed8",
+   "label": "not_fork",
+   "ref": "not_fork",
+   "repo": "oscar",
+   "severity": null,
+   "sources": [
+    "independent50"
+   ],
+   "validate": true,
+   "verdict": "shared-shape"
+  },
+  {
+   "cid": "c124",
+   "consistent": "unknown",
+   "id": "oscar:c124",
+   "key": "5d4a78d86f667dc6",
+   "label": "not_fork",
+   "ref": "not_fork",
+   "repo": "oscar",
+   "severity": null,
+   "sources": [
+    "independent50"
+   ],
+   "validate": true,
+   "verdict": "shared-shape"
+  },
+  {
+   "cid": "c132",
+   "consistent": "yes",
+   "id": "oscar:c132",
+   "key": "3e2f4ce501469d93",
+   "label": "consistent",
+   "ref": "not_fork",
+   "repo": "oscar",
+   "severity": "low",
+   "sources": [
+    "independent50"
+   ],
+   "validate": true,
+   "verdict": "fork"
+  },
+  {
+   "cid": "c140",
+   "consistent": "unknown",
+   "id": "oscar:c140",
+   "key": "c3c0574d2b9a834e",
+   "label": "not_fork",
+   "ref": "not_fork",
+   "repo": "oscar",
+   "severity": null,
+   "sources": [
+    "independent50"
+   ],
+   "validate": true,
+   "verdict": "shared-shape"
+  },
+  {
+   "cid": "c566",
+   "consistent": "yes",
+   "id": "oscar:c566",
+   "key": "8b100d466c68cbc3",
+   "label": "not_fork",
+   "ref": "not_fork",
+   "repo": "oscar",
+   "severity": null,
+   "sources": [
+    "independent50"
+   ],
+   "validate": true,
+   "verdict": "shared-shape"
+  },
+  {
+   "cid": "c001",
+   "consistent": "yes",
+   "id": "pandera:c001",
+   "key": "51a562708eb38103",
+   "label": "consistent",
+   "ref": "consistent",
+   "repo": "pandera",
+   "severity": "low",
+   "sources": [
+    "top10"
+   ],
+   "validate": true,
+   "verdict": "fork"
+  },
+  {
+   "cid": "c002",
+   "consistent": "yes",
+   "id": "pandera:c002",
+   "key": "5e10f12121136c27",
+   "label": "consistent",
+   "ref": "consistent",
+   "repo": "pandera",
+   "severity": "low",
+   "sources": [
+    "top10"
+   ],
+   "validate": true,
+   "verdict": "fork"
+  },
+  {
+   "cid": "c003",
+   "consistent": "yes",
+   "id": "pandera:c003",
+   "key": "cd8c2ba0ae4955b6",
+   "label": "consistent",
+   "ref": "consistent",
+   "repo": "pandera",
+   "severity": "low",
+   "sources": [
+    "top10"
+   ],
+   "validate": true,
+   "verdict": "fork"
+  },
+  {
+   "cid": "c004",
+   "consistent": null,
+   "id": "pandera:c004",
+   "key": "e085bf4462aa0641",
+   "label": "not_fork",
+   "ref": "not_fork",
+   "repo": "pandera",
+   "severity": null,
+   "sources": [
+    "independent50",
+    "top10"
+   ],
+   "validate": true,
+   "verdict": "shared-shape"
+  },
+  {
+   "cid": "c005",
+   "consistent": "no",
+   "id": "pandera:c005",
+   "key": "036451578eeaab10",
+   "label": "inconsistent",
+   "ref": "inconsistent",
+   "repo": "pandera",
+   "severity": "high",
+   "sources": [
+    "independent50",
+    "top10"
+   ],
+   "validate": true,
+   "verdict": "fork"
+  },
+  {
+   "cid": "c006",
+   "consistent": "no",
+   "id": "pandera:c006",
+   "key": "c6a9acb016d68e9f",
+   "label": "inconsistent",
+   "ref": "inconsistent",
+   "repo": "pandera",
+   "severity": "high",
+   "sources": [
+    "top10"
+   ],
+   "validate": true,
+   "verdict": "fork"
+  },
+  {
+   "cid": "c007",
+   "consistent": "no",
+   "id": "pandera:c007",
+   "key": "4b5f59e2d02a09c9",
+   "label": "inconsistent",
+   "ref": "inconsistent",
+   "repo": "pandera",
+   "severity": "high",
+   "sources": [
+    "top10"
+   ],
+   "validate": true,
+   "verdict": "fork"
+  },
+  {
+   "cid": "c008",
+   "consistent": "yes",
+   "id": "pandera:c008",
+   "key": "f91d21091960f1b7",
+   "label": "consistent",
+   "ref": "consistent",
+   "repo": "pandera",
+   "severity": "low",
+   "sources": [
+    "top10"
+   ],
+   "validate": true,
+   "verdict": "fork"
+  },
+  {
+   "cid": "c009",
+   "consistent": "no",
+   "id": "pandera:c009",
+   "key": "7f21460bc0ac3f43",
+   "label": "inconsistent",
+   "ref": "inconsistent",
+   "repo": "pandera",
+   "severity": "high",
+   "sources": [
+    "top10"
+   ],
+   "validate": true,
+   "verdict": "fork"
+  },
+  {
+   "cid": "c010",
+   "consistent": "yes",
+   "id": "pandera:c010",
+   "key": "37641f3a73cb4ba0",
+   "label": "consistent",
+   "ref": "consistent",
+   "repo": "pandera",
+   "severity": "low",
+   "sources": [
+    "top10"
+   ],
+   "validate": true,
+   "verdict": "fork"
+  },
+  {
+   "cid": "c012",
+   "consistent": "yes",
+   "id": "pandera:c012",
+   "key": "cb2a34e2db27ec42",
+   "label": "consistent",
+   "ref": "not_fork",
+   "repo": "pandera",
+   "severity": "low",
+   "sources": [
+    "independent50"
+   ],
+   "validate": true,
+   "verdict": "fork"
+  },
+  {
+   "cid": "c028",
+   "consistent": "yes",
+   "id": "pandera:c028",
+   "key": "6405de8a119cefa4",
+   "label": "consistent",
+   "ref": "consistent",
+   "repo": "pandera",
+   "severity": "low",
+   "sources": [
+    "independent50"
+   ],
+   "validate": true,
+   "verdict": "fork"
+  },
+  {
+   "cid": "c030",
+   "consistent": "no",
+   "id": "pandera:c030",
+   "key": "157bb607a5473818",
+   "label": "inconsistent",
+   "ref": "not_fork",
+   "repo": "pandera",
+   "severity": "medium",
+   "sources": [
+    "independent50"
+   ],
+   "validate": true,
+   "verdict": "fork"
+  },
+  {
+   "cid": "c144",
+   "consistent": "yes",
+   "id": "pandera:c144",
+   "key": "b4247ca58c259015",
+   "label": "consistent",
+   "ref": "not_fork",
+   "repo": "pandera",
+   "severity": "low",
+   "sources": [
+    "independent50"
+   ],
+   "validate": true,
+   "verdict": "fork"
+  },
+  {
+   "cid": "c165",
+   "consistent": "yes",
+   "id": "pandera:c165",
+   "key": "0f97c1b43ddc585d",
+   "label": "consistent",
+   "ref": "not_fork",
+   "repo": "pandera",
+   "severity": "low",
+   "sources": [
+    "independent50"
+   ],
+   "validate": true,
+   "verdict": "fork"
+  },
+  {
+   "cid": "c201",
+   "consistent": "yes",
+   "id": "pandera:c201",
+   "key": "2e481a7ae8d30512",
+   "label": "consistent",
+   "ref": "not_fork",
+   "repo": "pandera",
+   "severity": "low",
+   "sources": [
+    "independent50"
+   ],
+   "validate": true,
+   "verdict": "fork"
+  },
+  {
+   "cid": "c001",
+   "consistent": "unknown",
+   "id": "actual:c001",
+   "key": "8196782bd0d25a66",
+   "label": "not_fork",
+   "ref": "not_fork",
+   "repo": "actual",
+   "severity": null,
+   "sources": [
+    "top10"
+   ],
+   "validate": true,
+   "verdict": "shared-shape"
+  },
+  {
+   "cid": "c002",
+   "consistent": "yes",
+   "id": "actual:c002",
+   "key": "02143c4493a94188",
+   "label": "consistent",
+   "ref": "consistent",
+   "repo": "actual",
+   "severity": "low",
+   "sources": [
+    "top10"
+   ],
+   "validate": true,
+   "verdict": "fork"
+  },
+  {
+   "cid": "c003",
+   "consistent": "yes",
+   "id": "actual:c003",
+   "key": "eb264747129b6705",
+   "label": "consistent",
+   "ref": "consistent",
+   "repo": "actual",
+   "severity": "low",
+   "sources": [
+    "top10"
+   ],
+   "validate": true,
+   "verdict": "fork"
+  },
+  {
+   "cid": "c004",
+   "consistent": "no",
+   "id": "actual:c004",
+   "key": "9699af0302cd7c20",
+   "label": "inconsistent",
+   "ref": "inconsistent",
+   "repo": "actual",
+   "severity": "medium",
+   "sources": [
+    "top10"
+   ],
+   "validate": true,
+   "verdict": "fork"
+  },
+  {
+   "cid": "c005",
+   "consistent": "yes",
+   "id": "actual:c005",
+   "key": "327a9781dff14644",
+   "label": "consistent",
+   "ref": "consistent",
+   "repo": "actual",
+   "severity": "low",
+   "sources": [
+    "top10"
+   ],
+   "validate": true,
+   "verdict": "fork"
+  },
+  {
+   "cid": "c006",
+   "consistent": "no",
+   "id": "actual:c006",
+   "key": "d3822e8a856e7f76",
+   "label": "inconsistent",
+   "ref": "inconsistent",
+   "repo": "actual",
+   "severity": "high",
+   "sources": [
+    "top10"
+   ],
+   "validate": true,
+   "verdict": "fork"
+  },
+  {
+   "cid": "c007",
+   "consistent": "yes",
+   "id": "actual:c007",
+   "key": "17f09903ecabd4c3",
+   "label": "consistent",
+   "ref": "consistent",
+   "repo": "actual",
+   "severity": "low",
+   "sources": [
+    "top10"
+   ],
+   "validate": true,
+   "verdict": "fork"
+  },
+  {
+   "cid": "c008",
+   "consistent": "no",
+   "id": "actual:c008",
+   "key": "116c8e9a0eb4794d",
+   "label": "inconsistent",
+   "ref": "inconsistent",
+   "repo": "actual",
+   "severity": "medium",
+   "sources": [
+    "top10"
+   ],
+   "validate": true,
+   "verdict": "fork"
+  },
+  {
+   "cid": "c009",
+   "consistent": "no",
+   "id": "actual:c009",
+   "key": "9bc47b580ab6f51d",
+   "label": "inconsistent",
+   "ref": "inconsistent",
+   "repo": "actual",
+   "severity": "high",
+   "sources": [
+    "top10"
+   ],
+   "validate": true,
+   "verdict": "fork"
+  },
+  {
+   "cid": "c010",
+   "consistent": "yes",
+   "id": "actual:c010",
+   "key": "cdbed04282e4859b",
+   "label": "consistent",
+   "ref": "not_fork",
+   "repo": "actual",
+   "severity": "low",
+   "sources": [
+    "top10"
+   ],
+   "validate": true,
+   "verdict": "fork"
+  },
+  {
+   "cid": "c026",
+   "consistent": "unknown",
+   "id": "actual:c026",
+   "key": "23410bb1e070f628",
+   "label": "not_fork",
+   "ref": "not_fork",
+   "repo": "actual",
+   "severity": null,
+   "sources": [
+    "independent50"
+   ],
+   "validate": true,
+   "verdict": "shared-shape"
+  },
+  {
+   "cid": "c029",
+   "consistent": "unknown",
+   "id": "actual:c029",
+   "key": "b4bd3f1e970baa2a",
+   "label": "not_fork",
+   "ref": "not_fork",
+   "repo": "actual",
+   "severity": null,
+   "sources": [
+    "independent50"
+   ],
+   "validate": true,
+   "verdict": "shared-shape"
+  },
+  {
+   "cid": "c075",
+   "consistent": "no",
+   "id": "actual:c075",
+   "key": "33457f0245d66fa0",
+   "label": "inconsistent",
+   "ref": "inconsistent",
+   "repo": "actual",
+   "severity": "high",
+   "sources": [
+    "independent50",
+    "c075"
+   ],
+   "validate": true,
+   "verdict": "fork"
+  },
+  {
+   "cid": "c291",
+   "consistent": "no",
+   "id": "actual:c291",
+   "key": "ba09bad79a9e999a",
+   "label": "inconsistent",
+   "ref": "not_fork",
+   "repo": "actual",
+   "severity": "high",
+   "sources": [
+    "independent50"
+   ],
+   "validate": true,
+   "verdict": "fork"
+  },
+  {
+   "cid": "c307",
+   "consistent": "unknown",
+   "id": "actual:c307",
+   "key": "fab9b573f3a879a0",
+   "label": "not_fork",
+   "ref": "not_fork",
+   "repo": "actual",
+   "severity": null,
+   "sources": [
+    "independent50"
+   ],
+   "validate": true,
+   "verdict": "unrelated"
+  },
+  {
+   "cid": "c374",
+   "consistent": "unknown",
+   "id": "actual:c374",
+   "key": "7653e0fe14ae86cf",
+   "label": "not_fork",
+   "ref": "not_fork",
+   "repo": "actual",
+   "severity": null,
+   "sources": [
+    "independent50"
+   ],
+   "validate": true,
+   "verdict": "shared-shape"
+  },
+  {
+   "cid": "c379",
+   "consistent": "unknown",
+   "id": "actual:c379",
+   "key": "6ac3ddf71c6a19d8",
+   "label": "not_fork",
+   "ref": "not_fork",
+   "repo": "actual",
+   "severity": null,
+   "sources": [
+    "independent50"
+   ],
+   "validate": true,
+   "verdict": "shared-shape"
+  },
+  {
+   "cid": "c776",
+   "consistent": "no",
+   "id": "actual:c776",
+   "key": "0a699c2562268be3",
+   "label": "inconsistent",
+   "ref": "not_fork",
+   "repo": "actual",
+   "severity": "medium",
+   "sources": [
+    "independent50"
+   ],
+   "validate": true,
+   "verdict": "fork"
+  },
+  {
+   "cid": "c001",
+   "consistent": "no",
+   "id": "keystone:c001",
+   "key": "fc7c54707a0ee202",
+   "label": "inconsistent",
+   "ref": "not_fork",
+   "repo": "keystone",
+   "severity": "medium",
+   "sources": [
+    "independent50",
+    "top10"
+   ],
+   "validate": true,
+   "verdict": "fork"
+  },
+  {
+   "cid": "c002",
+   "consistent": "no",
+   "id": "keystone:c002",
+   "key": "6b1560ba017b9f78",
+   "label": "inconsistent",
+   "ref": "inconsistent",
+   "repo": "keystone",
+   "severity": "high",
+   "sources": [
+    "top10"
+   ],
+   "validate": true,
+   "verdict": "fork"
+  },
+  {
+   "cid": "c003",
+   "consistent": "yes",
+   "id": "keystone:c003",
+   "key": "452ff58beea8f3f3",
+   "label": "consistent",
+   "ref": "not_fork",
+   "repo": "keystone",
+   "severity": "low",
+   "sources": [
+    "top10"
+   ],
+   "validate": true,
+   "verdict": "fork"
+  },
+  {
+   "cid": "c004",
+   "consistent": "yes",
+   "id": "keystone:c004",
+   "key": "754008065b63489c",
+   "label": "consistent",
+   "ref": "consistent",
+   "repo": "keystone",
+   "severity": "low",
+   "sources": [
+    "top10"
+   ],
+   "validate": true,
+   "verdict": "fork"
+  },
+  {
+   "cid": "c005",
+   "consistent": "yes",
+   "id": "keystone:c005",
+   "key": "cd4035f062653126",
+   "label": "consistent",
+   "ref": "consistent",
+   "repo": "keystone",
+   "severity": "low",
+   "sources": [
+    "top10"
+   ],
+   "validate": true,
+   "verdict": "fork"
+  },
+  {
+   "cid": "c006",
+   "consistent": "unknown",
+   "id": "keystone:c006",
+   "key": "7a3f9b16d95e6f6f",
+   "label": "not_fork",
+   "ref": "not_fork",
+   "repo": "keystone",
+   "severity": null,
+   "sources": [
+    "top10"
+   ],
+   "validate": true,
+   "verdict": "shared-shape"
+  },
+  {
+   "cid": "c007",
+   "consistent": "unknown",
+   "id": "keystone:c007",
+   "key": "421d8fe7dd7177c9",
+   "label": "not_fork",
+   "ref": "not_fork",
+   "repo": "keystone",
+   "severity": null,
+   "sources": [
+    "top10"
+   ],
+   "validate": true,
+   "verdict": "shared-shape"
+  },
+  {
+   "cid": "c008",
+   "consistent": null,
+   "id": "keystone:c008",
+   "key": "7b738eeb5d1b65d7",
+   "label": "not_fork",
+   "ref": "not_fork",
+   "repo": "keystone",
+   "severity": null,
+   "sources": [
+    "top10"
+   ],
+   "validate": true,
+   "verdict": "shared-shape"
+  },
+  {
+   "cid": "c009",
+   "consistent": "yes",
+   "id": "keystone:c009",
+   "key": "0f039f7d2b06a05c",
+   "label": "consistent",
+   "ref": "not_fork",
+   "repo": "keystone",
+   "severity": "low",
+   "sources": [
+    "top10"
+   ],
+   "validate": true,
+   "verdict": "fork"
+  },
+  {
+   "cid": "c010",
+   "consistent": "unknown",
+   "id": "keystone:c010",
+   "key": "ada29cc9264aa3f7",
+   "label": "not_fork",
+   "ref": "not_fork",
+   "repo": "keystone",
+   "severity": null,
+   "sources": [
+    "top10"
+   ],
+   "validate": true,
+   "verdict": "shared-shape"
+  },
+  {
+   "cid": "c021",
+   "consistent": "yes",
+   "id": "keystone:c021",
+   "key": "52f0a60de67cd9e1",
+   "label": "consistent",
+   "ref": "not_fork",
+   "repo": "keystone",
+   "severity": "low",
+   "sources": [
+    "independent50"
+   ],
+   "validate": true,
+   "verdict": "fork"
+  },
+  {
+   "cid": "c036",
+   "consistent": "yes",
+   "id": "keystone:c036",
+   "key": "5dbe28f224c7040c",
+   "label": "consistent",
+   "ref": "not_fork",
+   "repo": "keystone",
+   "severity": "low",
+   "sources": [
+    "independent50"
+   ],
+   "validate": true,
+   "verdict": "fork"
+  },
+  {
+   "cid": "c117",
+   "consistent": null,
+   "id": "keystone:c117",
+   "key": "9e2684c36c7bc9f7",
+   "label": "not_fork",
+   "ref": "not_fork",
+   "repo": "keystone",
+   "severity": null,
+   "sources": [
+    "independent50"
+   ],
+   "validate": true,
+   "verdict": "unrelated"
+  },
+  {
+   "cid": "c160",
+   "consistent": null,
+   "id": "keystone:c160",
+   "key": "4ae7950ad56a3e17",
+   "label": "not_fork",
+   "ref": "not_fork",
+   "repo": "keystone",
+   "severity": null,
+   "sources": [
+    "independent50"
+   ],
+   "validate": true,
+   "verdict": "shared-shape"
+  },
+  {
+   "cid": "c166",
+   "consistent": "unknown",
+   "id": "keystone:c166",
+   "key": "6e3f07a7561287b8",
+   "label": "not_fork",
+   "ref": "not_fork",
+   "repo": "keystone",
+   "severity": null,
+   "sources": [
+    "independent50"
+   ],
+   "validate": true,
+   "verdict": "unrelated"
+  },
+  {
+   "cid": "c225",
+   "consistent": "unknown",
+   "id": "keystone:c225",
+   "key": "a880b418ae0fe4b8",
+   "label": "not_fork",
+   "ref": "not_fork",
+   "repo": "keystone",
+   "severity": null,
+   "sources": [
+    "independent50"
+   ],
+   "validate": true,
+   "verdict": "shared-shape"
+  },
+  {
+   "cid": "c228",
+   "consistent": "unknown",
+   "id": "keystone:c228",
+   "key": "cccb03270330ae6e",
+   "label": "not_fork",
+   "ref": "not_fork",
+   "repo": "keystone",
+   "severity": null,
+   "sources": [
+    "independent50"
+   ],
+   "validate": true,
+   "verdict": "shared-shape"
+  },
+  {
+   "cid": "c001",
+   "consistent": "no",
+   "id": "refine:c001",
+   "key": "72e0fc507d7f435e",
+   "label": "inconsistent",
+   "ref": "not_fork",
+   "repo": "refine",
+   "severity": "high",
+   "sources": [
+    "top10"
+   ],
+   "validate": true,
+   "verdict": "fork"
+  },
+  {
+   "cid": "c002",
+   "consistent": "no",
+   "id": "refine:c002",
+   "key": "3d921cb5e61e3bd0",
+   "label": "inconsistent",
+   "ref": "inconsistent",
+   "repo": "refine",
+   "severity": "medium",
+   "sources": [
+    "top10"
+   ],
+   "validate": true,
+   "verdict": "fork"
+  },
+  {
+   "cid": "c003",
+   "consistent": "yes",
+   "id": "refine:c003",
+   "key": "51c53528f76a7225",
+   "label": "consistent",
+   "ref": "not_fork",
+   "repo": "refine",
+   "severity": "low",
+   "sources": [
+    "top10"
+   ],
+   "validate": true,
+   "verdict": "fork"
+  },
+  {
+   "cid": "c004",
+   "consistent": "yes",
+   "id": "refine:c004",
+   "key": "e609366c7abd14ff",
+   "label": "consistent",
+   "ref": "consistent",
+   "repo": "refine",
+   "severity": "low",
+   "sources": [
+    "top10"
+   ],
+   "validate": true,
+   "verdict": "fork"
+  },
+  {
+   "cid": "c005",
+   "consistent": "yes",
+   "id": "refine:c005",
+   "key": "b22502a54336d804",
+   "label": "consistent",
+   "ref": "not_fork",
+   "repo": "refine",
+   "severity": "low",
+   "sources": [
+    "top10"
+   ],
+   "validate": true,
+   "verdict": "fork"
+  },
+  {
+   "cid": "c006",
+   "consistent": "yes",
+   "id": "refine:c006",
+   "key": "6f66ad9cbdb1d5ab",
+   "label": "consistent",
+   "ref": "consistent",
+   "repo": "refine",
+   "severity": "low",
+   "sources": [
+    "top10"
+   ],
+   "validate": true,
+   "verdict": "fork"
+  },
+  {
+   "cid": "c007",
+   "consistent": "yes",
+   "id": "refine:c007",
+   "key": "dc3e5b8329c4733e",
+   "label": "consistent",
+   "ref": "consistent",
+   "repo": "refine",
+   "severity": "low",
+   "sources": [
+    "top10"
+   ],
+   "validate": true,
+   "verdict": "fork"
+  },
+  {
+   "cid": "c008",
+   "consistent": "no",
+   "id": "refine:c008",
+   "key": "9edcb35d16238e24",
+   "label": "inconsistent",
+   "ref": "not_fork",
+   "repo": "refine",
+   "severity": "medium",
+   "sources": [
+    "top10"
+   ],
+   "validate": true,
+   "verdict": "fork"
+  },
+  {
+   "cid": "c009",
+   "consistent": "yes",
+   "id": "refine:c009",
+   "key": "beab5784389e2abb",
+   "label": "consistent",
+   "ref": "consistent",
+   "repo": "refine",
+   "severity": "low",
+   "sources": [
+    "top10"
+   ],
+   "validate": true,
+   "verdict": "fork"
+  },
+  {
+   "cid": "c010",
+   "consistent": "yes",
+   "id": "refine:c010",
+   "key": "06d5e44c97b0f43b",
+   "label": "consistent",
+   "ref": "consistent",
+   "repo": "refine",
+   "severity": "low",
+   "sources": [
+    "top10"
+   ],
+   "validate": true,
+   "verdict": "fork"
+  },
+  {
+   "cid": "c012",
+   "consistent": "no",
+   "id": "refine:c012",
+   "key": "3e5e78ed663053e9",
+   "label": "inconsistent",
+   "ref": "not_fork",
+   "repo": "refine",
+   "severity": "high",
+   "sources": [
+    "independent50"
+   ],
+   "validate": true,
+   "verdict": "fork"
+  },
+  {
+   "cid": "c013",
+   "consistent": "yes",
+   "id": "refine:c013",
+   "key": "6a4a815b0014de70",
+   "label": "consistent",
+   "ref": "consistent",
+   "repo": "refine",
+   "severity": "low",
+   "sources": [
+    "independent50"
+   ],
+   "validate": true,
+   "verdict": "fork"
+  },
+  {
+   "cid": "c014",
+   "consistent": "no",
+   "id": "refine:c014",
+   "key": "932ee8fd256a0010",
+   "label": "inconsistent",
+   "ref": "consistent",
+   "repo": "refine",
+   "severity": "high",
+   "sources": [
+    "independent50"
+   ],
+   "validate": true,
+   "verdict": "fork"
+  },
+  {
+   "cid": "c020",
+   "consistent": "yes",
+   "id": "refine:c020",
+   "key": "ef38c149bbe2fcf6",
+   "label": "not_fork",
+   "ref": "not_fork",
+   "repo": "refine",
+   "severity": null,
+   "sources": [
+    "independent50"
+   ],
+   "validate": true,
+   "verdict": "shared-shape"
+  },
+  {
+   "cid": "c028",
+   "consistent": "yes",
+   "id": "refine:c028",
+   "key": "1dcf216f1bb4182c",
+   "label": "consistent",
+   "ref": "not_fork",
+   "repo": "refine",
+   "severity": "low",
+   "sources": [
+    "independent50"
+   ],
+   "validate": true,
+   "verdict": "fork"
+  },
+  {
+   "cid": "c036",
+   "consistent": "yes",
+   "id": "refine:c036",
+   "key": "bd660001efa5b012",
+   "label": "consistent",
+   "ref": "not_fork",
+   "repo": "refine",
+   "severity": "low",
+   "sources": [
+    "independent50"
+   ],
+   "validate": true,
+   "verdict": "fork"
+  },
+  {
+   "cid": "c044",
+   "consistent": "yes",
+   "id": "refine:c044",
+   "key": "15296017547ee323",
+   "label": "consistent",
+   "ref": "not_fork",
+   "repo": "refine",
+   "severity": "low",
+   "sources": [
+    "independent50"
+   ],
+   "validate": true,
+   "verdict": "fork"
+  },
+  {
+   "cid": "c049",
+   "consistent": null,
+   "id": "refine:c049",
+   "key": "015fccf8f58b5a06",
+   "label": "not_fork",
+   "ref": "not_fork",
+   "repo": "refine",
+   "severity": null,
+   "sources": [
+    "independent50"
+   ],
+   "validate": true,
+   "verdict": "unrelated"
+  },
+  {
+   "cid": "c060",
+   "consistent": "unknown",
+   "id": "refine:c060",
+   "key": "777df05893eaafb9",
+   "label": "not_fork",
+   "ref": "not_fork",
+   "repo": "refine",
+   "severity": "low",
+   "sources": [
+    "independent50"
+   ],
+   "validate": true,
+   "verdict": "unrelated"
+  },
+  {
+   "cid": "c329",
+   "consistent": null,
+   "id": "refine:c329",
+   "key": "9894a8c0de9f49f5",
+   "label": "not_fork",
+   "ref": "not_fork",
+   "repo": "refine",
+   "severity": null,
+   "sources": [
+    "independent50"
+   ],
+   "validate": true,
+   "verdict": "unrelated"
+  }
+ ],
+ "source": "saved_judgments",
+ "tokens": {
+  "completion": null,
+  "note": "保存的 verdict 未含 usage；真实运行 report 由 judge_calib 直接调用统计",
+  "prompt": null,
+  "total": null
+ },
+ "verified": true
 }

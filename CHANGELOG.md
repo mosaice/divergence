@@ -112,3 +112,18 @@
 - 新增 `scripts/judge_calib.py` + `examples/real/consistency/judge_calib/`（106 条 manifest +
   无端点占位 report，明写 judge 未验证缺端点）；新增 provider usage/prompt_sha、snapshot 审计、
   stale prompt、diff warning、judge_calib 与真实评估产物测试。
+
+### judge 参照校准（magpie group/standard，106 条真跑）
+- `examples/real/consistency/judge_calib/` 从占位改为真实参照结论：106/106 判定落库
+  `judgments/<repo>/<key>.json`，`report.json` verified=true、model=group/standard、
+  endpoint=http://127.0.0.1:3425/v1、prompt_sha=2c2b6a46…、106/106 validate 通过。
+- top-10 60 条：inconsistent precision 75.0% / recall 92.3%，三分类一致 46/60=76.7%、
+  kappa 0.649；fork binary precision 73.3%/recall 97.1%；独立 50（负样本为主）：fork
+  precision 29.6%/recall 100%、三分类一致 29/50=58.0%、kappa 0.253（过度判 fork）；
+  union 106：三分类一致 73/106=68.9%、kappa 0.521、inconsistent precision 54.2%/recall 92.9%；
+  c075 正确判 fork/no/high（3 条 diff_points）。
+- 定位：top-10 区域一筛/待复核入口，不是终审；高置信 fork 仍须人工复核。README/README.zh-CN
+  顶部 judge 状态改为参照结论并同时列两组数字；docs/protocol/30-judge、docs/eval、docs/algorithm
+  同步；记录 refine 40KB 材料包默认 timeout 120 超时、600 重跑成功的运维建议。
+- `scripts/judge_calib.py` 新增 `--judgments-root` 对已保存 50-judge 汇总与 per_split
+  (union/top10/indep50) 指标；fork+unknown 校准映射为 consistent；补保存判定/报告断言测试。

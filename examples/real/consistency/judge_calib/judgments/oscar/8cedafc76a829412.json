@@ -1,0 +1,23 @@
+{
+ "bundle_sha": "a955cd669fc12fa50456ae83c3ce3c38532c7f67",
+ "canonical": "src/oscar/core/thumbnails.py:25-29",
+ "cid": "c006",
+ "confidence": "medium",
+ "consistent": "unknown",
+ "evidence": [
+  "src/oscar/core/thumbnails.py:25-29 唯一实现 size 归一化：split('x')，height 为空时取 width，否则保留原串",
+  "src/oscar/templatetags/image_tags.py:108-109 get_thumbnail_options 只返回 {\"size\": size_var.resolve(context)}，不做任何换算",
+  "src/oscar/templatetags/image_tags.py:121-130 _render 把 options（含 size）原样传给 thumbnailer.generate_thumbnail",
+  "src/oscar/test/utils.py:60-63 setUp 只是硬编码默认 thumbnail_options = {\"size\": \"x50\", \"upscale\": False}，供 create_thumbnails 使用"
+ ],
+ "extra_reads": 0,
+ "fact": "三处都围绕缩略图选项里的 'size' 字段：SorlThumbnail.generate_thumbnail（thumbnails.py:25-29）把 'width x height' 形式的 size 归一化成 sorl 接受的几何串（'50x'→'50'，'x50'→'x50'）；ThumbnailNode.get_thumbnail_options（image_tags.py:108-109）只是把模板里的 size 变量 resolve 后原样塞进 options；ThumbnailMixin.setUp（test/utils.py:60-63）只是给测试准备默认 options（size='x50', upscale=False）。真正实现同一条换算规则的只有 1 个成员，另两处只是搬运/提供同一个字段，不构成 fork，属于共享字段形状。",
+ "judged_at": "2026-12-22T12:52:14Z",
+ "key": "8cedafc76a829412",
+ "model": "group/standard",
+ "prompt_sha": "2c2b6a46d7615a024ce3af66b75393b36278a127",
+ "verdict": "shared-shape",
+ "versions": {
+  "judge": 2
+ }
+}

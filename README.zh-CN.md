@@ -9,12 +9,18 @@
 > actual 4/10、keystone 1/10、refine 1/10）。独立双标 50 条样本发现 **1/50 inconsistent**
 > （`actual c075 getSyncError`，rank **75/1024**，未进 top-10）。历史修复基准（N=20）：found 11/20，
 > **recall@10 = 0.10**，recall@25/50 = 0.25，median rank 55（目标 ≥0.5 / ≤30 未达）。
-> **judge 未验证（缺端点）**：冻结 prompt（R-A/R-B/R-C）与 `prompt_sha` 已落入 verdict/快照，
-> 校准脚本与占位报告已就位，但未调用真实模型；不能宣称高精度。旧单 agent 标签（0/720、
-> top-50 0/300）已降级为 legacy，不再作为可信基线。
+> **judge 参照结论**（magpie `group/standard`，端点 `127.0.0.1:3425/v1`，冻结 prompt
+> `prompt_sha=2c2b6a46…`，106/106 通过 validate）：在 top-10 区域可作**一筛 / 待复核入口**——
+> inconsistent **precision 75.0% / recall 92.3%**，三分类一致 46/60=76.7%、kappa 0.649
+> （fork 二分类 precision 73.3% / recall 97.1%）；在负样本为主的独立 50 样本上**过度判 fork**
+> （fork precision **29.6%** / recall 100%，三分类 kappa 0.253，8 个 inconsistent FP）。
+> c075 正确判 `fork/no/high` 且 3 条 `diff_points`。**不是终审**，高置信 fork 仍须人工复核；
+> 不能宣称高精度。详见 `examples/real/consistency/judge_calib/`；旧单 agent 标签（0/720、
+> top-50 0/300）已降级 legacy，不作可信基线。
 >
 > **未验证项**：(1) `fieldset` top-2000 配对截断未验证；(2) 独立双标是两个 agent 会话，
-> **不是 human double-blind**；(3) c075 仍未进 top-10。`examples/edge` 只证明能力边界；
+> **不是 human double-blind**；(3) c075 仍未进 top-10。（judge 参照结论是 agent-judge 对
+> agent 仲裁标签，不是人工 ground truth。）`examples/edge` 只证明能力边界；
 > `examples/real/` 是可复现评估数据；`dv demo`（examples/shop）是离线已确认分叉完整链路
 > （scan → 材料包 → canned 判断 → 报告）。v1 兼容已按 owner 要求删除，无回退。
 

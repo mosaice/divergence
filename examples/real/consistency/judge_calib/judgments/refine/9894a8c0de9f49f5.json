@@ -1,0 +1,22 @@
+{
+ "bundle_sha": "00a1d25397afefe55fbc09f51101affd8919ca2f",
+ "canonical": "",
+ "cid": "c329",
+ "confidence": "high",
+ "evidence": [
+  "packages/live-previews/src/scope/mui.tsx:149-155 通过 window message 事件接收 theme，生命周期内无 localStorage 参与",
+  "packages/refine-ui/registry/new-york/refine-ui/theme/theme-provider.tsx:31-33 从 localStorage 读取 storageKey 初始化主题，并支持 \"system\" 取值",
+  "packages/refine-ui/registry/new-york/refine-ui/theme/theme-provider.tsx:38-50 通过 matchMedia 解析 system 主题并操作 documentElement classList",
+  "packages/live-previews/src/scope/mui.tsx:167-182 依据 theme?.palette?.mode 是否为 \"light\" 追加 \"Dark\" 后缀查表获取主题对象"
+ ],
+ "extra_reads": 0,
+ "fact": "两个同名 ThemeProvider 只是名字相同：live-previews/src/scope/mui.tsx:136-191 监听 window postMessage 的 UPDATE_DYNAMIC_VALUES 事件、按 theme.palette.mode 是否为 light 从 RefineMui.RefineThemes 里挑亮/暗主题并传给 MUI 的 ThemeProvider；refine-ui/.../theme-provider.tsx:25-66 则是把 \"dark\"|\"light\"|\"system\" 写入 localStorage 并切换 documentElement 的 light/dark class。两者既不是同一条换算/校验，也没有共享的字段推导或条件，主题模型和来源都不同。",
+ "judged_at": "2026-12-22T13:06:41Z",
+ "key": "9894a8c0de9f49f5",
+ "model": "group/standard",
+ "prompt_sha": "2c2b6a46d7615a024ce3af66b75393b36278a127",
+ "verdict": "unrelated",
+ "versions": {
+  "judge": 2
+ }
+}

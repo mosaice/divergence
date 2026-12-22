@@ -1,0 +1,21 @@
+{
+ "bundle_sha": "5b4319c31c7e06d64d7d798900558b853ad7480b",
+ "canonical": "",
+ "cid": "c001",
+ "confidence": "high",
+ "evidence": [
+  "src/oscar/apps/catalogue/reviews/forms.py:39 is_up_vote 判断 cleaned_data[\"delta\"] == Vote.UP",
+  "src/oscar/apps/catalogue/reviews/forms.py:43 is_down_vote 判断 cleaned_data[\"delta\"] == Vote.DOWN",
+  "src/oscar/apps/offer/conditions.py:163 get_upsell_message 用 self.value 减去已覆盖商品数得到 delta，供促销提示使用"
+ ],
+ "extra_reads": 0,
+ "fact": "前两处是 VoteForm 中互补的两个投票方向判断，分别比较 delta 是否等于 Vote.UP 和 Vote.DOWN，并非同一条校验条件；第三处是用覆盖商品数计算促销差额提示，与投票字段只是同名 delta，不属同一业务规则。",
+ "judged_at": "2026-12-22T12:51:38Z",
+ "key": "807a8a733ba57fb1",
+ "model": "group/standard",
+ "prompt_sha": "2c2b6a46d7615a024ce3af66b75393b36278a127",
+ "verdict": "unrelated",
+ "versions": {
+  "judge": 2
+ }
+}

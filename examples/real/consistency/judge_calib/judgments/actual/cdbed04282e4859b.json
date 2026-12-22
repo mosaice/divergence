@@ -1,0 +1,27 @@
+{
+ "bundle_sha": "9a0edcf4d7498dc7a9ac1ee9362ec78b625afcbc",
+ "canonical": "packages/desktop-client/src/components/budget/envelope/budgetsummary/BudgetMonthMenu.tsx:20",
+ "cid": "c010",
+ "confidence": "medium",
+ "consistent": "yes",
+ "evidence": [
+  "packages/desktop-client/src/components/budget/envelope/budgetsummary/BudgetMonthMenu.tsx:34-63 switch name 映射 copy-last/set-zero/set-3-6-12-avg/check-templates/apply-goal-template/overwrite-goal-template，并额外处理 cleanup-goal-template",
+  "packages/desktop-client/src/components/budget/tracking/budgetsummary/BudgetMonthMenu.tsx:32-58 同一映射的复制版，逐条动作名与回调完全一致，仅无 cleanup-goal-template 分支",
+  "packages/desktop-client/src/components/modals/EnvelopeBudgetMonthMenuModal.tsx:36-68 undoMessages 逐字给出 copy-last/set-zero/set-3-6-12-avg/apply/overwrite 文案，并多出 cleanup-goal-template 一条",
+  "packages/desktop-client/src/components/modals/TrackingBudgetMonthMenuModal.tsx:35-63 undoMessages 与 envelope 版逐字相同（同样少 cleanup-goal-template）",
+  "packages/desktop-client/src/budget/mutations.ts:832-852 同名动作 copy-last/set-zero/set-3-6-12-avg/check-templates/apply-goal-template/overwrite-goal-template 分派到对应 send 通道，证实两侧共用同一动作词表"
+ ],
+ "extra_reads": 0,
+ "fact": "核心子集是两个 BudgetMonthMenu 的 useBudgetMonthMenu（envelope 20-104 / tracking 19-95）加两个 MonthMenuModal 的 undoMessages 表Designed（Envelope15-80 / Tracking15-75），它们实现的是同一条规则：菜单项名（copy-last、set-zero、set-3/6/12-avg、check-templates、apply/overwrite-goal-template）→ 回调/onBudgetAction动作名 → 对应撤销文案；同名动作在两侧结果逐字相同。tracking 缺 cleanup-goal-template 属于该预算类型本来就没有月ffl 清理功能，属按类型削减分支而非同输入分歧。mutations.ts 的 useBudgetActions（813-1012）是把同一批动作名分派到 sendSchool 通道的下游搬运层，BudgetSummary.tsx（33-274）只是用同样方式格式化 displayMonth，属相邻/污染成员，不参与该规则判定。",
+ "impact": "信封式与追踪式预算各自维护同一套「菜单项名 → 预算动作 → 撤销通知文案」966 映射，目前完全一致；若以后只改其中一套（如新增/重命名动作），另一类型菜单会出现缺项或撤销文案对不上。",
+ "judged_at": "2026-12-22T12:56:58Z",
+ "key": "cdbed04282e4859b",
+ "model": "group/standard",
+ "prompt_sha": "2c2b6a46d7615a024ce3af66b75393b36278a127",
+ "severity": "low",
+ "title": "月度预算菜单动作映射重复实现",
+ "verdict": "fork",
+ "versions": {
+  "judge": 2
+ }
+}

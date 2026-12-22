@@ -4,7 +4,9 @@
 > 重跑后旧单 agent 标签 top-50 0/300 已降级 legacy（不再作可信基线）。新的 6 仓 top-10 独立双标
 > （60/60 覆盖）正式 precision@10 = **13/60 = 21.67%**（95% Wilson CI 13.12%–33.62%）；
 > 独立 50 样本 1/50 inconsistent（actual c075 rank 75/1024）；历史基准 recall@10=0.10、median=55 未达目标；
-> judge 未验证（缺端点）。定位：候选队列 + 人工复核账本。
+> judge 参照校准（magpie group/standard，106/106 validate）：top-10 inconsistent precision 75.0% /
+> recall 92.3%（三分类 kappa 0.649），但负样本为主独立 50 上 fork precision 29.6%/kappa 0.253
+> （过度判 fork）→ 仅作一筛/待复核入口，非终审；c075 判 fork/no/high。定位：候选队列 + 人工复核账本。
 > **不能宣称高精度**。半合成注入（真实重复组）聚合 recall@10 为 copy 0.729 / const 0.646 /
 > branch 0.729（const/branch 达 ≥0.60 目标；copy 0.729 未达 0.80 目标，错误分析：copy 1 条
 > not_candidate、12 条 ranked_low；recall@25 0.938、recall@50 0.958）；真实历史修复案例

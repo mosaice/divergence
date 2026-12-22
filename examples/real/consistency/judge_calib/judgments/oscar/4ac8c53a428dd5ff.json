@@ -1,0 +1,23 @@
+{
+ "bundle_sha": "90cbc3abe5829bc94e6d86dd7860c89889d063dd",
+ "canonical": "",
+ "cid": "c095",
+ "confidence": "high",
+ "consistent": "unknown",
+ "evidence": [
+  "src/oscar/apps/checkout/surcharges.py:29-48 PercentageCharge.calculate 用 basket.total_excl_tax/total_incl_tax（可选加运费）乘 self.percentage/100 生成 prices.Price，是附加费换算规则。",
+  "src/oscar/apps/dashboard/views.py:58-109 get_hourly_report 以 timedelta(hours=...) 分桶对 Order 做 Sum(\"total_incl_tax\") 聚合，并计算 max_value/y_range，是报表分桶与刻度计算。",
+  "src/oscar/apps/shipping/scales.py:15-31 weigh_product 从 product.get_attribute_values() 取 attribute_code 值，缺失时回退 default_weight 或抛 ValueError，最后 D(weight)，是重量属性取值。",
+  "src/oscar/apps/shipping/scales.py:33-37 weigh_basket 仅对 weigh_product 结果按 line.quantity 求和，未定义新规则。"
+ ],
+ "extra_reads": 0,
+ "fact": "四段代码分属三个互不相干的领域：checkout/surcharges.py 的 PercentageCharge.calculate 计算按比例收取的附加费（对 basket 含/不含税总额乘百分比，可叠加运费）；dashboard/views.py 的 get_hourly_report 把过去 N 小时订单收入分桶聚合，算出 max_revenue 与 y 轴刻度；shipping/scales.py 的 weigh_product 取商品 weight 属性（带默认值回退）并转成 Decimal，weigh_basket 则是把 weigh_product 结果按 order line 数量累加。四者没有共同的输入字段、阈值或换算公式，不存在同一条业务规则的重复实现；weigh_basket 只是调用 weigh_product，属于同类的组合而非并行实现。",
+ "judged_at": "2026-12-22T12:52:24Z",
+ "key": "4ac8c53a428dd5ff",
+ "model": "group/standard",
+ "prompt_sha": "2c2b6a46d7615a024ce3af66b75393b36278a127",
+ "verdict": "unrelated",
+ "versions": {
+  "judge": 2
+ }
+}

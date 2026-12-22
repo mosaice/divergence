@@ -1,0 +1,29 @@
+{
+ "bundle_sha": "ed53ce5f7de8694484a296aafef0fcc4b53a6365",
+ "canonical": "saleor/checkout/delivery_context.py:427",
+ "cid": "c007",
+ "confidence": "medium",
+ "consistent": "yes",
+ "diff_points": [],
+ "divergence": "",
+ "evidence": [
+  "saleor/checkout/delivery_context.py:416-421 _restore 按 checkout_id + external_shipping_method_id + built_in_shipping_method_id + is_valid=True 过滤并 exclude 自身后删除",
+  "saleor/checkout/delivery_context.py:432-437 _invalidate 完全相同的过滤，仅 is_valid=False，同样 exclude 自身后删除",
+  "saleor/checkout/delivery_context.py:423-424 与 439-440 删除后都只是翻转 is_valid 并 save(update_fields=[\"is_valid\"])",
+  "saleor/checkout/models.py:94-106 约束 unique_for_checkout 正是 (checkout, external_shipping_method_id, built_in_shipping_method_id, is_valid)，是两处清理逻辑共同服务的唯一性规则",
+  "saleor/checkout/models.py:90-92 shipping_method_id 属性为 external_shipping_method_id or str(built_in_shipping_method_id)，属字段标识派生，非同一约束清理规则（污染成员）"
+ ],
+ "extra_reads": 0,
+ "fact": "delivery_context.py 的 _restore_assigned_delivery_as_valid 与 _invalidate_assigned_delivery 是同一规则的两半：在把 CheckoutDelivery.is_valid 翻成目标值之前，先删除同一 (checkout_id, external_shipping_method_id, built_in_shipping_method_id) 且 is_valid 等于该目标值的其他行（exclude(pk=assigned_delivery.pk)），以避开 unique_for_checkout 唯一约束；两者过滤条件、排除自身、删除后 save(update_fields=['is_valid']) 的结构完全一致，仅目标 is_valid 取值随「置有效/置失效」方向不同。models.py:90-92 的 shipping_method_id 属性属于组污染：它只是把 external_shipping_method_id / built_in_shipping_method_id 拼成一个标识字符串，与唯一约束冲突清理不是同一条规则（且其「external 优先」口径与约束的字段对 (external, built_in) 口径并不相同）。",
+ "impact": "两处各自维护同一套「翻 is_valid 前先删同 (checkout, external, built_in) + 目标 is_valid 的兄弟行」逻辑，未来约束或字段变更时需同步改两处，否则会出现漏删导致唯一约束冲突或误删。",
+ "judged_at": "2026-12-22T12:50:26Z",
+ "key": "d02805938c3fe72a",
+ "model": "group/standard",
+ "prompt_sha": "2c2b6a46d7615a024ce3af66b75393b36278a127",
+ "severity": "low",
+ "title": "is_valid 冲突行清理规则重复实现",
+ "verdict": "fork",
+ "versions": {
+  "judge": 2
+ }
+}

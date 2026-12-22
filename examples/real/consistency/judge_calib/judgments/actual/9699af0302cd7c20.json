@@ -1,0 +1,62 @@
+{
+ "bundle_sha": "58fefa7ecceb74a499f95aa1ef80a84b73352d42",
+ "canonical": "packages/loot-core/src/server/sync/serialization.ts:38",
+ "cid": "c004",
+ "confidence": "high",
+ "consistent": "no",
+ "diff_points": [
+  {
+   "a": {
+    "ref": "packages/loot-core/src/server/sync/serialization.ts:42",
+    "result": "value[1] !== ':' 落到 throw，抛 Error('Invalid type key for value: N16:5')（经 deserializeValueSafe 转为 unknown-format 并 defer）"
+   },
+   "b": {
+    "ref": "packages/loot-core/src/server/tests/mockSyncServer.ts:35",
+    "result": "只看 value[0] === 'N'，parseFloat(\"6:5\") 返回 6"
+   },
+   "when": "value = \"N16:5\"（未来版本扩展 tag）"
+  },
+  {
+   "a": {
+    "ref": "packages/loot-core/src/server/sync/serialization.ts:54",
+    "result": "抛 Error('Invalid type key for value: 0x')"
+   },
+   "b": {
+    "ref": "packages/loot-core/src/server/tests/mockSyncServer.ts:33",
+    "result": "返回 null"
+   },
+   "when": "value = \"0x\"（tag 后有冒号缺失）"
+  },
+  {
+   "a": {
+    "ref": "packages/loot-core/src/server/sync/serialization.ts:54",
+    "result": "抛 Error('Invalid type key for value: Sabc')"
+   },
+   "b": {
+    "ref": "packages/loot-core/src/server/tests/mockSyncServer.ts:37",
+    "result": "返回 \"bc\"（value.slice(2)）"
+   },
+   "when": "value = \"Sabc\"（缺少冒号分隔）"
+  }
+ ],
+ "divergence": "serialization.ts:42 额外要求 value[1] === ':'，否则走 throw（serialization.ts:54）；mockSyncServer.ts:31 只用 value[0] 判 tag。因此对 \"N16:5\"、\"0x\"、\"Sabc\" 这类输入，前者抛错、后者返回 6 / null / \"bc\"。",
+ "evidence": [
+  "packages/loot-core/src/server/sync/serialization.ts:42 完整前缀校验 `if (value[1] === ':')`，注释明确要求扩展 tag 必须 throw",
+  "packages/loot-core/src/server/sync/serialization.ts:43-54 按 0/N/S 分发，default 走 throw 'Invalid type key for value: '",
+  "packages/loot-core/src/server/tests/mockSyncServer.ts:29 注释 'Ugh, this is duplicated...' 表明是手工复制的第二份实现",
+  "packages/loot-core/src/server/tests/mockSyncServer.ts:31-42 仅以 value[0] 判断类型，无冒号位置校验"
+ ],
+ "extra_reads": 0,
+ "fact": "两处都在实现同一条规则：把 \"<tag>:<payload>\" 形式的同步字段值解码为 null / number / string（tag 为 0 / N / S），并在无法识别时抛 'Invalid type key for value: '。两者组内无污染成员。",
+ "impact": "带扩展 tag（如 \"N16:…\"）或缺少冒号的旧/异常值，在真实 sync 路径抛错并 defer，而在 mock 服务端被静默误解码为数值/null/字符串。",
+ "judged_at": "2026-12-22T12:56:52Z",
+ "key": "9699af0302cd7c20",
+ "model": "group/standard",
+ "prompt_sha": "2c2b6a46d7615a024ce3af66b75393b36278a127",
+ "severity": "medium",
+ "title": "同步值反序列化前缀校验不一致",
+ "verdict": "fork",
+ "versions": {
+  "judge": 2
+ }
+}

@@ -1,0 +1,23 @@
+{
+ "bundle_sha": "a37839a9308b43b7bb1713b12dca23ffdcc0d784",
+ "canonical": null,
+ "cid": "c160",
+ "confidence": "medium",
+ "evidence": [
+  "packages/core/src/testing/mysql.ts:16 接收 PoolConfig|string，按对象字段或 URL pathname 写入目标 database",
+  "packages/core/src/testing/mysql.ts:17 对象分支额外强制 multipleStatements: true",
+  "packages/core/src/testing/mysql.ts:20 将 mysql: 协议改写为 mariadb:，属于 MariaDB 专用处理",
+  "packages/core/src/testing/postgresql.ts:9 接收 ClientConfig，根据是否提供 connectionString 走两种不同改写方式",
+  "packages/core/src/testing/postgresql.ts:14 保留 connectionString 并将 database 置为 undefined，属于 pg 专用处理"
+ ],
+ "extra_reads": 0,
+ "fact": "两处同名 configForDatabase 都是测试辅助函数，把连接配置改写为指向指定数据库；但分别面向 MariaDB/MySQL 的 PoolConfig|string 与 PostgreSQL 的 ClientConfig。具体规则按驱动不同：MySQL 侧会强制 multipleStatements、改写 mysql: 协议；PostgreSQL 侧区分 connectionString 与 database 字段并清空 database。它们不是可在同一输入上执行的同一条业务规则，只是同形的配置改写。",
+ "judged_at": "2026-12-22T13:00:00Z",
+ "key": "4ae7950ad56a3e17",
+ "model": "group/standard",
+ "prompt_sha": "2c2b6a46d7615a024ce3af66b75393b36278a127",
+ "verdict": "shared-shape",
+ "versions": {
+  "judge": 2
+ }
+}

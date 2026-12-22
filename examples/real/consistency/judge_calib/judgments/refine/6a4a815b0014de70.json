@@ -1,0 +1,25 @@
+{
+ "bundle_sha": "9d3c2c2deafe16a35d295cba1bb3b891d0dc21c8",
+ "canonical": "packages/rest/src/data-providers/nestjsx-crud/utils/mapOperator.ts:4",
+ "cid": "c013",
+ "confidence": "high",
+ "consistent": "yes",
+ "evidence": [
+  "packages/nestjsx-crud/src/utils/mapOperator.ts:4-51 switch 对 and/or/eq/ne/lt/gt/lte/gte/in/nin/contains… 到 CondOperator 的完整映射表",
+  "packages/rest/src/data-providers/nestjsx-crud/utils/mapOperator.ts:4-51 与前者逐行相同的 switch 映射表，含相同的默认分支",
+  "packages/refine-ui/registry/new-york/refine-ui/data-table/data-table-filter.tsx:210 operators 默认值 [\"eq\",\"ne\",\"gt\",\"lt\",\"gte\",\"lte\"]，仅为 UI 可选操作符列表，不涉及 CondOperator 转换"
+ ],
+ "extra_reads": 0,
+ "fact": "组内子集（packages/nestjsx-crud/src/utils/mapOperator.ts:4-51 与 packages/rest/src/data-providers/nestjsx-crud/utils/mapOperator.ts:4-51）实现同一条规则：把 Refine 的 CrudOperators 逐项映射为 @nestjsx/crud-request 的 ComparisonOperator，未知操作符兜底为 EQUALS。第 3 个成员 packages/refine-ui/registry/new-york/refine-ui/data-table/data-table-filter.tsx:207-236 只是数字筛选下拉组件的默认操作符数组（operators 默认值），不做映射推导，属组污染，不计入该规则。",
+ "impact": "目前两处映射完全一致，无行为差异；但后续若只改一份，同一 CrudOperators 会被映射成不同 CondOperator，筛选语义随之分叉。",
+ "judged_at": "2026-12-22T13:06:00Z",
+ "key": "6a4a815b0014de70",
+ "model": "group/standard",
+ "prompt_sha": "2c2b6a46d7615a024ce3af66b75393b36278a127",
+ "severity": "low",
+ "title": "两处 mapOperator 重复实现",
+ "verdict": "fork",
+ "versions": {
+  "judge": 2
+ }
+}

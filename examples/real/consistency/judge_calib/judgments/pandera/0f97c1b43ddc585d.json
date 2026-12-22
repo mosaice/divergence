@@ -1,0 +1,29 @@
+{
+ "bundle_sha": "75ffa3cd99deb22f9bc0481bb52fbd51313f2e5e",
+ "canonical": "pandera/backends/pandas/builtin_hypotheses.py:11",
+ "cid": "c165",
+ "confidence": "medium",
+ "consistent": "yes",
+ "diff_points": [],
+ "divergence": "",
+ "evidence": [
+  "pandera/backends/base/builtin_hypotheses.py:15 抽象入口用 @Hypothesis.register_builtin_check_fn 注册 two_sample_ttest，仅声明签名、主体 raise NotImplementedError",
+  "pandera/backends/base/builtin_hypotheses.py:18-19 默认参数 equal_var=True、nan_policy=\"propagate\"",
+  "pandera/backends/pandas/builtin_hypotheses.py:11-15 pandas 实现同名同参数同默认值，分发给 stats.ttest_ind",
+  "pandera/backends/pandas/builtin_hypotheses.py:29-45 one_sample_ttest 用 stats.ttest_1samp 与 popmean，是不同的检验规则（污染成员）",
+  "pandera/api/hypotheses.py:15 Hypothesis 基类提供 test/samples/alpha 等通用契约，说明入口函数只是分发声明"
+ ],
+ "extra_reads": 0,
+ "fact": "子集 = 抽象入口 builtin_hypotheses.py:15-21 的 two_sample_ttest 与 pandas 实现 builtin_hypotheses.py:7-26 的 two_sample_ttest，二者声明同一检验的同一组参数与默认值（equal_var=True、nan_policy=\"propagate\"、样本数两个）；成员 3（builtin_hypotheses.py:29-45 的 one_sample_ttest）是另一条单样本 ttest 规则，属组污染，不参与本子集。",
+ "impact": "两份声明目前默认参数完全一致，但参数契约分散在抽象入口与 pandas 实现两处，改一处漏另一处就会造成分发与实现签名不一致。",
+ "judged_at": "2026-12-22T12:55:06Z",
+ "key": "0f97c1b43ddc585d",
+ "model": "group/standard",
+ "prompt_sha": "2c2b6a46d7615a024ce3af66b75393b36278a127",
+ "severity": "low",
+ "title": "两样本ttest默认值两处重复",
+ "verdict": "fork",
+ "versions": {
+  "judge": 2
+ }
+}

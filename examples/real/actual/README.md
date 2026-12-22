@@ -37,7 +37,8 @@
 
 - 总提交 6027；AI 署名 482（8.0%）；署名是下界；AI 活跃月 15；可切期 True。
 - AI 期 vs 人类期：正样本 0，0/0 无意义，不比较。
-- 未跑真实模型 judge → 快照全未判断、override null。
+- judge 参照校准（106 条含本仓）：top-10 inconsistent 一筛 precision 75.0% / recall 92.3%，但负样本样本过度判 fork（29.6%）→ 仅作一筛/待复核入口，非终审；c075 判 fork/no/high。
+- 旧例子说明：`metrics.json` 的 `consistency_50` 是 legacy 单 agent 两遍规则化标注，已由独立双标 top10/50 取代。
 
 ## 评估与其他
 

@@ -1,0 +1,27 @@
+{
+ "bundle_sha": "10f1c442903577333a5276a1f2602825a69a0b4c",
+ "canonical": null,
+ "cid": "c096",
+ "confidence": "medium",
+ "consistent": "unknown",
+ "diff_points": [],
+ "divergence": "",
+ "evidence": [
+  "src/oscar/apps/communication/notifications/views.py:65 通知侧为 \"%s: %s\" % (_(\"Notification\"), strip_tags(self.object.subject))，含去标签处理",
+  "src/oscar/apps/customer/views.py:445 邮件侧为 \"%s: %s\" % (_(\"Email\"), self.object.subject)，直接拼接未去标签",
+  "src/oscar/apps/communication/notifications/views.py:64 先 strip_tags(self.object.subject)，与邮件侧的 self.object.subject 处理路径不同",
+  "src/oscar/apps/customer/views.py:443 同名的 get_page_title 覆盖方法，前缀与处理逻辑各自独立"
+ ],
+ "extra_reads": 0,
+ "fact": "两处都在给详情页拼页面标题，格式串同为 \"%s: %s\"（类型标签 + 对象 subject），但前缀按实体类型固定不同（Notification / Email），且通知侧对 subject 额外做 strip_tags 而邮件侧不做，属于按实体各自实现的详情页标题写法，不构成同一条业务规则的重复推导。",
+ "impact": "",
+ "judged_at": "2026-12-22T12:52:24Z",
+ "key": "d707ba05bf684ed8",
+ "model": "group/standard",
+ "prompt_sha": "2c2b6a46d7615a024ce3af66b75393b36278a127",
+ "title": "",
+ "verdict": "shared-shape",
+ "versions": {
+  "judge": 2
+ }
+}

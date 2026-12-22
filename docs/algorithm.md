@@ -1,6 +1,6 @@
 # 候选算法：契约、版本、参数与基准
 
-> **当前状态（止损收口）**：6 仓 top-10 独立双标覆盖 60/60=100%，正式 precision@10 = 13/60 = 21.67%（95% Wilson CI 13.12%–33.62%）；独立 50 条样本 1/50 inconsistent（actual c075，rank 75/1024，未进 top-10）；历史基准 recall@10=0.10、median=55 未达标；judge 未验证（缺端点）。旧单 agent 0/720（top-50 0/300）已降级 legacy，不作可信基线。定位为候选队列 + 人工复核账本。详见 `examples/real/README.md`、`docs/eval.md`。
+> **当前状态（止损收口）**：6 仓 top-10 独立双标覆盖 60/60=100%，正式 precision@10 = 13/60 = 21.67%（95% Wilson CI 13.12%–33.62%）；独立 50 条样本 1/50 inconsistent（actual c075，rank 75/1024，未进 top-10）；历史基准 recall@10=0.10、median=55 未达标；judge 参照校准（group/standard）在 top-10 上 inconsistent precision 75.0%/recall 92.3%（kappa 0.649），但独立负样本 50 上过度判 fork（fork precision 29.6%/kappa 0.253），仅作一筛/待复核入口非终审。旧单 agent 0/720（top-50 0/300）已降级 legacy，不作可信基线。定位为候选队列 + 人工复核账本。详见 `examples/real/README.md`、`docs/eval.md`。
 
 候选算法是「哪几处代码可能在算同一条规则」的唯一来源，它是纯函数模块：
 读 `(data, params)`，返回同格式的 `groups` / `candidates`。本文是它的规格说明。

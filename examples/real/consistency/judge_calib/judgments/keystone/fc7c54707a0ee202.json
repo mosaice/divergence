@@ -1,0 +1,43 @@
+{
+ "bundle_sha": "b1b2d7c09a703254234121040e94c882e54e9df0",
+ "canonical": "packages/core/src/fields/types/integer/views/index.tsx:145-148",
+ "cid": "c001",
+ "confidence": "medium",
+ "consistent": "no",
+ "diff_points": [
+  {
+   "a": {
+    "ref": "packages/core/src/fields/types/bigInt/views/index.tsx:142",
+    "result": "{ type: 'not', value: undefined }"
+   },
+   "b": {
+    "ref": "packages/core/src/fields/types/float/views/index.tsx:131",
+    "result": "[]"
+   },
+   "when": "parseGraphQL 输入包含 not 且 not 对象缺少 equals 字段，例如 { not: {} }"
+  }
+ ],
+ "divergence": "BigInt/Decimal 在 not 分支只判断 equals === null，随后直接返回 value.equals（可为 undefined），见 bigInt:140-142、decimal:130-132；Float/Int 额外判断 equals === undefined 并返回 []，见 float:129-132、integer:145-148。",
+ "evidence": [
+  "packages/core/src/fields/types/bigInt/views/index.tsx:155-188 定义 equals/not/gt/lt/gte/lte/empty/not_empty 八种过滤类型及统一标签。",
+  "packages/core/src/fields/types/decimal/views/index.tsx:145-177 重复同一组八种过滤类型和标签。",
+  "packages/core/src/fields/types/float/views/index.tsx:145-177 重复同一组过滤类型；float:131 对 equals === undefined 返回 []。",
+  "packages/core/src/fields/types/integer/views/index.tsx:161-190 重复同一组过滤类型；integer:147 同样有 undefined 保护。",
+  "packages/core/src/fields/types/bigInt/views/index.tsx:142 在 not 缺少 equals 时返回 value 为 undefined 的 not 项，decimal:132 行为相同。",
+  "packages/core/src/fields/types/bytes/views/index.tsx:178-187 仅声明 is_i/not_i，与数值比较操作符集合不同，属于污染成员。",
+  "packages/core/src/fields/types/text/views/index.tsx:237-269 含 contains/starts/ends 等字符串操作符，属于污染成员。"
+ ],
+ "extra_reads": 0,
+ "fact": "BigInt、Decimal、Float、Int 四个 controller 重复实现同一套数值过滤操作符声明（equals/not/gt/lt/gte/lte/empty/not_empty）及 UI↔GraphQL 过滤转换规则；Bytes/Text 因操作符集合按字符串类型不同，是该 fork 子集的污染成员。同形规则在 not 分支缺少 equals 时存在实现分歧。",
+ "impact": "解析 GraphQL 的空 not 过滤对象时，BigInt/Decimal 会生成 value 为 undefined 的过滤项，而 Float/Int 会忽略它，可能导致过滤项渲染或查询状态不一致。",
+ "judged_at": "2026-12-22T12:59:18Z",
+ "key": "fc7c54707a0ee202",
+ "model": "group/standard",
+ "prompt_sha": "2c2b6a46d7615a024ce3af66b75393b36278a127",
+ "severity": "medium",
+ "title": "数值过滤 not 空对象解析不一致",
+ "verdict": "fork",
+ "versions": {
+  "judge": 2
+ }
+}

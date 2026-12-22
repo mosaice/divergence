@@ -1,0 +1,28 @@
+{
+ "bundle_sha": "78808d35db8125262a60916caaab48b807d15120",
+ "canonical": "saleor/csv/notifications.py:36",
+ "cid": "c032",
+ "confidence": "medium",
+ "consistent": "yes",
+ "diff_points": [],
+ "divergence": "",
+ "evidence": [
+  "saleor/csv/notifications.py:34-37 成功通知：export=get_default_export_payload(export_file)、csv_link=build_absolute_uri(content_file.url)、recipient_email=user.email if user else None",
+  "saleor/csv/notifications.py:54-56 失败通知：同样的 export 与 recipient_email 推导，仅因无文件而省略 csv_link",
+  "saleor/plugins/webhook/plugin.py:744-746 webhook 事件：get_default_export_payload + build_absolute_uri(content_file.url) + recipient_email 与通知侧同源，只是额外带 id、少了 data_type/site context",
+  "saleor/graphql/csv/types.py:98-103 resolve_user 走 check_is_owner_or_has_one_of_perms(...MANAGE_STAFF)，是权限校验，不产出上述字段，属于组污染"
+ ],
+ "extra_reads": 0,
+ "fact": "子集 {saleor/csv/notifications.py:32-40, saleor/csv/notifications.py:52-59, saleor/plugins/webhook/plugin.py:739-755} 都在推导同一批导出通知字段：\"export\": get_default_export_payload(export_file)、recipient_email = export.user.email if export.user else None，以及 csv_link = build_absolute_uri(export.content_file.url)（成功通知与 webhook 各一份）；属于同一条字段推导规则的多处实现。污染成员 saleor/graphql/csv/types.py:97-103 resolve_user 是对 ExportFile.user 做 owner/MANAGE_STAFF 权限校验的 resolver，与 payload 字段推导无关。",
+ "impact": "success/failed 通知与 webhook 事件各自拼同样的导出 payload（export、csv_link、recipient_email），目前推导结果一致；后续改导出 payload 结构或收件人推导时容易只改一处，导致 email 与 webhook 内容脱节。",
+ "judged_at": "2026-12-22T12:50:55Z",
+ "key": "c7b9000413bf4e8a",
+ "model": "group/standard",
+ "prompt_sha": "2c2b6a46d7615a024ce3af66b75393b36278a127",
+ "severity": "low",
+ "title": "导出通知 payload 字段推导三处重复",
+ "verdict": "fork",
+ "versions": {
+  "judge": 2
+ }
+}

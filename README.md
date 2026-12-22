@@ -10,13 +10,19 @@
 > keystone 1/10, refine 1/10). Independent 50-sample double annotation found **1/50 inconsistent**
 > (`actual c075 getSyncError`, ranked **75/1024**, not top-10). Historical fix benchmark (N=20):
 > found 11/20, **recall@10 = 0.10**, recall@25/50 = 0.25, median rank 55 (target ≥0.5 / ≤30 not met).
-> **Judge calibration is unverified (no endpoint)**: frozen prompt (R-A/R-B/R-C) has `prompt_sha`
-> recorded in verdicts/snapshots and the calibration harness is in place, but no real model call was
-> made; no high-precision claim. Old single-agent labels (0/720, top-50 0/300) are legacy and no
-> longer used as a trusted baseline.
+> **Judge reference run** (magpie `group/standard`, endpoint `127.0.0.1:3425/v1`, frozen prompt
+> `prompt_sha=2c2b6a46…`, 106/106 validated): usable as a **first-pass / review-queue** filter in
+> the top-10 region — inconsistent precision **75.0% / recall 92.3%**, three-class agreement
+> 46/60=76.7%, kappa 0.649 (fork-binary precision 73.3%/recall 97.1%). On the negative-heavy
+> independent 50 it **over-forks parallel implementations**: fork precision **29.6%** / recall
+> 100%, three-class kappa 0.253 (8 FP inconsistent). c075 is correctly `fork/no/high` with 3
+> `diff_points`. **Not a final judge** — high-confidence forks still need human review; do not
+> claim high precision. Details in `examples/real/consistency/judge_calib/`; old single-agent
+> labels (0/720, top-50 0/300) are legacy and not a trusted baseline.
 >
 > **Unverified items**: (1) `fieldset` top-2000 pair truncation was not verified; (2) independent
 > double annotation is two agent sessions, **not human double-blind**; (3) c075 is still not in top-10.
+> (Judge reference numbers are agent-judge vs agent-adjudicated labels, not human ground truth.)
 > `examples/edge` shows capability boundaries; `examples/real/` holds reproducible evaluation data;
 > `dv demo` (examples/shop) is the offline confirmed-divergence chain (scan → material pack →
 > canned judge → report). v1 compatibility was removed per owner decision (no fallback).

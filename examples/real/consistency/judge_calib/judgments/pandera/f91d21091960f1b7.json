@@ -1,0 +1,27 @@
+{
+ "bundle_sha": "27f733906e0dc8e8229552d5661c272005dc3fc6",
+ "canonical": "pandera/backends/pandas/builtin_checks.py:234",
+ "cid": "c008",
+ "confidence": "medium",
+ "consistent": "yes",
+ "evidence": [
+  "pandera/backends/pandas/builtin_checks.py:234 以 ~data.isin(forbidden_values) 实现 notin。",
+  "pandera/backends/narwhals/builtin_checks.py:170 以 ~col_expr.is_in(list(forbidden_values)) 实现同一否定成员校验。",
+  "pandera/backends/polars/builtin_checks.py:219 对 _is_in_expr(data, forbidden_values) 取反，仍是禁止值成员校验。",
+  "pandera/backends/pyspark/builtin_checks.py:266-272 过滤命中 forbidden_values 的记录并返回是否为空，等价于 notin。",
+  "pandera/backends/base/builtin_checks.py:66-67 仅注册抽象桩并抛出 NotImplementedError，不另立校验规则。"
+ ],
+ "extra_reads": 0,
+ "fact": "候选成员都在实现 Check.notin 这一校验条件：列中不得出现 forbidden_values；base 成员只是注册桩并抛出 NotImplementedError，不构成独立实现。",
+ "impact": "各后端对同一禁止值集合做相同的成员排除判断，目前结果一致；若后续只改一处，可能出现语义漂移。",
+ "judged_at": "2026-12-22T12:53:49Z",
+ "key": "f91d21091960f1b7",
+ "model": "group/standard",
+ "prompt_sha": "2c2b6a46d7615a024ce3af66b75393b36278a127",
+ "severity": "low",
+ "title": "各后端 notin 校验重复实现",
+ "verdict": "fork",
+ "versions": {
+  "judge": 2
+ }
+}

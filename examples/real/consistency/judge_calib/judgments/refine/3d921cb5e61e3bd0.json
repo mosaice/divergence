@@ -1,0 +1,52 @@
+{
+ "bundle_sha": "c497ca10d8c48940f0f93959909c0cd01b6fc416",
+ "canonical": "packages/codemod/src/transformations/v4/fix-v4-deprecations.ts:871",
+ "cid": "c002",
+ "confidence": "medium",
+ "consistent": "no",
+ "diff_points": [
+  {
+   "a": {
+    "ref": "packages/codemod/src/transformations/v4/fix-v4-deprecations.ts:826",
+    "result": "无条件 push 一个新属性，pagination 对象内出现第二个 `mode: \"server\"`，原 `mode: \"client\"` 保留，产生重复键"
+   },
+   "b": {
+    "ref": "packages/codemod/src/transformations/v4/fix-v4-deprecations.ts:908",
+    "result": "hasMode 守卫命中，整个分支跳过，pagination 保持 `{ mode: \"client\" }` 不变"
+   },
+   "when": "参数对象为 { pagination: { mode: 'client' }, hasPagination: true }（已存在 mode 字段）"
+  },
+  {
+   "a": {
+    "ref": "packages/codemod/src/transformations/v4/fix-v4-deprecations.ts:817",
+    "result": "找不到 hasPaginationProperty，直接 return p.node，调用参数保持为空对象"
+   },
+   "b": {
+    "ref": "packages/codemod/src/transformations/v4/fix-v4-deprecations.ts:948",
+    "result": "进入 !hasPaginationProperty && !hasMode 分支，追加 `pagination: { mode: \"server\" }`"
+   },
+   "when": "参数对象为 {}（既无 hasPagination 也无 pagination）"
+  }
+ ],
+ "divergence": "fixUseListHasPaginationToPaginationMode（fix-v4-deprecations.ts:791，关键行 817/826）与 fixUseSelectHasPaginationToPaginationMode（fix-v4-deprecations.ts:871，关键行 902-908/948）实现的是同一条 hasPagination→pagination.mode 迁移规则：对同一参数对象，前者在已有 pagination.mode 时会再 push 一个 mode 造成重复键、且在缺 hasPagination 时原地早退；后者用 hasMode 守卫避免覆盖，并在缺 hasPagination 时补出 mode: \"server\"。因此两种实现产出的代码在边界输入下不同。",
+ "evidence": [
+  "packages/codemod/src/transformations/v4/fix-v4-deprecations.ts:284 fixDeprecatedReactTableProps 中 hasPagination → mode，true 为 \"server\"、false 为 \"off\"",
+  "packages/codemod/src/transformations/v4/fix-v4-deprecations.ts:479 fixDeprecatedUseTableProps 中完全相同的映射逻辑（true→\"server\"，false→\"off\"）",
+  "packages/codemod/src/transformations/v4/fix-v4-deprecations.ts:830 fixUseListHasPaginationToPaginationMode 中同一映射，且 821-837 分支不检查是否已存在 mode",
+  "packages/codemod/src/transformations/v4/fix-v4-deprecations.ts:908 fixUseSelectHasPaginationToPaginationMode 增加 hasMode 守卫，948-968 增加无 hasPagination 时默认 \"server\" 的兜底分支",
+  "packages/refine-ui/registry/new-york/ui/pagination.tsx:12 Pagination 是渲染 <nav> 的 UI 组件，与 codemod 字段迁移规则无关，属组污染"
+ ],
+ "extra_reads": 0,
+ "fact": "同规则子集是 codemod 中把废弃的 `hasPagination`（以及 refineCoreProps 内的 initialCurrent/initialPageSize/initialFilter/permanentFilter/defaultSetFilterBehavior/initialSorter/permanentSorter）迁移成 `pagination.mode = value ? \"server\" : \"off\"` 等新字段的 4 个变换：fixDeprecatedReactTableProps(228)、fixDeprecatedUseTableProps(436)、fixUseListHasPaginationToPaginationMode(791)、fixUseSelectHasPaginationToPaginationMode(871)；前两者是 refineCoreProps 嵌套形态，后两者是顶层形态，规则内容相同。第 5 个成员 packages/refine-ui/registry/new-york/ui/pagination.tsx:12 只是同名 UI 导航组件（仅因字面量 pagination 混入），与规则无关，属于组污染。",
+ "impact": "同一个 `hasPagination` 字段迁移到 `pagination.mode` 的规则被复制了 4 份，其中 useSelect 版本多了「已有 mode 不覆盖」和「无 hasPagination 默认 server」两条分支，导致某些输入下生成的代码不同（重复 mode 字段 / 凭空补出 pagination）。",
+ "judged_at": "2026-12-22T13:04:19Z",
+ "key": "3d921cb5e61e3bd0",
+ "model": "group/standard",
+ "prompt_sha": "2c2b6a46d7615a024ce3af66b75393b36278a127",
+ "severity": "medium",
+ "title": "hasPagination→mode转换不一致",
+ "verdict": "fork",
+ "versions": {
+  "judge": 2
+ }
+}

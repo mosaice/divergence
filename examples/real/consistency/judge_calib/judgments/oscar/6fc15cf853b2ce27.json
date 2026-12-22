@@ -1,0 +1,23 @@
+{
+ "bundle_sha": "18a35086aa27c92651a1f7b029dda7b893f4d60b",
+ "canonical": "",
+ "cid": "c014",
+ "confidence": "medium",
+ "consistent": "unknown",
+ "evidence": [
+  "src/oscar/apps/dashboard/offers/views.py:252-255 get_context_data 仅做 ctx[\"offer\"] = self.offer",
+  "src/oscar/apps/offer/views.py:41-45 同样做 ctx[\"offer\"] = self.offer，额外加 upsell_message，属同一字段透传形态",
+  "src/oscar/apps/dashboard/offers/views.py:226-247 suspend 检查 is_suspended 为真则报错，unsuspend 检查为假则报错，是互逆操作而非同一条条件",
+  "src/oscar/apps/dashboard/offers/views.py:257-261 render_to_response 只在 format=csv 时走导出，与 context 字段推导无关"
+ ],
+ "extra_reads": 0,
+ "fact": "这组不是同一条业务规则：两处 get_context_data（dashboard 版 252-255 与前台 offer 版 41-45）都只是把 self.offer 塞进模板 context（后者额外加 upsell_message），属于同一批字段的搬运/透传；dashboard 的 suspend/unsuspend（226-247）只是围绕 is_suspended 的对偶状态转换与提示，是互逆操作而非同一校验规则；get_queryset/render_to_response 则是取 queryset 与按 format=csv 导出，各自职责不同。整体是共享的 offer 字段形状（fieldset），不是可分叉的同一推导逻辑。",
+ "judged_at": "2026-12-22T12:52:24Z",
+ "key": "6fc15cf853b2ce27",
+ "model": "group/standard",
+ "prompt_sha": "2c2b6a46d7615a024ce3af66b75393b36278a127",
+ "verdict": "shared-shape",
+ "versions": {
+  "judge": 2
+ }
+}

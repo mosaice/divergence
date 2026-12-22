@@ -1,0 +1,25 @@
+{
+ "bundle_sha": "6363d9943f08bf49f24e17b6557c627c4abae945",
+ "canonical": "pandera/backends/ibis/checks.py:80",
+ "cid": "c144",
+ "confidence": "high",
+ "consistent": "yes",
+ "evidence": [
+  "pandera/backends/ibis/base.py:175-191 drop_invalid_rows 根据后端是否支持 positional join 构造 join 或 __idx__ 回退。",
+  "pandera/backends/ibis/checks.py:80-100 apply 对 table 输出做同样的 positional/__idx__ 回退 join。",
+  "pandera/backends/ibis/base.py:207-208 与 pandera/backends/ibis/checks.py:99 最终都丢弃临时 __idx__ 列。"
+ ],
+ "extra_reads": 0,
+ "fact": "两处都在实现同一 ibis join 回退规则：后端支持 positional join 时直接 join，否则用 __idx__ 行号列对齐后普通 join。",
+ "impact": "目前结果一致，但同一回退逻辑重复维护；任一处修改 POSITIONAL_JOIN_BACKENDS 判断或 __idx__ 构造方式时，drop_invalid_rows 与 apply 的合并行为会分叉。",
+ "judged_at": "2026-12-22T12:55:06Z",
+ "key": "b4247ca58c259015",
+ "model": "group/standard",
+ "prompt_sha": "2c2b6a46d7615a024ce3af66b75393b36278a127",
+ "severity": "low",
+ "title": "ibis 位置连接回退重复实现",
+ "verdict": "fork",
+ "versions": {
+  "judge": 2
+ }
+}

@@ -1,0 +1,26 @@
+{
+ "bundle_sha": "923ef745d886ad89e21571edf8c2d2ab79016b37",
+ "canonical": "saleor/graphql/checkout/mutations/checkout_create.py:311",
+ "cid": "c010",
+ "confidence": "high",
+ "consistent": "yes",
+ "evidence": [
+  "saleor/graphql/checkout/mutations/checkout_billing_address_update.py:88-92 validation_rules or {} 后取 check_fields_format/check_required_fields/enable_fields_normalization，默认 True",
+  "saleor/graphql/checkout/mutations/checkout_create.py:311-317 retrieve_shipping_address 用同样的三个 key 与默认 True",
+  "saleor/graphql/checkout/mutations/checkout_create.py:333-339 retrieve_billing_address 用同样的三个 key 与默认 True",
+  "saleor/graphql/checkout/mutations/checkout_shipping_address_update.py:165-169 同样的三个 key 与默认 True"
+ ],
+ "extra_reads": 0,
+ "fact": "四处都在把 validation_rules 里的 check_fields_format / check_required_fields / enable_fields_normalization 解析为布尔开关并传给 validate_address，默认值均为 True，属于同一条地址校验开关规则；区别仅在取数路径（per-mutation 顶层 validation_rules vs data['validation_rules'][shipping_address|billing_address]），不是同一输入下的不同推导。",
+ "impact": "同一套 validation_rules 开关（format/required/normalization 默认 True）在四处重复解析，目前结果一致；若将来只改某处默认值，同一地址在不同 mutation 中的校验行为会不一致。",
+ "judged_at": "2026-12-22T12:50:44Z",
+ "key": "45cbb8a5f522ef9b",
+ "model": "group/standard",
+ "prompt_sha": "2c2b6a46d7615a024ce3af66b75393b36278a127",
+ "severity": "low",
+ "title": "地址校验开关默认值重复定义",
+ "verdict": "fork",
+ "versions": {
+  "judge": 2
+ }
+}

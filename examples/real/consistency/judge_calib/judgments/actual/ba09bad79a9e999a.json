@@ -1,0 +1,53 @@
+{
+ "bundle_sha": "a80aedc486337d108b4109dd0550771a30105e78",
+ "canonical": "packages/loot-core/src/platform/server/fs/fs.web.ts:182",
+ "cid": "c291",
+ "confidence": "high",
+ "consistent": "no",
+ "diff_points": [
+  {
+   "a": {
+    "ref": "packages/loot-core/src/platform/server/fs/fs.legacy.ts:294",
+    "result": "把 HTML 正文当作清单逐行解析并继续尝试写入文件，不会因 404 中止"
+   },
+   "b": {
+    "ref": "packages/loot-core/src/platform/server/fs/fs.web.ts:184",
+    "result": "fetchBundled 抛错 fetching ... failed: 404，populateDefaultFilesystem 失败"
+   },
+   "when": "data-file-index.txt 请求返回 404 且响应体为 HTML"
+  },
+  {
+   "a": {
+    "ref": "packages/loot-core/src/platform/server/fs/fs.legacy.ts:311",
+    "result": "把 404 响应体转成 arrayBuffer 并写入 /a，populate 成功"
+   },
+   "b": {
+    "ref": "packages/loot-core/src/platform/server/fs/fs.web.ts:200",
+    "result": "注册延迟加载任务，populate 成功；首次读取 /a 时才抛 404 错误"
+   },
+   "when": "清单中某个文件 data/a.data 返回 404"
+  }
+ ],
+ "divergence": "packages/loot-core/src/platform/server/fs/fs.legacy.ts:294-301 直接 fetch 且不检查 response.ok，并把响应体立即写入；packages/loot-core/src/platform/server/fs/fs.web.ts:172-177、200 通过 fetchBundled 在 !response.ok 时抛错且延迟到首次读取。因此在清单或资源返回 404 时，legacy 会写入错误页内容而 web 抛错。",
+ "evidence": [
+  "packages/loot-core/src/platform/server/fs/fs.legacy.ts:293-316 解析 data-file-index.txt、创建目录、剥离 .data 后写入根路径",
+  "packages/loot-core/src/platform/server/fs/fs.web.ts:182-204 做同样的清单解析、目录创建和 .data 剥离",
+  "packages/loot-core/src/platform/server/fs/fs.legacy.ts:301 fetchFile 只取 arrayBuffer，未检查 res.ok",
+  "packages/loot-core/src/platform/server/fs/fs.web.ts:172-177 fetchBundled 在 !response.ok 时抛错",
+  "packages/loot-core/src/platform/server/fs/fs.legacy.ts:309-314 立即并发下载并写入文件内容",
+  "packages/loot-core/src/platform/server/fs/fs.web.ts:198-202 仅注册 lazyFiles 并写入 null 占位"
+ ],
+ "extra_reads": 0,
+ "fact": "两处 populateDefaultFilesystem 都在做同一件事：读取 data-file-index.txt 清单、创建 migrations/demo-budget 目录、把 .data 后缀剥离后写入根路径。差异在于加载时机（立即写入 vs 延迟读取）和失败处理（不检查 response.ok vs 抛错）。组内无无关污染成员。",
+ "impact": "当清单或托管资源返回非 2xx 时，legacy 会把错误页内容写入文件系统，而 web 会抛错，用户可能看到静默损坏的文件或加载失败。",
+ "judged_at": "2026-12-22T12:56:58Z",
+ "key": "ba09bad79a9e999a",
+ "model": "group/standard",
+ "prompt_sha": "2c2b6a46d7615a024ce3af66b75393b36278a127",
+ "severity": "high",
+ "title": "默认文件系统加载对 404 处理不同",
+ "verdict": "fork",
+ "versions": {
+  "judge": 2
+ }
+}

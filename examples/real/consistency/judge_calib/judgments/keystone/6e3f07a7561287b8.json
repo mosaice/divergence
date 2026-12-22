@@ -1,0 +1,23 @@
+{
+ "bundle_sha": "1e9f2c74532bd189bfde83aa4e5cb15cf74dd1d0",
+ "canonical": null,
+ "cid": "c166",
+ "confidence": "high",
+ "consistent": "unknown",
+ "evidence": [
+  "packages/document-renderer/src/index.tsx:5-8 渲染器侧 Element 仅声明 children: Node[] 与 [key: string]: unknown，是泛化的树节点形状",
+  "packages/document-renderer/src/index.tsx:3-3 Node = Element | Text，说明这一侧只是渲染树的结构定义",
+  "packages/fields-document/src/DocumentEditor/slate-types.ts:67-77 编辑器侧 Element 是 Slate 具体块类型的联合与 BaseElement 的交集",
+  "packages/fields-document/src/DocumentEditor/slate-types.ts:78-88 侧重点在 declare module 'slate' 的 CustomTypes 映射，是该编辑器的类型注册，与渲染器无共享规则"
+ ],
+ "extra_reads": 0,
+ "fact": "两个同名 Element 只是名字相同：document-renderer 侧是渲染用的通用节点形状（只有 children: Node[] 加任意扩展键），slate-types 侧是 Slate 编辑器的节点联合类型（Layout/Heading/Paragraph/Link/Relationship 等与 BaseElement 的交集，带 type 判别字段）。二者既没有共同的字段推导、换算，也没有共同的校验条件，规则内容不同，属同名污染。",
+ "judged_at": "2026-12-22T13:00:00Z",
+ "key": "6e3f07a7561287b8",
+ "model": "group/standard",
+ "prompt_sha": "2c2b6a46d7615a024ce3af66b75393b36278a127",
+ "verdict": "unrelated",
+ "versions": {
+  "judge": 2
+ }
+}

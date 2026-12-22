@@ -1,0 +1,27 @@
+{
+ "bundle_sha": "2296f919d84666b0f279c869b454a5ecccde1d38",
+ "canonical": "",
+ "cid": "c004",
+ "confidence": "medium",
+ "consistent": "yes",
+ "diff_points": [],
+ "divergence": null,
+ "evidence": [
+  "src/oscar/apps/checkout/utils.py:234-235 pay_by 通过 self._set(\"payment\", \"method\", method) 写入 session 中的支付方式",
+  "src/oscar/apps/checkout/utils.py:237-238 payment_method 通过 self._get(\"payment\", \"method\") 读回同一键，二者键名一致，构成同一字段的读写对",
+  "src/oscar/apps/dashboard/shipping/views.py:142-148 get_success_url 渲染 method_deleted.html 并 reverse 到 shipping-method-list，属于删除后跳转逻辑，与 checkout session 支付方式无共同规则"
+ ],
+ "extra_reads": 0,
+ "fact": "1/3 pay_by 与 2/3 payment_method 只是同一个 session 键 (payment, method) 的写入/读取访问器对，属于字段搬运而非任何换算、校验或推导规则；3/3 是 dashboard 重量运费方式删除后的消息渲染与跳转 URL，仅因字面量 \"method\" 被聚合进来，与前者无关（组污染）。",
+ "impact": null,
+ "judged_at": "2026-12-22T12:52:14Z",
+ "key": "90ff5bebef6529b3",
+ "model": "group/standard",
+ "prompt_sha": "2c2b6a46d7615a024ce3af66b75393b36278a127",
+ "severity": null,
+ "title": null,
+ "verdict": "shared-shape",
+ "versions": {
+  "judge": 2
+ }
+}
