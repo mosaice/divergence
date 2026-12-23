@@ -50,8 +50,8 @@
  "adapter": "scip-typescript", "adapter_version": "…",
  "algorithms": {
    "layers": [{"name": "samename", "version": 1, "params": {"min_files": 2}, "impl_sha": "…"},
-              {"name": "fieldset", "version": 5, "params": {"top": 2000, "…": "…"}, "impl_sha": "…"}],
-   "merge": {"name": "overlap", "version": 6, "params": {"cross_layer_overlap_min": 0.5,
+              {"name": "fieldset", "version": 6, "params": {"top": 2000, "…": "…"}, "impl_sha": "…"}],
+   "merge": {"name": "overlap", "version": 7, "params": {"cross_layer_overlap_min": 0.5,
                                                           "max_members": 30}, "impl_sha": "…"}
  },
  "fingerprint": "61fefb81d13c",
@@ -79,7 +79,7 @@ verdict / 快照 `meta.judge` 并绑定 AI 判断 stale 与 `diff` 的 judge 可
 ```json
 {"cid":"c001","key":"933eaa169efe2ff0",
  "layers":["fieldset","samename"],
- "sources":[{"kind":"layer","name":"fieldset","version":5,"score":1.0,
+ "sources":[{"kind":"layer","name":"fieldset","version":6,"score":1.0,
              "evidence":"fields:heightTwips,heightRule"},
             {"kind":"layer","name":"samename","version":1,"score":0.6667,
              "evidence":"name:rowHeightPx;files:3"}],
@@ -149,7 +149,7 @@ verdict / 快照 `meta.judge` 并绑定 AI 判断 stale 与 `diff` 的 judge 可
 ## 幂等与边界
 
 - 同输入同输出：候选、材料包、状态都是确定的（算法纯函数、排序稳定、`key` 稳定）；
-  模型判断是唯一非确定部分（由 `bundle_sha` 绑定，重判显式触发）。
+  模型判断是唯一的非确定性受限槽位（只读封闭材料包，由 `bundle_sha` 绑定，重判显式触发），外壳协议不随模型变化而改变。
 - `dv scan` 每次重建索引并覆盖 `10-index/`；`--skip-index` 复用已有索引（调试用）。
 - `dv snapshot` 要求当前 HEAD 等于工作目录 `meta.json` 记录的提交；不一致拒绝
   （`--force` 才写，并在 meta 标 `forced: true`）。
