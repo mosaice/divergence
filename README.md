@@ -73,6 +73,8 @@ dv snapshot && dv report --format md     # freeze per commit; compare any two sn
 
 AI can now generate plausible code faster than humans can review it. The failure mode that creates is not broken syntax — it's *plausible consistency*: one rule re-implemented in five places, each copy locally reasonable, already disagreeing at the edges.
 
+In short, `divergence` is structured as a **deterministic harness + constrained AI slot**: deterministic code owns indexing, context compression, state derivation, snapshots, and diffing, while the model sits inside one narrow, replaceable semantic-judgement slot. Swap the model and the protocol, states, and historical ledger still hold.
+
 - **Machines do only what is deterministic**: index with SCIP, propose candidates with versioned pure-function algorithms (`samename`, `fieldset` with on-demand AST rule gating and SCIP inheritance soft signals, plus optional `ast_shape` skeleton layer), merge, build the evidence pack, derive states, snapshot, diff.
 - **The model only judges, and only reads the pack**: one candidate = one Markdown pack (source slices with line numbers, type definitions, why it was flagged). No repo access, fixed JSON schema, validated format and evidence line ranges — states are computed by scripts, never by the model.
 - **Every claim is traceable**: candidate identity is a stable `key` (member file:name set); the judgement binds to the pack hash (`bundle_sha`); changing code invalidates stale judgements instead of silently reusing them; snapshots are immutable per commit.
@@ -81,7 +83,9 @@ AI can now generate plausible code faster than humans can review it. The failure
 
 More: [design rationale & adoption guide](docs/guide.md) · [architecture](docs/architecture.md) · [algorithm contract, versions, bench](docs/algorithm.md) · [judge protocol](docs/protocol/30-judge.md) · [agent rules](AGENTS.md) · [quality gates](docs/workflow.md) · [Python self-check](docs/self-check.md)
 
-> **Background essay (Chinese)**: [From Source Constraints to Divergence Tracking](https://github.com/mosaice/Blog/issues/89) — why linters, tests, and one-off reviews miss cross-file rule drift in the AI era, the design trade-offs behind `divergence`, and how teams adopt it incrementally.
+> **Background essays (Chinese)**:
+> - [From Source Constraints to Divergence Tracking](https://mosaice.github.io/Blog/posts/89/) — why linters, tests, and one-off reviews miss cross-file rule drift in the AI era, the design trade-offs behind `divergence`, and how teams adopt it incrementally.
+> - [Humans Wish, Machines Fulfill: Software Form and Harness in the AI Era](https://mosaice.github.io/Blog/posts/90/) — how `divergence` instantiates the "deterministic harness + constrained AI slot" pattern where the moat shifts to standardizing domain inputs.
 
 ## Limitations
 
