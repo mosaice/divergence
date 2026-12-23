@@ -158,6 +158,7 @@ def _parse_clue(fork):
     has_numeric_diff = bool(extra.get("numeric_diff"))
     diff_numbers = [str(x) for x in (extra.get("diff_numbers") or []) if str(x).strip()]
     same_base_impl = bool(extra.get("same_base_impl"))
+    producer_consumer = bool(extra.get("producer_consumer"))
     ast_skel_sim = extra.get("ast_skel_sim")
     fields = []
     meaningful_lits = []
@@ -191,7 +192,7 @@ def _parse_clue(fork):
                         if ok:
                             _dedup_push(meaningful_lits, clean)
     signal_count = len(fields) + len(meaningful_lits)
-    strong = bool(
+    strong = False if producer_consumer else bool(
         has_numeric_diff
         or has_samename
         or has_ast_shape
@@ -205,6 +206,7 @@ def _parse_clue(fork):
         "has_numeric_diff": has_numeric_diff,
         "diff_numbers": diff_numbers,
         "same_base_impl": same_base_impl,
+        "producer_consumer": producer_consumer,
         "ast_skel_sim": ast_skel_sim,
         "fields": fields,
         "meaningful_literals": meaningful_lits,
@@ -225,7 +227,7 @@ def _suspicion_rank(fork, base_entry, clue):
     else:
         base_tier = 2
 
-    if clue["has_numeric_diff"]:
+    if clue["has_numeric_diff"] and not clue["producer_consumer"]:
         sig_tier = 0
     elif clue["has_samename"] and clue["signal_count"] > 0:
         sig_tier = 1
@@ -234,10 +236,11 @@ def _suspicion_rank(fork, base_entry, clue):
     else:
         sig_tier = 3
 
+    pc_pen = 1 if clue["producer_consumer"] else 0
     poly_pen = 1 if clue["same_base_impl"] else 0
     sc = fork.get("score")
     score_val = float(sc) if isinstance(sc, (int, float)) else 0.0
-    return (base_tier, poly_pen, sig_tier, -clue["signal_count"], -score_val, fork.get("key") or "")
+    return (base_tier, pc_pen, poly_pen, sig_tier, -clue["signal_count"], -score_val, fork.get("key") or "")
 
 
 def _fmt_sample(items, limit=5):
@@ -249,11 +252,13 @@ def _fmt_sample(items, limit=5):
 
 def _suspicion_reason(clue):
     parts = []
-    if clue["has_numeric_diff"]:
+    if clue["has_numeric_diff"] and not clue["producer_consumer"]:
         if clue["diff_numbers"]:
             parts.append("发现数值常量分歧（%s）" % _fmt_sample(clue["diff_numbers"], 4))
         else:
             parts.append("发现数值常量分歧")
+    if clue["producer_consumer"]:
+        parts.append("成员呈写方→读方关系（可能为生产者-消费者）")
     if clue["has_samename"]:
         parts.append("跨文件同名实现")
     if clue["ast_skel_sim"] is not None:
@@ -271,6 +276,8 @@ def _suspicion_reason(clue):
 
 
 def _suspicion_check(clue):
+    if clue["producer_consumer"]:
+        return "核对是否上下游写方与读方（生产者-消费者）；若非重复规则请标记非分叉静音。"
     if clue["has_numeric_diff"]:
         return "核对相同输入下，两处分支条件或数值计算结果是否已经分叉。"
     if clue["same_base_impl"]:
@@ -330,7 +337,9 @@ def _unjudged_table(rows, touched_map):
         if not cur_m:
             other_m = members
         sig_bits = []
-        if clue["has_numeric_diff"]:
+        if clue["producer_consumer"]:
+            sig_bits.append("写→读")
+        elif clue["has_numeric_diff"]:
             sig_bits.append("数值分歧")
         if clue["same_base_impl"]:
             sig_bits.append("同基类")

@@ -224,6 +224,24 @@ class DiffScopingUnitTest(unittest.TestCase):
         self.assertIn("本次改动未命中强信号跨文件怀疑（1 组低信号候选已折叠）", md)
         self.assertIn("其余 1 组低信号 / 备选候选（已折叠）", md)
 
+    def test_pr_md_demotes_producer_consumer_even_with_numeric_diff(self):
+        forks = [
+            {"key": "pc_pair_00000001", "state": STATUS_UNJUDGED, "layers": ["fieldset"], "score": 0.90,
+             "members": ["src/w.py:1-5:make", "src/r.py:1-5:read"],
+             "evidence": "fieldset:literals:str:alpha,str:beta,str:gamma,str:delta",
+             "extra": {"numeric_diff": True, "diff_numbers": ["2", "6"], "producer_consumer": True}},
+            {"key": "real_rule_000002", "state": STATUS_UNJUDGED, "layers": ["fieldset"], "score": 0.40,
+             "members": ["src/a.py:1-5:calcA", "src/b.py:1-5:calcB"],
+             "evidence": "fieldset:fields:rate,base;literals:num:0.08,num:0.13",
+             "extra": {"numeric_diff": True, "diff_numbers": ["0.08", "0.13"], "producer_consumer": False}},
+        ]
+        md = render.pr_md({}, forks, total_candidates=10, scope_label="changed:origin/main")
+        self.assertIn("建议核对的跨文件怀疑（1 组，按有效信号排序）", md)
+        fold_pos = md.index("其余 1 组低信号 / 备选候选（已折叠）")
+        self.assertLess(md.index("real_rule_000002"), fold_pos)
+        self.assertGreater(md.index("pc_pair_00000001"), fold_pos)
+        self.assertIn("写→读", md[fold_pos:])
+
 
 class FeedbackPathAndCLITest(unittest.TestCase):
     def setUp(self):

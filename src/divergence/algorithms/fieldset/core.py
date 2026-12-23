@@ -710,6 +710,7 @@ def run(iter_docs, keep, params, lines=None):
     ast_gate_dropped = 0
     ast_parsed_groups = 0
     same_base_groups = 0
+    pc_groups = 0
     for g in groups:
         syms, lits = [], []
         for f in g["feats"]:
@@ -786,11 +787,15 @@ def run(iter_docs, keep, params, lines=None):
                             for item in dn:
                                 if item not in ast_diff_nums and len(ast_diff_nums) < 6:
                                     ast_diff_nums.append(item)
+                pc = ast_engine.group_producer_consumer(parsed_feats)
+                if pc:
+                    pc_groups += 1
                 extra["ast_parsed"] = len(parsed_feats)
                 extra["rule_members"] = rule_members
                 extra["ast_skel_sim"] = best_skel
                 extra["ast_dec_shared"] = best_dec
                 extra["ast_num_diff"] = ast_num_diff
+                extra["producer_consumer"] = pc
                 if ast_num_diff:
                     num_diff = True
                     for item in ast_diff_nums:
@@ -823,5 +828,6 @@ def run(iter_docs, keep, params, lines=None):
         "ast_parsed_groups": ast_parsed_groups,
         "ast_gate_dropped": ast_gate_dropped,
         "same_base_impl_groups": same_base_groups,
+        "producer_consumer_groups": pc_groups,
     }
     return {"groups": res_groups, "diagnostics": diagnostics, "artifacts": {}}

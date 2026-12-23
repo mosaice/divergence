@@ -212,6 +212,9 @@ class MergeOverlapV7(object):
                         diff_numbers.append(num)
             same_base_impl = any(bool((s.get("extra") or {}).get("same_base_impl"))
                                  for s in sources)
+            producer_consumer = any(bool((s.get("extra") or {}).get("producer_consumer"))
+                                    for s in sources)
+            effective_num_diff = numeric_diff and not producer_consumer
             skel_vals = [(s.get("extra") or {}).get("ast_skel_sim") for s in sources
                          if (s.get("extra") or {}).get("ast_skel_sim") is not None]
             ast_skel_sim = round(max(float(v) for v in skel_vals), 4) if skel_vals else None
@@ -228,10 +231,11 @@ class MergeOverlapV7(object):
                 strength
                 - 0.005 * max(0, len(union_members) - 2)
                 + (0.04 if multi_layer else 0.0)
-                + (0.08 if numeric_diff else 0.0)
+                + (0.08 if effective_num_diff else 0.0)
                 + (0.10 * ast_skel_sim if ast_skel_sim is not None else 0.0)
                 - (0.12 if (ast_dec_shared is not None and ast_dec_shared == 0) else 0.0)
                 - (0.08 if same_base_impl else 0.0)
+                - (0.14 if producer_consumer else 0.0)
             )
             extra = {"merged": extras, "truncated": bool(omitted),
                      "norm_score": round(norm, 4),
@@ -241,7 +245,8 @@ class MergeOverlapV7(object):
                      "has_literals": has_literals,
                      "literal_diff": literal_diff,
                      "numeric_diff": numeric_diff,
-                     "same_base_impl": same_base_impl}
+                     "same_base_impl": same_base_impl,
+                     "producer_consumer": producer_consumer}
             if diff_numbers:
                 extra["diff_numbers"] = diff_numbers
             if ast_skel_sim is not None:
@@ -260,7 +265,7 @@ class MergeOverlapV7(object):
             cand["_tier"] = tier
             cand["_same_file"] = same_file
             cand["_rank_strength"] = rank_strength
-            cand["_numeric_diff"] = numeric_diff
+            cand["_numeric_diff"] = effective_num_diff
             cand["_has_literals"] = has_literals
             cand["_literal_diff"] = literal_diff
             out.append(cand)

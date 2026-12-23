@@ -203,6 +203,7 @@ class AstShapeV1(object):
                             if num not in diff_nums and len(diff_nums) < 6:
                                 diff_nums.append(num)
             min_sh = min(lengths[u] for u in us)
+            pc = ast_engine.group_producer_consumer([units[u][1] for u in us])
             extra = {
                 "ast_parsed": len(us),
                 "rule_members": len(us),
@@ -210,6 +211,7 @@ class AstShapeV1(object):
                 "ast_dec_shared": best_dec,
                 "ast_num_diff": any_nd,
                 "numeric_diff": any_nd,
+                "producer_consumer": pc,
             }
             if diff_nums:
                 extra["diff_numbers"] = diff_nums

@@ -5,7 +5,7 @@
 不会让已有的判断无谓失效——材料没变，`bundle_sha` 就不变。
 
 成员超上限时**列出被省略成员的 `文件:行:名字`**，不让 judge 在不知情下判断
-（`VERSIONS["bundle"] == 2`；默认 `max_members=16`）。
+（`VERSIONS["bundle"] == 3`；默认 `max_members=16`）。
 """
 import hashlib
 import os
@@ -75,6 +75,8 @@ def render(repo, cand, params, type_index=None):
         sig_parts.append("ast_skel=%.2f" % float(extra["ast_skel_sim"]))
     if extra.get("same_base_impl"):
         sig_parts.append("same_base_impl(可能为多态并行)")
+    if extra.get("producer_consumer"):
+        sig_parts.append("producer_consumer(可能为写方→读方)")
     head = [
         "# 分叉候选 %s" % cand["key"],
         "",

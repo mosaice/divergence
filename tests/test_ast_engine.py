@@ -80,10 +80,17 @@ class AstEngineUnitTest(unittest.TestCase):
         if backends.get("py") != "tree-sitter":
             self.skipTest("tree-sitter 未安装，跳过双后端一致性对比")
         src = [
-            "def discount(price, tier):",
+            "def discount(price, tier, d, obj):",
             "    if tier == 'vip':",
-            "        return price * 0.8",
-            "    return price * 0.95",
+            "        out = {'rate': 0.8, 'label': tier}",
+            "        d['code'] = tier",
+            "        d.setdefault('flag', True)",
+            "        obj.total = price * 0.8",
+            "        val = d.get('mode')",
+            "        if 'extra' in d:",
+            "            return dict(amount=val)",
+            "        return out",
+            "    return obj.fallback(price * 0.95)",
         ]
         raw = "\n".join(src).encode("utf-8")
         ts_funcs = ast_engine._ts_parse_functions("py", raw)
@@ -95,9 +102,61 @@ class AstEngineUnitTest(unittest.TestCase):
         self.assertEqual(ft["dec_syms"], fp["dec_syms"])
         self.assertEqual(ft["dec_nums"], fp["dec_nums"])
         self.assertEqual(ft["dec_strs"], fp["dec_strs"])
+        self.assertEqual(ft["write_keys"], fp["write_keys"])
+        self.assertEqual(ft["read_keys"], fp["read_keys"])
+        self.assertIn("rate", ft["write_keys"])
+        self.assertIn("code", ft["write_keys"])
+        self.assertIn("flag", ft["write_keys"])
+        self.assertIn("total", ft["write_keys"])
+        self.assertIn("amount", ft["write_keys"])
+        self.assertIn("mode", ft["read_keys"])
+        self.assertIn("extra", ft["read_keys"])
+        self.assertNotIn("fallback", ft["read_keys"])
         inter = len(ft["skel"] & fp["skel"])
         union = len(ft["skel"] | fp["skel"])
         self.assertGreaterEqual(inter / float(union), 0.75)
+
+    def test_write_read_keys_and_producer_consumer_grouping(self):
+        py_w = [
+            "def make_feat(a, b, c, d):",
+            "    return {'dec_syms': a, 'dec_nums': b, 'dec_strs': c, 'skel': d}",
+        ]
+        py_r = [
+            "def pair_metrics(f1, f2):",
+            "    if f1['dec_syms'] and f2['dec_strs']:",
+            "        return len(f1['dec_nums']) + len(f2['skel'])",
+            "    return 0",
+        ]
+        fw = ast_engine.extract_function("src/w.py", py_w, 1, 2, "make_feat")
+        fr = ast_engine.extract_function("src/r.py", py_r, 1, 4, "pair_metrics")
+        self.assertTrue({"dec_syms", "dec_nums", "dec_strs", "skel"}.issubset(fw["write_keys"]))
+        self.assertEqual(fw["read_keys"], frozenset())
+        self.assertTrue({"dec_syms", "dec_nums", "dec_strs", "skel"}.issubset(fr["read_keys"]))
+        self.assertTrue(ast_engine.group_producer_consumer([fw, fr]))
+        # 两个并行读方 -> 不是生产者-消费者
+        self.assertFalse(ast_engine.group_producer_consumer([fr, fr]))
+        # 两个并行写方 -> 不是生产者-消费者
+        self.assertFalse(ast_engine.group_producer_consumer([fw, fw]))
+        # 1 写方 + 4 读方链 -> 判定为生产者-消费者
+        self.assertTrue(ast_engine.group_producer_consumer([fw, fr, fr, fr, fr]))
+
+        if ast_engine.active_backends().get("ts") == "tree-sitter":
+            ts_src = [
+                "function produce(obj: any, tier: string) {",
+                "  if (tier === 'vip') return { rate: 0.8, label: tier, code: 'V' };",
+                "  obj.total = 1;",
+                "  return { rate: 0.9, label: tier, code: 'N' };",
+                "}",
+                "function consume(x: any) {",
+                "  if (x.rate > 0 && x.label && x.code) return x.total;",
+                "  return 0;",
+                "}",
+            ]
+            fp = ast_engine.extract_function("src/p.ts", ts_src, 1, 5, "produce")
+            fc = ast_engine.extract_function("src/c.ts", ts_src, 6, 9, "consume")
+            self.assertTrue({"rate", "label", "code", "total"}.issubset(fp["write_keys"]))
+            self.assertTrue({"rate", "label", "code", "total"}.issubset(fc["read_keys"]))
+            self.assertTrue(ast_engine.group_producer_consumer([fp, fc]))
 
 
 class AstShapeAndOverlapV7Test(unittest.TestCase):
@@ -162,6 +221,28 @@ class AstShapeAndOverlapV7Test(unittest.TestCase):
         self.assertEqual(cands[2]["members"][0], "src/p1.ts:1-5:f")
         self.assertTrue(cands[2]["extra"]["same_base_impl"])
         self.assertEqual(cands[0]["score"], 0.6)
+
+    def test_overlap_v7_producer_consumer_demoted_without_num_diff_boost(self):
+        algo = algorithms.get("merge", "overlap")
+        groups_in = [
+            {"source": {"name": "fieldset", "version": 6},
+             "group": {"members": ["src/w.py:1-5:make", "src/r.py:1-5:use"],
+                       "score": 0.6, "evidence": "literals:str:k1,str:k2",
+                       "extra": {"numeric_diff": True, "diff_numbers": ["2", "6"],
+                                 "ast_skel_sim": 0.7, "ast_dec_shared": 2,
+                                 "producer_consumer": True}}},
+            {"source": {"name": "fieldset", "version": 6},
+             "group": {"members": ["src/a.py:1-5:calcA", "src/b.py:1-5:calcB"],
+                       "score": 0.6, "evidence": "fields:rate,base",
+                       "extra": {"numeric_diff": True, "diff_numbers": ["0.08", "0.13"],
+                                 "ast_skel_sim": 0.7, "ast_dec_shared": 2,
+                                 "producer_consumer": False}}},
+        ]
+        cands = algo.run(groups_in, resolve_params(algo.PARAMS, {}))["candidates"]
+        self.assertEqual(cands[0]["members"][0], "src/a.py:1-5:calcA")
+        self.assertIn("src/w.py:1-5:make", cands[1]["members"])
+        self.assertTrue(cands[1]["extra"]["producer_consumer"])
+        self.assertLess(cands[1]["extra"]["rank_strength"], cands[0]["extra"]["rank_strength"])
 
     def test_bundle_includes_signals_without_cid(self):
         cand = {

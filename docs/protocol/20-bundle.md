@@ -22,6 +22,7 @@
 - score: 1.0000
 - size: 3
 - evidence: fieldset:fields:heightTwips,heightRule | samename:name:rowHeightPx;files:3
+- signals: numeric_diff(0.08, 0.13) · ast_skel=1.00 · same_base_impl(可能为多态并行) · producer_consumer(可能为写方→读方)   # 可选，存在对应信号时出现
 - 片段行号：> 成员本体（标题 文件:起-止），| 本体前后各 15 行上下文
 
 ## 1/3 `src/panel.ts:3-7`:rowHeightPx

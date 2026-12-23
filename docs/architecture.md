@@ -76,7 +76,7 @@ cli ─┬─ pipeline ─┬─ adapters ── indexfile
 | `algorithms/contract.py` | 输出格式合同：`normalize_group(s)`、`validate_candidate(s)` |
 | `algorithms/samename/v1.py` | 同名顶层定义层 |
 | `algorithms/ast_engine.py` | 纯内存跨语言 AST 引擎（Tree-sitter 可选 + Python stdlib `ast` 零依赖回退，输出统一 canonical IR） |
-| `algorithms/fieldset/core.py` + `v6.py` | 同字段 + 字面量 + 严格数值分歧 + SCIP `is_implementation`（`same_base_impl`）+ 候选级按需 `ast_gate` 规则门控 |
+| `algorithms/fieldset/core.py` + `v6.py` | 同字段 + 字面量 + 严格数值分歧 + SCIP `is_implementation`（`same_base_impl`）+ 候选级按需 `ast_gate` 规则门控 + 读写角色 `producer_consumer` 软信号 |
 | `algorithms/ast_shape/v1.py` | 归一化 AST 2-gram 骨架层（抗全改名副本，opt-in，不进默认 layers） |
 | `algorithms/merge/overlap_v7.py` | merge：cluster 级 complete-link 跨层合并（Jaccard）、按 `member_key` 去重分层截断、来源内分数归一化、融合 AST/SCIP 软信号的排序、`cid/key`、`sources` |
 | `algorithms/name_sim/v2.py` | 标识符 token containment 相似层（带高频 token 上限 `max_token_df`，opt-in，不进默认 layers） |

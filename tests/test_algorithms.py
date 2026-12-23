@@ -406,6 +406,30 @@ class FieldsetV5Test(unittest.TestCase):
         self.assertEqual({m.rsplit(":", 1)[-1] for m in groups[0]["members"]},
                          {"f", "g"})
 
+    def test_producer_consumer_flagged_by_fieldset_v6(self):
+        docs = [
+            _syn_doc("src/w.py", [("make", [], 0, 4)]),
+            _syn_doc("src/r.py", [("read", [], 0, 5)]),
+            _syn_doc("src/o.py", [("other", [], 0, 2)]),
+        ]
+        w_src = [
+            "def make(a, b, c, d):",
+            "    if a > 2:",
+            "        return {'alpha': a, 'beta': b, 'gamma': c, 'delta': d}",
+            "    return {'alpha': 0, 'beta': 0, 'gamma': 0, 'delta': 0}",
+        ]
+        r_src = [
+            "def read(x):",
+            "    if x['alpha'] and x['beta']:",
+            "        return x['gamma'] + x['delta'] + 6",
+            "    return 0",
+        ]
+        data = _syn_dataset(docs, {"src/w.py": w_src, "src/r.py": r_src, "src/o.py": []})
+        groups, out = self._run(data)
+        self.assertEqual(len(groups), 1)
+        self.assertTrue(groups[0]["extra"]["producer_consumer"])
+        self.assertEqual(out["diagnostics"]["producer_consumer_groups"], 1)
+
 
 class MergeV2Test(unittest.TestCase):
     def _v2(self, groups, **params):

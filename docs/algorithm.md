@@ -313,7 +313,9 @@ dv bench --repo R --index path/to/scip.json [--layers samename@1,fieldset@6] \
 - **诊断**：`fieldset@6` 的 `diagnostics` 有 `literal_features`、
   `literals_missing_files`（`Dataset.lines` 取不到源码的文件，不会静默当成「没字面量」）、
   `literals_truncated_units`（单元超过 400 行被截断的个数）、`ast_gate_dropped`
-  （AST 规则门控过滤掉的纯 getter/CLI 样板组数）、`ast_parsed_groups`（成功解析 AST 的候选组数）。
+  （AST 规则门控过滤掉的纯 getter/CLI 样板组数）、`ast_parsed_groups`（成功解析 AST 的候选组数）、
+  `producer_consumer_groups`（AST 读写角色分析标记为「写方→读方」反向互补的组数，不硬删，
+  在 `overlap@7` 中抑制 `numeric_diff` 加分并软降权 `-0.14`，在 `pr-md` 中自动折叠标注「写→读」）。
   看到前两者非空时先查 `repo`/fixture 是否带源码，再判断算法召回。
 - **已知局限**：开启 opt-in `ast_shape@1` 后可捕获函数体足够长（≥ `min_shingles=8` 个归一化
   2-gram）的全改名副本，但极短单行表达式（如 `x*0.13` vs `x*0.15`）仍低于骨架下限；
