@@ -13,7 +13,7 @@ import sys
 import time
 
 from . import adapters, algorithms, bundle, indexfile, settings as settings_mod, store, typedecl
-from .algorithms import contract
+from .algorithms import ast_engine, contract
 from .config import ConfigError
 from .dataset import Dataset
 from .jsonio import atomic_write_text, write_json, write_jsonl
@@ -225,6 +225,7 @@ def run_scan(repo, cfg, layout, log, *, index=None, adapter=None, layers=None,
         "branch": (cinfo or {}).get("branch") or "",
         "adapter": adapter_name,
         "adapter_version": idx_meta.get("adapter_version") or adapter_obj.version(cfg) or "",
+        "ast_backends": ast_engine.active_backends(),
         "algorithms": st.algorithms_meta(),
         "fingerprint": st.fingerprint,
         "bundle": dict(st.bundle_params),
@@ -247,6 +248,7 @@ def run_scan(repo, cfg, layout, log, *, index=None, adapter=None, layers=None,
         "candidates": len(cands),
         "bundles": len(hashes),
         "fingerprint": st.fingerprint,
+        "ast_backends": wmeta["ast_backends"],
         "timings": timings,
         "peak_rss_mb": rss,
     }

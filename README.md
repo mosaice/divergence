@@ -73,7 +73,7 @@ dv snapshot && dv report --format md     # freeze per commit; compare any two sn
 
 AI can now generate plausible code faster than humans can review it. The failure mode that creates is not broken syntax — it's *plausible consistency*: one rule re-implemented in five places, each copy locally reasonable, already disagreeing at the edges.
 
-- **Machines do only what is deterministic**: index with SCIP, propose candidates with versioned pure-function algorithms (`samename`, `fieldset`), merge, build the evidence pack, derive states, snapshot, diff.
+- **Machines do only what is deterministic**: index with SCIP, propose candidates with versioned pure-function algorithms (`samename`, `fieldset` with on-demand AST rule gating and SCIP inheritance soft signals, plus optional `ast_shape` skeleton layer), merge, build the evidence pack, derive states, snapshot, diff.
 - **The model only judges, and only reads the pack**: one candidate = one Markdown pack (source slices with line numbers, type definitions, why it was flagged). No repo access, fixed JSON schema, validated format and evidence line ranges — states are computed by scripts, never by the model.
 - **Every claim is traceable**: candidate identity is a stable `key` (member file:name set); the judgement binds to the pack hash (`bundle_sha`); changing code invalidates stale judgements instead of silently reusing them; snapshots are immutable per commit.
 - **Humans can always override**: `dv verdict <cid|key>` is keyed by the stable `key`, shows up in the next snapshot, and wins over the model.

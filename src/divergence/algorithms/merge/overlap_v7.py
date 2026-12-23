@@ -1,17 +1,11 @@
-"""merge @v6：跨层重叠合并 + 分层保覆盖截断（按 member_key 去重）+ Jaccard 阈值 + 证据强度排序。
+"""merge @v7：跨层重叠合并（Jaccard）+ 分层保覆盖截断 + AST/SCIP 结构信号排序。
 
-- 跨层重叠用 **Jaccard**（`|交|/|并|`），避免小组被大组吞并；
-- 合并用 **complete-link**（cluster 级）：只有当两个 cluster 里任意两条来源组都互相
-  Jaccard ≥ 阈值时才合并，避免 A~B、B~C 把无关的 A/C 串进同一组（组污染）；
-- 成员并集超上限时按来源分层轮转保留，并严格按 `member_key` 去重，把被省略成员的
-  `文件:行:名字` 写进 evidence 与 `extra.omitted`；
-- 排序按**证据强度**：evidence tier（fieldset 0 > 其它 1；仅 samename 的组降后）
-  → 跨文件优先（同文件组降权）→ `rank_strength = strength - 0.005*(size-2)
-  + 0.03*(fieldset∩samename)`（size 只做弱惩罚）→ 是否含字面量
-  → 是否 literal_diff → 来源内归一化分 → size 升序 → 成员串。
-- 候选 `extra` 标记 `same_file`、`has_literals`、`literal_diff`、`strength`、`rank_strength`。
-- 排序后按稳定 `key` 去重，保留排序最靠前的一条并记 `duplicate_keys_dropped`。
-- 按 `member_key` 去重后不足 2 个成员的组直接丢弃（`diagnostics.dropped_small`）。
+v7 改动：
+- `tier`：含 `fieldset` 或 `ast_shape` 均为 0，其它（仅 `samename` / `name_sim`）为 1；
+- 透传 `numeric_diff` / `diff_numbers` / `same_base_impl` / `ast_skel_sim` / `ast_dec_shared`；
+- `rank_strength` 纳入多层印证（+0.04）、严格数值分歧（+0.08）、AST 骨架相似度（+0.10*sim）、
+  决策上下文零共享软罚（-0.12，仅当 `ast_dec_shared is not None`）与 SCIP 同基类多态软罚（-0.08）；
+- `cand["score"]` 仍保持 `[0, 1]` 夹紧的 `strength`，`rank_strength` 只用于排序。
 """
 from collections import defaultdict
 
@@ -37,12 +31,7 @@ _MIN_GROUPS_FOR_PERCENTILE = 5
 
 
 def _score_position(score, ordered, index=None):
-    """score 在该来源所有分数里的归一化分（0~1）。
-
-    - 单组来源：直接返回绝对分（避免恒为 1.0 把 0.2 抬到 0.98 前面）；
-    - 来源组数 < 5：百分位与绝对分各半，避免小样本里百分位过度放大；
-    - 组数足够：用百分位（`index` 映射 O(1)）。
-    """
+    """score 在该来源所有分数里的归一化分（0~1）。"""
     if len(ordered) <= 1:
         return score
     pos = index.get(score) if index is not None else ordered.index(score)
@@ -53,10 +42,10 @@ def _score_position(score, ordered, index=None):
 
 
 @register_merge
-class MergeOverlapV6(object):
+class MergeOverlapV7(object):
     NAME = "overlap"
-    VERSION = 6
-    TITLE = "跨层合并（Jaccard）+ 分层截断 + 分数归一化"
+    VERSION = 7
+    TITLE = "跨层合并（Jaccard）+ 分层截断 + AST/SCIP 信号排序"
     PARAMS = _DEFAULTS
 
     def run(self, groups, params):
@@ -153,7 +142,7 @@ class MergeOverlapV6(object):
 
             union_members, used = [], set()
             canon_by_key = {}
-            for c in cluster:                       # 先按「文件:名字」去重取并集
+            for c in cluster:
                 for m in c["members"]:
                     key = member_key(m)
                     if key not in used:
@@ -180,7 +169,7 @@ class MergeOverlapV6(object):
                         if len(picked) >= params["max_members"]:
                             break
                     row += 1
-                for m in all_members:               # 补齐（仍按 member_key 去重）
+                for m in all_members:
                     if len(picked) >= params["max_members"]:
                         break
                     mk = member_key(m)
@@ -202,8 +191,9 @@ class MergeOverlapV6(object):
             norm = max(it["norm"] for it in cluster)
             has_fieldset = "fieldset" in names
             has_samename = "samename" in names
-            tier = 0 if has_fieldset else 1
-            fs_scores = [s["score"] for s in sources if s["name"] == "fieldset"]
+            has_ast_shape = "ast_shape" in names
+            tier = 0 if (has_fieldset or has_ast_shape) else 1
+            fs_scores = [s["score"] for s in sources if s["name"] in ("fieldset", "ast_shape")]
             strength = max(fs_scores) if fs_scores else max(s["score"] for s in cluster)
             has_literals = any(
                 "literals:" in (s.get("evidence") or "")
@@ -211,16 +201,58 @@ class MergeOverlapV6(object):
                 for s in sources)
             literal_diff = any(bool((s.get("extra") or {}).get("literal_diff"))
                                for s in sources)
+            numeric_diff = any(
+                bool((s.get("extra") or {}).get("numeric_diff"))
+                or bool((s.get("extra") or {}).get("ast_num_diff"))
+                for s in sources)
+            diff_numbers = []
+            for s in sources:
+                for num in ((s.get("extra") or {}).get("diff_numbers") or []):
+                    if num not in diff_numbers and len(diff_numbers) < 6:
+                        diff_numbers.append(num)
+            same_base_impl = any(bool((s.get("extra") or {}).get("same_base_impl"))
+                                 for s in sources)
+            producer_consumer = any(bool((s.get("extra") or {}).get("producer_consumer"))
+                                    for s in sources)
+            effective_num_diff = numeric_diff and not producer_consumer
+            skel_vals = [(s.get("extra") or {}).get("ast_skel_sim") for s in sources
+                         if (s.get("extra") or {}).get("ast_skel_sim") is not None]
+            ast_skel_sim = round(max(float(v) for v in skel_vals), 4) if skel_vals else None
+            dec_vals = [(s.get("extra") or {}).get("ast_dec_shared") for s in sources
+                        if (s.get("extra") or {}).get("ast_dec_shared") is not None]
+            ast_dec_shared = max(int(v) for v in dec_vals) if dec_vals else None
+
             same_file = len({parse_member(m)[0] for m in union_members}) == 1
-            rank_strength = (strength - 0.005 * max(0, len(union_members) - 2)
-                             + (0.03 if (has_fieldset and has_samename) else 0.0))
+            multi_layer = (
+                (has_fieldset and (has_samename or has_ast_shape))
+                or (has_ast_shape and has_samename)
+            )
+            rank_strength = (
+                strength
+                - 0.005 * max(0, len(union_members) - 2)
+                + (0.04 if multi_layer else 0.0)
+                + (0.08 if effective_num_diff else 0.0)
+                + (0.10 * ast_skel_sim if ast_skel_sim is not None else 0.0)
+                - (0.12 if (ast_dec_shared is not None and ast_dec_shared == 0) else 0.0)
+                - (0.08 if same_base_impl else 0.0)
+                - (0.14 if producer_consumer else 0.0)
+            )
             extra = {"merged": extras, "truncated": bool(omitted),
                      "norm_score": round(norm, 4),
                      "strength": round(strength, 4),
                      "rank_strength": round(rank_strength, 4),
                      "same_file": same_file,
                      "has_literals": has_literals,
-                     "literal_diff": literal_diff}
+                     "literal_diff": literal_diff,
+                     "numeric_diff": numeric_diff,
+                     "same_base_impl": same_base_impl,
+                     "producer_consumer": producer_consumer}
+            if diff_numbers:
+                extra["diff_numbers"] = diff_numbers
+            if ast_skel_sim is not None:
+                extra["ast_skel_sim"] = ast_skel_sim
+            if ast_dec_shared is not None:
+                extra["ast_dec_shared"] = ast_dec_shared
             if omitted:
                 extra["omitted"] = omitted
             cand = {
@@ -232,8 +264,8 @@ class MergeOverlapV6(object):
             cand["_norm"] = norm
             cand["_tier"] = tier
             cand["_same_file"] = same_file
-            cand["_strength"] = strength
             cand["_rank_strength"] = rank_strength
+            cand["_numeric_diff"] = effective_num_diff
             cand["_has_literals"] = has_literals
             cand["_literal_diff"] = literal_diff
             out.append(cand)
@@ -242,6 +274,7 @@ class MergeOverlapV6(object):
             c["_tier"],
             1 if c["_same_file"] else 0,
             -c["_rank_strength"],
+            -int(c["_numeric_diff"]),
             -int(c["_has_literals"]),
             -int(c["_literal_diff"]),
             -c["_norm"],
@@ -259,8 +292,8 @@ class MergeOverlapV6(object):
         out = deduped
         for i, c in enumerate(out, 1):
             c["cid"] = cid_of(i)
-            for k in ("_norm", "_tier", "_same_file", "_strength",
-                      "_rank_strength", "_has_literals", "_literal_diff"):
+            for k in ("_norm", "_tier", "_same_file", "_rank_strength",
+                      "_numeric_diff", "_has_literals", "_literal_diff"):
                 c.pop(k, None)
         return {
             "candidates": out,

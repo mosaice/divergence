@@ -5,7 +5,8 @@
 
 - 文件名：`40-bundles/<key>.md`；`40-bundles/bundles.json = {key: sha1(材料包全文)}`，
   用于判断缓存 / stale 检测 / 证据复核。
-- **被省略成员可见（`VERSIONS["bundle"] == 2`）**：成员超 `max_members`（默认 16）时，
+- **结构信号行（`VERSIONS["bundle"] == 3`）**：当候选含 `numeric_diff`、`ast_skel_sim` 或 `same_base_impl` 信号时，头部附加 `- signals: ...`（不含 `cid`）。
+- **被省略成员可见（自 v2 起）**：成员超 `max_members`（默认 16）时，
   **列出被省略成员的 `文件:行:名字`**，不让判断方在不知情下下结论。
 - **内容不含 `cid`**（`cid` 是每次扫描按排序位置分配的，会变）；材料包内容只由
   候选的稳定信息（`key`、`sources`、`members`、以及 `bundle` 参数）决定 ——
@@ -17,10 +18,11 @@
 # 分叉候选 933eaa169efe2ff0
 
 - key: 933eaa169efe2ff0
-- layers: fieldset@4, samename@1
+- layers: fieldset@6, samename@1
 - score: 1.0000
 - size: 3
 - evidence: fieldset:fields:heightTwips,heightRule | samename:name:rowHeightPx;files:3
+- signals: numeric_diff(0.08, 0.13) · ast_skel=1.00 · same_base_impl(可能为多态并行) · producer_consumer(可能为写方→读方)   # 可选，存在对应信号时出现
 - 片段行号：> 成员本体（标题 文件:起-止），| 本体前后各 15 行上下文
 
 ## 1/3 `src/panel.ts:3-7`:rowHeightPx

@@ -8,6 +8,7 @@ from .protocol import (STATUS_ACTION, STATUS_CONSISTENT, STATUS_NOT_FORK,
                        STATUS_PENDING, STATUS_UNJUDGED, STATUSES, count_states)
 
 _PUNCT_ONLY_RE = re.compile(r"^[\W_]+$", re.UNICODE)
+_PROTOCOL_MARKERS = frozenset({"+++ ", "--- ", "+++", "---", "@@ "})
 
 STATUS_ORDER = {s: i for i, s in enumerate(STATUSES)}
 
@@ -139,6 +140,8 @@ def _is_meaningful_literal(raw):
     else:
         val = raw
     stripped = val.strip()
+    if val in _PROTOCOL_MARKERS or stripped in _PROTOCOL_MARKERS:
+        return True, stripped
     if len(stripped) < 2:
         return False, stripped
     if _PUNCT_ONLY_RE.match(stripped):
@@ -151,8 +154,12 @@ def _parse_clue(fork):
     layers = set(fork.get("layers") or ())
     extra = fork.get("extra") if isinstance(fork.get("extra"), dict) else {}
     has_samename = "samename" in layers
-    has_literal_diff = bool(extra.get("literal_diff"))
-    diff_literals = [str(x) for x in (extra.get("diff_literals") or []) if str(x).strip()]
+    has_ast_shape = "ast_shape" in layers
+    has_numeric_diff = bool(extra.get("numeric_diff"))
+    diff_numbers = [str(x) for x in (extra.get("diff_numbers") or []) if str(x).strip()]
+    same_base_impl = bool(extra.get("same_base_impl"))
+    producer_consumer = bool(extra.get("producer_consumer"))
+    ast_skel_sim = extra.get("ast_skel_sim")
     fields = []
     meaningful_lits = []
     raw_lits = []
@@ -163,7 +170,7 @@ def _parse_clue(fork):
             continue
         if ":" in part:
             prefix, rest = part.split(":", 1)
-            if prefix in ("fieldset", "samename", "name_sim"):
+            if prefix in ("fieldset", "samename", "name_sim", "ast_shape"):
                 part = rest
         for seg in part.split(";"):
             s = seg.strip()
@@ -176,7 +183,7 @@ def _parse_clue(fork):
                 parts = re.split(r",(?=(?:str|num):)", raw_rest) if (
                     "str:" in raw_rest or "num:" in raw_rest) else raw_rest.split(",")
                 for item in parts:
-                    it = item.strip()
+                    it = item.lstrip()
                     if not it:
                         continue
                     ok, clean = _is_meaningful_literal(it)
@@ -185,17 +192,22 @@ def _parse_clue(fork):
                         if ok:
                             _dedup_push(meaningful_lits, clean)
     signal_count = len(fields) + len(meaningful_lits)
-    strong = bool(
-        has_literal_diff
+    strong = False if producer_consumer else bool(
+        has_numeric_diff
         or has_samename
+        or has_ast_shape
         or len(fields) >= 2
         or len(meaningful_lits) >= 3
         or (len(fields) >= 1 and len(meaningful_lits) >= 2)
     )
     return {
         "has_samename": has_samename,
-        "has_literal_diff": has_literal_diff,
-        "diff_literals": diff_literals,
+        "has_ast_shape": has_ast_shape,
+        "has_numeric_diff": has_numeric_diff,
+        "diff_numbers": diff_numbers,
+        "same_base_impl": same_base_impl,
+        "producer_consumer": producer_consumer,
+        "ast_skel_sim": ast_skel_sim,
         "fields": fields,
         "meaningful_literals": meaningful_lits,
         "raw_literals": raw_lits,
@@ -215,18 +227,20 @@ def _suspicion_rank(fork, base_entry, clue):
     else:
         base_tier = 2
 
-    if clue["has_literal_diff"]:
+    if clue["has_numeric_diff"] and not clue["producer_consumer"]:
         sig_tier = 0
     elif clue["has_samename"] and clue["signal_count"] > 0:
         sig_tier = 1
-    elif clue["has_samename"] or clue["signal_count"] >= 5:
+    elif clue["has_samename"] or clue["has_ast_shape"] or clue["signal_count"] >= 5:
         sig_tier = 2
     else:
         sig_tier = 3
 
+    pc_pen = 1 if clue["producer_consumer"] else 0
+    poly_pen = 1 if clue["same_base_impl"] else 0
     sc = fork.get("score")
     score_val = float(sc) if isinstance(sc, (int, float)) else 0.0
-    return (base_tier, sig_tier, -clue["signal_count"], -score_val, fork.get("key") or "")
+    return (base_tier, pc_pen, poly_pen, sig_tier, -clue["signal_count"], -score_val, fork.get("key") or "")
 
 
 def _fmt_sample(items, limit=5):
@@ -238,13 +252,19 @@ def _fmt_sample(items, limit=5):
 
 def _suspicion_reason(clue):
     parts = []
-    if clue["has_literal_diff"]:
-        if clue["diff_literals"]:
-            parts.append("发现常量/数值分歧（%s）" % _fmt_sample(clue["diff_literals"], 4))
+    if clue["has_numeric_diff"] and not clue["producer_consumer"]:
+        if clue["diff_numbers"]:
+            parts.append("发现数值常量分歧（%s）" % _fmt_sample(clue["diff_numbers"], 4))
         else:
-            parts.append("发现常量/数值分歧")
+            parts.append("发现数值常量分歧")
+    if clue["producer_consumer"]:
+        parts.append("成员呈写方→读方关系（可能为生产者-消费者）")
     if clue["has_samename"]:
         parts.append("跨文件同名实现")
+    if clue["ast_skel_sim"] is not None:
+        parts.append("AST 结构骨架相似 %.2f" % float(clue["ast_skel_sim"]))
+    if clue["same_base_impl"]:
+        parts.append("成员实现同一基类/接口（可能为多态并行）")
     if clue["fields"]:
         parts.append("共享 %d 个字段/符号（%s）" % (len(clue["fields"]), _fmt_sample(clue["fields"], 5)))
     if clue["meaningful_literals"]:
@@ -256,8 +276,12 @@ def _suspicion_reason(clue):
 
 
 def _suspicion_check(clue):
-    if clue["has_literal_diff"]:
-        return "核对相同输入下，两处分支条件或计算结果是否已经分叉。"
+    if clue["producer_consumer"]:
+        return "核对是否上下游写方与读方（生产者-消费者）；若非重复规则请标记非分叉静音。"
+    if clue["has_numeric_diff"]:
+        return "核对相同输入下，两处分支条件或数值计算结果是否已经分叉。"
+    if clue["same_base_impl"]:
+        return "核对是否刻意的多态并行实现（如不同后端/适配器）；若刻意如此请标记非分叉静音。"
     if clue["has_samename"]:
         return "核对是否同一条规则的副本，以及边界条件/返回值是否保持一致。"
     if len(clue["fields"]) >= 2 and clue["meaningful_literals"]:
@@ -313,10 +337,16 @@ def _unjudged_table(rows, touched_map):
         if not cur_m:
             other_m = members
         sig_bits = []
-        if clue["has_literal_diff"]:
-            sig_bits.append("分歧")
+        if clue["producer_consumer"]:
+            sig_bits.append("写→读")
+        elif clue["has_numeric_diff"]:
+            sig_bits.append("数值分歧")
+        if clue["same_base_impl"]:
+            sig_bits.append("同基类")
         if clue["has_samename"]:
             sig_bits.append("同名")
+        if clue["has_ast_shape"]:
+            sig_bits.append("骨架")
         if clue["fields"]:
             sig_bits.append("字段%d" % len(clue["fields"]))
         if clue["meaningful_literals"]:

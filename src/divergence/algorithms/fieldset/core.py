@@ -15,15 +15,27 @@ from array import array
 from collections import defaultdict
 from decimal import Decimal, InvalidOperation
 
-from ...scipdesc import (is_feature_desc, is_unit_desc, range_lines, short_name, split_sym)
+from ...scipdesc import (is_feature_desc, is_unit_desc, method_owners,
+                         range_lines, short_name, split_sym)
+from .. import ast_engine
+
+_COMMON_IMPL_BASES = frozenset({
+    "builtins/object#", "builtins/Exception#", "builtins/BaseException#",
+    "typing/Protocol#", "typing/Generic#", "abc/ABC#",
+})
+
+
+def _is_common_base(sym):
+    return any(sym.endswith(suf) for suf in _COMMON_IMPL_BASES)
 
 def _is_def(o):
     return bool((o.get("symbol_roles") or 0) & 1)
 
 
 def extract(iter_docs, keep):
-    """流式扫 SCIP：定义单元、单元内引用、仓库内已定义符号。"""
+    """流式扫 SCIP：定义单元、单元内引用、仓库内已定义符号与 is_implementation 关系。"""
     units = []                 # (file_id, start0, end0, name, desc)
+    unit_syms = []             # 与 units 等长：完整 SCIP symbol（零碰撞归属）
     files = []
     file_id = {}
     ref_u = array("i")
@@ -31,10 +43,20 @@ def extract(iter_docs, keep):
     sym_id = {}
     sym_desc = []
     defined = set()
+    impl_bases = defaultdict(set)   # class_sym/method_sym -> {base_sym, ...}
     ndocs = 0
     for doc in iter_docs():
         ndocs += 1
         path_rel = doc.get("relative_path") or ""
+        for sym_info in doc.get("symbols") or ():
+            s_sym = sym_info.get("symbol") or ""
+            if not s_sym:
+                continue
+            for rel in sym_info.get("relationships") or ():
+                if rel.get("is_implementation") and rel.get("symbol"):
+                    target = rel["symbol"]
+                    if not _is_common_base(target):
+                        impl_bases[s_sym].add(target)
         occs = doc.get("occurrences") or []
         for o in occs:
             if not _is_def(o):
@@ -54,7 +76,8 @@ def extract(iter_docs, keep):
         for o in occs:
             if not _is_def(o):
                 continue
-            desc = split_sym(o.get("symbol", ""))
+            full_sym = o.get("symbol", "")
+            desc = split_sym(full_sym)
             if not desc or not is_unit_desc(desc):
                 continue
             er = o.get("enclosing_range")
@@ -63,6 +86,7 @@ def extract(iter_docs, keep):
             s0, e0 = range_lines(er)
             local_units.append((s0, e0, len(units)))
             units.append((fid, s0, e0, short_name(desc), desc))
+            unit_syms.append(full_sym)
         if not local_units:
             continue
         local_units.sort(key=lambda u: (u[0], -u[1]))
@@ -97,7 +121,8 @@ def extract(iter_docs, keep):
                 sym_desc.append(desc)
             ref_u.append(stack[-1][2])
             ref_s.append(sid)
-    return {"files": files, "units": units, "ref_u": ref_u,
+    return {"files": files, "units": units, "unit_syms": unit_syms,
+            "impl_bases": impl_bases, "ref_u": ref_u,
             "ref_s": ref_s, "sym_id": sym_id, "sym_desc": sym_desc,
             "defined": defined, "ndocs": ndocs}
 
@@ -637,6 +662,34 @@ def cluster(pairs, data, st, params):
     return out, blocked
 
 
+def _unit_impl_info(unit_sym, impl_bases):
+    """返回 (owner_class_sym, frozenset(base_syms))。"""
+    bases = set(impl_bases.get(unit_sym) or ())
+    owners = method_owners(unit_sym)
+    owner = owners[0] if owners else ""
+    for own in owners:
+        bases.update(impl_bases.get(own) or ())
+    return owner, frozenset(bases)
+
+
+def _group_numeric_diff(group_units, unit_feats, feat_name, feat_kind):
+    """组内双边数值字面量分歧：至少 2 个成员含 `num:` 字面量且集合不相同。"""
+    num_sets = []
+    for u in group_units:
+        nums = {feat_name[f - 1][4:] for f in (unit_feats[u] or ())
+                if feat_kind[f - 1] == "lit" and feat_name[f - 1].startswith("num:")}
+        if nums:
+            num_sets.append(nums)
+    if len(num_sets) < 2:
+        return False, []
+    first = num_sets[0]
+    if all(s == first for s in num_sets[1:]):
+        return False, []
+    union = set().union(*num_sets)
+    inter = set.intersection(*num_sets)
+    return True, sorted(union - inter)[:6]
+
+
 def run(iter_docs, keep, params, lines=None):
     data = extract(iter_docs, keep)
     if lines is not None:
@@ -646,10 +699,18 @@ def run(iter_docs, keep, params, lines=None):
     groups, blocked = cluster(st["pairs"], data, st, params)
     files = data["files"]
     units = data["units"]
+    unit_syms = data.get("unit_syms") or [""] * len(units)
+    impl_bases = data.get("impl_bases") or {}
+    unit_feats = data["unit_feats"]
     feat_name = data["feat_name"]
     feat_kind = data["feat_kind"]
+    ast_gate = params["ast_gate"]
 
     res_groups = []
+    ast_gate_dropped = 0
+    ast_parsed_groups = 0
+    same_base_groups = 0
+    pc_groups = 0
     for g in groups:
         syms, lits = [], []
         for f in g["feats"]:
@@ -662,11 +723,88 @@ def run(iter_docs, keep, params, lines=None):
             evidence += "fields:" + ",".join(syms)
         if lits:
             evidence += (";" if evidence else "") + "literals:" + ",".join(lits)
+        u_indices = g["members"]
         members = ["%s:%d-%d:%s" % (files[units[u][0]], units[u][1] + 1,
-                                    units[u][2] + 1, units[u][3]) for u in g["members"]]
+                                    units[u][2] + 1, units[u][3]) for u in u_indices]
         extra = dict(g.get("extra") or {})
         if extra:
             extra["has_literals"] = bool(lits)
+
+        # SCIP is_implementation 软信号（不硬删）
+        same_base_impl = False
+        if impl_bases:
+            infos = [_unit_impl_info(unit_syms[u], impl_bases) for u in u_indices]
+            for i in range(len(infos)):
+                o1, b1 = infos[i]
+                if not b1:
+                    continue
+                for j in range(i + 1, len(infos)):
+                    o2, b2 = infos[j]
+                    if b2 and (b1 & b2) and (not o1 or not o2 or o1 != o2):
+                        same_base_impl = True
+                        break
+                if same_base_impl:
+                    break
+        extra["same_base_impl"] = same_base_impl
+        if same_base_impl:
+            same_base_groups += 1
+
+        # 严格数值常量分歧（保留原有 literal_diff / literal_diff_signal 兼容）
+        num_diff, diff_nums = _group_numeric_diff(u_indices, unit_feats, feat_name, feat_kind)
+
+        # 候选级按需 AST 规则门控与结构特征（无源码或解析失败不触发门控，不写 0）
+        if lines is not None:
+            parsed_feats = []
+            for u in u_indices:
+                rel = files[units[u][0]]
+                src_lines = lines(rel)
+                if not src_lines:
+                    continue
+                feat = ast_engine.extract_function(
+                    rel, src_lines, units[u][1] + 1, units[u][2] + 1, units[u][3])
+                if feat is not None:
+                    parsed_feats.append(feat)
+            if len(parsed_feats) >= 2:
+                ast_parsed_groups += 1
+                rule_members = sum(1 for ft in parsed_feats if ft["has_rule_logic"])
+                if ast_gate and rule_members < 2:
+                    ast_gate_dropped += 1
+                    continue
+                best_skel = 0.0
+                best_dec = 0
+                ast_num_diff = False
+                ast_diff_nums = []
+                for i in range(len(parsed_feats)):
+                    for j in range(i + 1, len(parsed_feats)):
+                        dec_s, skel_s, nd, dn = ast_engine.pair_ast_metrics(
+                            parsed_feats[i], parsed_feats[j])
+                        if skel_s > best_skel:
+                            best_skel = skel_s
+                        if dec_s > best_dec:
+                            best_dec = dec_s
+                        if nd:
+                            ast_num_diff = True
+                            for item in dn:
+                                if item not in ast_diff_nums and len(ast_diff_nums) < 6:
+                                    ast_diff_nums.append(item)
+                pc = ast_engine.group_producer_consumer(parsed_feats)
+                if pc:
+                    pc_groups += 1
+                extra["ast_parsed"] = len(parsed_feats)
+                extra["rule_members"] = rule_members
+                extra["ast_skel_sim"] = best_skel
+                extra["ast_dec_shared"] = best_dec
+                extra["ast_num_diff"] = ast_num_diff
+                extra["producer_consumer"] = pc
+                if ast_num_diff:
+                    num_diff = True
+                    for item in ast_diff_nums:
+                        if item not in diff_nums and len(diff_nums) < 6:
+                            diff_nums.append(item)
+
+        extra["numeric_diff"] = num_diff
+        if diff_nums:
+            extra["diff_numbers"] = diff_nums
         res_groups.append({"members": members, "score": g["score"],
                            "evidence": evidence, "extra": extra})
 
@@ -686,5 +824,10 @@ def run(iter_docs, keep, params, lines=None):
         "output_pairs": len(st["pairs"]),
         "groups": len(res_groups),
         "merges_blocked_by_cohesion_or_cap": blocked,
+        "ast_backends": ast_engine.active_backends(),
+        "ast_parsed_groups": ast_parsed_groups,
+        "ast_gate_dropped": ast_gate_dropped,
+        "same_base_impl_groups": same_base_groups,
+        "producer_consumer_groups": pc_groups,
     }
     return {"groups": res_groups, "diagnostics": diagnostics, "artifacts": {}}

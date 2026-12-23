@@ -15,20 +15,22 @@ from divergence.params import ParamError, Spec
 
 class RegistryTest(unittest.TestCase):
     def test_layers_and_merge_registered(self):
-        self.assertEqual(algorithms.names("layer"), ["fieldset", "name_sim", "samename"])
+        self.assertEqual(algorithms.names("layer"), ["ast_shape", "fieldset", "name_sim", "samename"])
         self.assertEqual(algorithms.names("merge"), ["overlap"])
         rows = algorithms.describe("layer") + algorithms.describe("merge")
         names_ = {(r["name"], r["version"]) for r in rows}
         # 只注册当前（最新）版本，不保留旧版本实现
-        self.assertEqual(names_, {("samename", 1), ("fieldset", 5),
-                                  ("name_sim", 2), ("overlap", 6)})
+        self.assertEqual(names_, {("samename", 1), ("fieldset", 6),
+                                  ("ast_shape", 1), ("name_sim", 2),
+                                  ("overlap", 7)})
         for r in rows:
             self.assertEqual(len(r["impl_sha"]), 12)
             self.assertTrue(r["title"])
             self.assertIsInstance(r["params"], dict)
         # 每个参数声明都是 Spec
-        for kind, name, version in (("layer", "samename", 1), ("layer", "fieldset", 5),
-                                    ("layer", "name_sim", 2), ("merge", "overlap", 6)):
+        for kind, name, version in (("layer", "samename", 1), ("layer", "fieldset", 6),
+                                    ("layer", "ast_shape", 1), ("layer", "name_sim", 2),
+                                    ("merge", "overlap", 7)):
             algo = algorithms.get(kind, name, version)
             for key, spec in algo.PARAMS.items():
                 self.assertIsInstance(spec, Spec, "%s.%s" % (name, key))
@@ -56,7 +58,7 @@ class RegistryTest(unittest.TestCase):
         res = algorithms.resolve_layer({"name": "fieldset", "params": {"top": 5}})
         self.assertEqual(res.params["top"], 5)
         self.assertEqual(res.params["min_shared"], 2)
-        self.assertEqual(res.label, "fieldset@5")       # 名字省略 → 当前版本
+        self.assertEqual(res.label, "fieldset@6")       # 名字省略 → 当前版本
         with self.assertRaises(algorithms.AlgorithmError):
             algorithms.resolve_layer({"name": "fieldset", "version": 1})
         self.assertEqual(len(res.meta()["impl_sha"]), 12)
@@ -64,10 +66,11 @@ class RegistryTest(unittest.TestCase):
     def test_only_latest_versions_registered(self):
         # 行为版本仍记录在注册项里，但旧实现不注册、不兼容
         self.assertEqual(algorithms.get("layer", "samename").VERSION, 1)
-        self.assertEqual(algorithms.get("layer", "fieldset").VERSION, 5)
-        self.assertEqual(algorithms.get("merge", "overlap").VERSION, 6)
+        self.assertEqual(algorithms.get("layer", "fieldset").VERSION, 6)
+        self.assertEqual(algorithms.get("layer", "ast_shape").VERSION, 1)
+        self.assertEqual(algorithms.get("merge", "overlap").VERSION, 7)
         with self.assertRaises(algorithms.AlgorithmError):
-            algorithms.get("merge", "overlap", 5)
+            algorithms.get("merge", "overlap", 6)
 
 
 class ContractTest(unittest.TestCase):
@@ -298,13 +301,13 @@ def _syn_dataset(docs, sources=None):
 class FieldsetV5Test(unittest.TestCase):
     def _run(self, data, **params):
         p = {"min_shared": 2, "max_df": 0.0002, "max_df_abs": 500,
-             "df_floor": 8, "top": 2000, "max_group": 30}
+             "df_floor": 8, "top": 2000, "max_group": 30, "ast_gate": True}
         p.update(params)
-        from divergence.algorithms.fieldset import v5 as v5mod
-        specs = v5mod.FieldsetV5.PARAMS
+        from divergence.algorithms.fieldset import v6 as v6mod
+        specs = v6mod.FieldsetV6.PARAMS
         resolved = {k: spec.check(p[k], k) for k, spec in specs.items()}
-        out = v5mod.FieldsetV5().run(data, resolved)
-        return contract.normalize_groups(out["groups"], where="fieldset@5"), out
+        out = v6mod.FieldsetV6().run(data, resolved)
+        return contract.normalize_groups(out["groups"], where="fieldset@6"), out
 
     def test_single_field_plus_literal_becomes_candidate(self):
         a = "if (k === \"CN\") return 0.13;"
@@ -402,6 +405,30 @@ class FieldsetV5Test(unittest.TestCase):
         self.assertEqual(len(groups), 1)
         self.assertEqual({m.rsplit(":", 1)[-1] for m in groups[0]["members"]},
                          {"f", "g"})
+
+    def test_producer_consumer_flagged_by_fieldset_v6(self):
+        docs = [
+            _syn_doc("src/w.py", [("make", [], 0, 4)]),
+            _syn_doc("src/r.py", [("read", [], 0, 5)]),
+            _syn_doc("src/o.py", [("other", [], 0, 2)]),
+        ]
+        w_src = [
+            "def make(a, b, c, d):",
+            "    if a > 2:",
+            "        return {'alpha': a, 'beta': b, 'gamma': c, 'delta': d}",
+            "    return {'alpha': 0, 'beta': 0, 'gamma': 0, 'delta': 0}",
+        ]
+        r_src = [
+            "def read(x):",
+            "    if x['alpha'] and x['beta']:",
+            "        return x['gamma'] + x['delta'] + 6",
+            "    return 0",
+        ]
+        data = _syn_dataset(docs, {"src/w.py": w_src, "src/r.py": r_src, "src/o.py": []})
+        groups, out = self._run(data)
+        self.assertEqual(len(groups), 1)
+        self.assertTrue(groups[0]["extra"]["producer_consumer"])
+        self.assertEqual(out["diagnostics"]["producer_consumer_groups"], 1)
 
 
 class MergeV2Test(unittest.TestCase):

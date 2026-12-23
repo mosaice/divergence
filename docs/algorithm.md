@@ -17,9 +17,11 @@ src/divergence/algorithms/
   __init__.py                     注册表 name@version、resolve、impl_sha
   contract.py                     输出格式校验：normalize_group / validate_candidate
   samename/v1.py                  同名顶层定义
+  ast_engine.py                   纯内存跨语言 AST 引擎（Tree-sitter 可选 + Python stdlib ast 回退，统一 canonical IR）
   fieldset/core.py                extract / extract_literals / build_features / score_pairs / cluster
-  fieldset/v5.py                  PARAMS + 调用 core（当前版本 v5）
-  merge/overlap_v6.py             cluster 级 complete-link 跨层合并（Jaccard）+ member_key 安全截断 + 分数归一化 + cid/key
+  fieldset/v6.py                  PARAMS（含 ast_gate）+ SCIP is_implementation + 调用 core（当前版本 v6）
+  ast_shape/v1.py                 归一化 AST 2-gram 骨架层（抗全改名副本，opt-in）
+  merge/overlap_v7.py             cluster 级 complete-link 跨层合并（Jaccard）+ member_key 安全截断 + 分数归一化 + AST/SCIP 软信号排序 + cid/key
   name_sim/v2.py                  标识符 token containment 相似（含 max_token_df 上限，opt-in）
 src/divergence/bundle.py          PARAMS（材料包参数）
 src/divergence/diff.py            PARAMS（对比配对阈值）
@@ -69,17 +71,23 @@ class X:
 当前各层的行为要点：
 
 - `samename@1`：同名顶层定义（跨文件 ≥ `min_files`）。
-- `fieldset@5`：跨单元共享**稀有符号特征 + 字面量特征**，按 df/IDF 过滤后配对（同文件
+- `fieldset@6`：跨单元共享**稀有符号特征 + 字面量特征**，按 df/IDF 过滤后配对（同文件
   两个单元也允许配对），再按 **complete-link** 聚类（组内任意两个成员都必须共享
   ≥ `min_shared` 个稀有特征，防止 A~B~C 链式混合）。字面量抽取（`literal_tokens`）支持
   数字（含 hex/下划线/科学计数、前导小数点 `.5`、保留负号）与字符串（准确解码常用转义）；
   跳过 Python 三引号 docstring、模板字符串与 `/.../` 正则字面量；Decimal 超大/超小指数不展开定点数；
   忽略 `0`/`1`/布尔/null；TS 私有成员 `#x` 不当注释（`#` 只在 Python 文件是注释）。
-  配对/组分数（v5）：`literal_diff` 要求双边均有字面量且不同（`bool(lit_a) and bool(lit_b) and lit_a != lit_b`）；
-  有符号并集时 `score = 0.45*symbol_sim + 0.35*literal_sim + 0.10*count_term + 0.10*literal_diff_signal`；
-  纯字面量配对（`sym_union == 0`）使用 `0.55*literal_sim + 0.15*count_term + 0.10*literal_diff_signal`，
-  避免双倍计权压过符号+字面量规则。group `extra` 带 `shared/shared_symbols/shared_literals/symbol_sim/
-  literal_diff_signal/literal_diff/full_equal/idf/has_literals`。
+  配对/组分数（v6）：保留双边 `literal_diff` / `literal_diff_signal`；同时新增严格数值分歧
+  `numeric_diff` / `diff_numbers`、SCIP `relationships.is_implementation` 零碰撞继承软信号
+  `same_base_impl`（经 `scipdesc.method_owners`，不硬删），以及候选级按需 AST 规则门控
+  （`ast_gate=True`，统一规范 IR，优先 `tree-sitter`、`.py` 可回退 `stdlib-ast`；当 `ast_parsed >= 2`
+  且 `rule_members < 2` 时过滤纯 getter / CLI 接线壳，并输出 `ast_skel_sim` / `ast_dec_shared` /
+  `ast_num_diff` / `rule_members`）。有符号并集时 `score = 0.45*symbol_sim + 0.35*literal_sim
+  + 0.10*count_term + 0.10*literal_diff_signal`；纯字面量配对（`sym_union == 0`）使用
+  `0.55*literal_sim + 0.15*count_term + 0.10*literal_diff_signal`。
+- `ast_shape@1`（可选层，默认不进默认 `layers`）：归一化 AST 2-gram 结构骨架相似，专治
+  变量/字段全改名副本；仅索引 `has_rule_logic=True` 且骨架 ≥ `min_shingles` 的单元，
+  倒排索引 + `df_floor` + 长度剪枝 + `heapq` Top-K + complete-link 聚类。
 - `name_sim@2`：顶层名字 token 集合的 containment 相似度（`|交|/min(两侧)`），增加
   `max_token_df`（默认 100）跳过高频通用词防 O(N²)；默认不进默认 `layers`。
 
@@ -110,7 +118,7 @@ def run(self, groups, params):
 `contract.validate_candidates()` 检查：字段白名单、key 长度 16、sources 非空且合法、
 `layers` 与 sources 一致、`size == len(members)`、`cid` 顺序编号、key 不重复。
 
-当前 merge（`overlap@6`）：
+当前 merge（`overlap@7`）：
 
 - 不同来源（`name@version` 不同）的组用 **Jaccard**（`|交|/|并|`）重叠 ≥
   `cross_layer_overlap_min` 并采用 **cluster 级 complete-link** 合并（两 cluster 内任意
@@ -121,12 +129,12 @@ def run(self, groups, params):
 - 分数归一化：来源内组数 ≥5 用百分位；组数 <5 用 `0.5*百分位 + 0.5*绝对分`；
   单组来源直接用绝对分（避免单组恒为 1.0 误排到高分候选前）。原始分保留在
   `sources[].score` / `score`，归一化分在 `extra.norm_score`。
-- **证据强度排序（v6）**：evidence tier（含 fieldset 0 > 其它 1；仅 samename 的组降后）
-  → 跨文件优先（同文件组降权）→ `rank_strength = strength - 0.005*(size-2)
-  + 0.03*(fieldset∩samename)`（size 只做弱惩罚；fieldset∩samename 小幅加权）
-  → 是否含字面量 → 是否 `literal_diff` → 来源内归一化分 → `size` 升序 → 成员串。候选 `score` 是证据强度
-  （有 fieldset 来源取 fieldset 分，否则来源最高分）；`extra` 写
-  `same_file` / `has_literals` / `literal_diff` / `strength` / `rank_strength`，供 eval 分层统计。
+- **证据强度与 AST/SCIP 信号排序（v7）**：evidence tier（含 `fieldset` 或 `ast_shape` 0 > 其它 1；
+  仅 `samename` 的组降后）→ 跨文件优先（同文件组降权）→ `rank_strength = strength - 0.005*(size-2)
+  + 0.04*(多层印证) + 0.08*(numeric_diff) + 0.10*ast_skel_sim - 0.12*(ast_dec_shared==0, 仅非 None)
+  - 0.08*(same_base_impl)` → `numeric_diff` → 是否含字面量 → 是否 `literal_diff` →
+  来源内归一化分 → `size` 升序 → 成员串。候选 `score` 仍保持 `[0, 1]` 夹紧的证据强度；
+  `extra` 透传 `numeric_diff` / `diff_numbers` / `same_base_impl` / `ast_skel_sim` / `ast_dec_shared`。
 - 排序后按稳定 `key` 去重（真实仓库里同一文件可能有多个同名定义，`member_key`
   只看「文件:名字」会把它们归成同一个 key）：保留排序最靠前的一条，其余丢弃并记
   `diagnostics.duplicate_keys_dropped`，保证候选 key 唯一。
@@ -134,7 +142,7 @@ def run(self, groups, params):
 ## 3. 版本（`name@version`）与实现指纹
 
 - 注册表 key = `(kind, name, version)`；选择：配置/CLI 写
-  `{"name": "fieldset", "version": 4}`；**不写 version 取该 name 的当前版本**。
+  `{"name": "fieldset", "version": 6}`；**不写 version 取该 name 的当前版本**。
   未知 name / 未知 version / 非对象、带未知字段 → `AlgorithmError`（列出可用项）。
 - **内置算法只注册当前版本**：不保留旧版本文件/注册/兼容开关；`version` 字段仍写进
   fingerprint、快照与 `diff` 可比性，用来识别「行为版本不同 → 不可比」。
@@ -167,6 +175,8 @@ Spec(type, default, min=None, max=None, choices=None, doc="")   # params.py（L0
     但它写进 verdict `prompt_sha`、快照 `meta.judge` / `forks[].ai.prompt_sha`，
     是 AI 层的绑定：prompt 变了旧判断 `stale`；`diff.comparability` 对 prompt_sha/model
     不同给 warning（候选仍可比，但 AI 判定不可直接对比）。
+  - **`ast_backends` 不进扫描 fingerprint**，写进 `work/meta.json` / 快照 `meta`；
+    `diff.comparability` 对 AST 后端不一致给软提示（warning）。
 - `dv config show [--json]` 打印生效值 + 每项来源（`default` / `config`）+ fingerprint。
 
 当前默认参数：
@@ -174,13 +184,15 @@ Spec(type, default, min=None, max=None, choices=None, doc="")   # params.py（L0
 | 拥有者 | 参数 | 默认 | 约束 / 说明 |
 |---|---|---|---|
 | `samename@1` | `min_files` | 2 | ≥2 |
-| `fieldset@5` | `min_shared` | 2 | ≥1（符号特征 + 字面量特征合计） |
+| `fieldset@6` | `min_shared` | 2 | ≥1（符号特征 + 字面量特征合计） |
 | | `max_df` | 0.0002 | ≥0（仅当单元数 > 40,000 时高于 `df_floor=8`） |
 | | `max_df_abs` | 500 | ≥1 |
 | | `df_floor` | 8 | ≥1 |
 | | `top` | 2000 | ≥1 |
 | | `max_group` | 30 | ≥2（合并后组大小上限，超过不再合并） |
-| `overlap@6`（merge） | `cross_layer_overlap_min` | 0.5 | 0~1（Jaccard） |
+| | `ast_gate` | true | 对已聚类候选按需跑 AST 规则门控（过滤纯 getter/CLI 样板） |
+| `ast_shape@1` | `min_shingles` / `min_sim` / `max_df` / `max_df_abs` / `df_floor` / `top` / `max_group` | 8 / 0.65 / 0.05 / 200 / 8 / 500 / 20 | 归一化 AST 2-gram 骨架（抗全改名）；默认**不进默认 layers** |
+| `overlap@7`（merge） | `cross_layer_overlap_min` | 0.5 | 0~1（Jaccard） |
 | | `max_members` | 30 | ≥2（超出按来源分层保留并按 `member_key` 去重） |
 | `name_sim@2` | `min_score` / `min_shared_tokens` / `min_name_len` / `max_token_df` / `max_group` / `top_pairs` | 0.5 / 1 / 4 / 100 / 10 / 500 | containment=`\|交\|/min(两侧)`；默认**不进默认 layers** |
 | `bundle.PARAMS` | `context` / `member_lines` / `max_members` / `max_lines` / `types` / `limit` | 15 / 120 / 16 / 900 / true / 0 | 成员超上限时列出被省略成员 |
@@ -192,7 +204,7 @@ Spec(type, default, min=None, max=None, choices=None, doc="")   # params.py（L0
 {
   "layers": [
     {"name": "samename"},
-    {"name": "fieldset", "version": 4, "params": {"top": 5000}}
+    {"name": "fieldset", "version": 6, "params": {"top": 5000}}
   ],
   "merge": {"name": "overlap", "params": {"cross_layer_overlap_min": 0.6}},
   "bundle": {"context": 20},
@@ -203,7 +215,7 @@ Spec(type, default, min=None, max=None, choices=None, doc="")   # params.py（L0
 }
 ```
 
-CLI 覆盖（不走配置文件也方便试）：`dv scan --layers fieldset@4,samename --merge overlap@5`；
+CLI 覆盖（不走配置文件也方便试）：`dv scan --layers fieldset@6,samename --merge overlap@7`；
 `dv diff A B --match-overlap-min 0.9`。CLI 覆盖的 `--layers`/`--merge` 只改选择
 （name/version）：配置里**同名算法**的 `params` 会保留并合并进来（`dv bench --layers`
 同理）。
@@ -234,7 +246,7 @@ CLI 覆盖（不走配置文件也方便试）：`dv scan --layers fieldset@4,sa
 ## 7. 基准 `dv bench`
 
 ```bash
-dv bench --repo R --index path/to/scip.json [--layers samename@1,fieldset@4] \
+dv bench --repo R --index path/to/scip.json [--layers samename@1,fieldset@6] \
          [--clones 24] [--seed 0] [--out bench.json] [--json]
 ```
 
@@ -270,9 +282,10 @@ dv bench --repo R --index path/to/scip.json [--layers samename@1,fieldset@4] \
 | 语料 | 层 | copy / rename / rename_fields / const_change / rename_fields_const |
 |---|---|---|
 | `tests/fixtures/tiny`（3 个函数单元） | `samename@1` | 1.0 / 0.0 / 0.0 / 0.0 / 0.0 |
-| `tests/fixtures/tiny` | `fieldset@5` | 0.6667 / 0.6667 / 0.6667 / 0.6667 / 0.6667 |
+| `tests/fixtures/tiny` | `fieldset@6` | 0.6667 / 0.6667 / 0.6667 / 0.6667 / 0.6667 |
 | `examples/shop`（4 个函数单元） | `samename@1` | 1.0 / 0.0 / 0.0 / 0.0 / 0.0 |
-| `examples/shop` | `fieldset@5` | 1.0 / 1.0 / 1.0 / 1.0 / 1.0 |
+| `examples/shop` | `fieldset@6` | 1.0 / 1.0 / 1.0 / 1.0 / 1.0 |
+| `examples/shop`（Tree-sitter） | `ast_shape@1` | 1.0 / 1.0 / 1.0 / 1.0 / 1.0 |
 
 字面量特征让 `rename_fields` / `const_change` 从「完全抓不到」变成「可抓」，
 但最难一档仍低——这是当前算法的天花板，不要拿 copy/rename 数字代表真实召回。
@@ -291,16 +304,20 @@ dv bench --repo R --index path/to/scip.json [--layers samename@1,fieldset@4] \
 ## 9. 当前行为、升级影响与已知局限
 
 - **不兼容旧版本**：旧 v1 算法实现已删除，配置里写 `"version": 1` 会报「没有版本 1」；
-  `bundle` 协议为 v2（查重/归一化口径、材料包 v2），旧 `.divergence` 下的判断会因
+  `bundle` 协议为 v3（新增 AST/SCIP 信号头行 `- signals:`），旧 `.divergence` 下的判断会因
   `bundle_sha` 变化变为 stale，需要重跑 `scan` / `judge`；`dv diff` 对跨行为版本或
   `impl_sha` 变化/不同 `bundle` 协议的快照直接标不可比。
 - **字面量特征**：evidence 里带类型前缀（`num:0.13` / `str:CN`）；模板字符串（含跨行）
   整体跳过；TS 私有成员 `this.#x` 不当注释；`/.../` 正则字面量跳过；数字支持 `0xFF` /
   `1_000` / `1e3`，保留负号（`-0.13` ≠ `0.13`）。
-- **诊断**：`fieldset@4` 的 `diagnostics` 有 `literal_features`、
+- **诊断**：`fieldset@6` 的 `diagnostics` 有 `literal_features`、
   `literals_missing_files`（`Dataset.lines` 取不到源码的文件，不会静默当成「没字面量」）、
-  `literals_truncated_units`（单元超过 400 行被截断的个数）。看到两者非空时先查
-  `repo`/fixture 是否带源码，再判断算法召回。
-- **已知局限**：`x*0.13` vs `x*0.15` 这类「字段改名+常量改名」无共享信号仍抓不到；
+  `literals_truncated_units`（单元超过 400 行被截断的个数）、`ast_gate_dropped`
+  （AST 规则门控过滤掉的纯 getter/CLI 样板组数）、`ast_parsed_groups`（成功解析 AST 的候选组数）、
+  `producer_consumer_groups`（AST 读写角色分析标记为「写方→读方」反向互补的组数，不硬删，
+  在 `overlap@7` 中抑制 `numeric_diff` 加分并软降权 `-0.14`，在 `pr-md` 中自动折叠标注「写→读」）。
+  看到前两者非空时先查 `repo`/fixture 是否带源码，再判断算法召回。
+- **已知局限**：开启 opt-in `ast_shape@1` 后可捕获函数体足够长（≥ `min_shingles=8` 个归一化
+  2-gram）的全改名副本，但极短单行表达式（如 `x*0.13` vs `x*0.15`）仍低于骨架下限；
   `literal_tokens` 是基于行的轻量扫描，不解析跨行字符串拼接/正则边界；
   负号只在表达式开头语境保留（`return -0.13` 保留，`a-7` 不误判为 -7）。

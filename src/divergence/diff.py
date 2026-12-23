@@ -87,6 +87,11 @@ def comparability(meta_a, meta_b):
     if (meta_a.get("adapter_version") or "") != (meta_b.get("adapter_version") or ""):
         warnings.append("adapter 版本不同（%s vs %s）"
                         % (meta_a.get("adapter_version"), meta_b.get("adapter_version")))
+    ba = meta_a.get("ast_backends")
+    bb = meta_b.get("ast_backends")
+    if isinstance(ba, dict) and isinstance(bb, dict) and ba != bb:
+        warnings.append("ast_backends 不同（%s vs %s）：候选仍可比，但 AST 门控/骨架后端有差异"
+                        % (ba, bb))
     ja = meta_a.get("judge") or {}
     jb = meta_b.get("judge") or {}
     if (ja.get("prompt_sha") or "") != (jb.get("prompt_sha") or ""):

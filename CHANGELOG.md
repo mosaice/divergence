@@ -1,6 +1,14 @@
 # 变更日志
 
-## 未发布
+## 未发布（2026-12-23：核心算法升级 — 统一跨语言 AST + SCIP 继承信号）
+
+- **统一跨语言 AST 引擎（`algorithms/ast_engine.py`）**：新增可选依赖组 `divergence[ast]`（`tree-sitter`，覆盖 Python/TS/TSX/JS，不入 git 二进制）；未安装时 Python 自动回退标准库 `ast`，双后端降维到同一精简规范 IR；`ast_backends` 记入 `work/meta.json` 与 `snapshot.meta` 并在 `diff.comparability` 作软提示（不进口径指纹）。
+- **`fieldset@6`**：新增 `scipdesc.method_owners` 零碰撞提取 SCIP `relationships.is_implementation` → 软信号 `same_base_impl`；新增严格数值常量分歧 `numeric_diff` / `diff_numbers`（保留 `literal_diff` 兼容）；候选级按需 AST 规则门控（`ast_gate=True`，自动剔除纯 getter / CLI 接线壳），`self-check` 双后端一致并降至 **71**。
+- **`ast_shape@1`（可选层）**：归一化 AST 2-gram 结构骨架召回（倒排索引 + 长度剪枝 + `heapq` Top-K），专治全变量/字段改名副本。
+- **`overlap@7`**：融合多层印证、`numeric_diff`（`producer_consumer` 时不触发加分）、`ast_skel_sim`、`ast_dec_shared == 0` 软罚（严格守卫 `is not None`）、`same_base_impl` 软罚与 `producer_consumer` 写→读反向互补软罚（`-0.14`）。
+- **生产者-消费者定向降噪（`ast_engine.group_producer_consumer`）**：双后端（`tree-sitter` / Python `stdlib-ast`）提取统一 `write_keys` / `read_keys`；写方→读方反向互补组在 `bundle` 附加 `producer_consumer` 信号，在 `pr-md` 自动降级至折叠表标注「写→读」。
+- **`protocol.VERSIONS["bundle"]` 2→3**：材料包头部按需附加 `- signals:`（不含 `cid`）；`render.py` 仅 `numeric_diff=True` 报数值分歧并新增 `_PROTOCOL_MARKERS` 白名单；修复 `bench.py` 克隆扩展名硬编码 `.ts`。
+- **`algorithms/__init__.py`**：`SOURCES` 做 `normpath` 与 `algorithms/` 目录边界校验。
 
 ### 破坏性变化（不保留兼容）
 - 候选算法只保留当前版本实现：`fieldset@4`、`overlap@5`、`name_sim@1`、`samename@1`。
