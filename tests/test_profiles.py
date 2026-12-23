@@ -1,8 +1,7 @@
 import unittest
 
-from tests.helpers import SRC  # noqa: F401
-
 from divergence import profiles
+from tests.helpers import SRC  # noqa: F401
 
 
 class ProfileRegistryTest(unittest.TestCase):

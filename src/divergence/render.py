@@ -4,8 +4,15 @@ import os
 import re
 
 from .model import parse_member
-from .protocol import (STATUS_ACTION, STATUS_CONSISTENT, STATUS_NOT_FORK,
-                       STATUS_PENDING, STATUS_UNJUDGED, STATUSES, count_states)
+from .protocol import (
+    STATUS_ACTION,
+    STATUS_CONSISTENT,
+    STATUS_NOT_FORK,
+    STATUS_PENDING,
+    STATUS_UNJUDGED,
+    STATUSES,
+    count_states,
+)
 
 _PUNCT_ONLY_RE = re.compile(r"^[\W_]+$", re.UNICODE)
 _PROTOCOL_MARKERS = frozenset({"+++ ", "--- ", "+++", "---", "@@ "})
@@ -218,9 +225,7 @@ def _parse_clue(fork):
 
 def _suspicion_rank(fork, base_entry, clue):
     kind = (base_entry or {}).get("kind") or ""
-    if not base_entry:
-        base_tier = 0
-    elif kind in ("new", "regressed"):
+    if not base_entry or kind in ("new", "regressed"):
         base_tier = 0
     elif kind == "changed":
         base_tier = 1
@@ -504,7 +509,11 @@ def pr_md(snapshot, forks, baseline_info=None, touched_by_key=None,
         lines.append("")
         if shown:
             keys_line = "、".join("`%s`" % _esc(f.get("key") or "") for f, _c in shown)
-            lines.append("可直接让本地 / IDE Agent 复核上述候选（%s）：参考 `src/divergence/judge/prompt.md` 口径，结合本次 CI Artifact 的 `pr-audit-bundles/<key>.md` 逐组判断「是否同一规则、是否分叉」。" % keys_line)
+            lines.append(
+                "可直接让本地 / IDE Agent 复核上述候选（%s）："
+                "参考 `src/divergence/judge/prompt.md` 口径，"
+                "结合本次 CI Artifact 的 `pr-audit-bundles/<key>.md` "
+                "逐组判断「是否同一规则、是否分叉」。" % keys_line)
             lines.append("")
         lines.append("确认某组属于刻意并行或误报后，写入仓库的 `feedback.jsonl` 即可在后续 PR 自动静音：")
         lines.append("")

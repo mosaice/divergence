@@ -9,8 +9,8 @@
 - 数学长度剪枝（`[min_sim * L, L / min_sim]`）+ `heapq` Top-K；
 - complete-link 聚类防串链。
 """
-from collections import defaultdict
 import heapq
+from collections import defaultdict
 
 from ...params import Spec
 from ...scipdesc import is_unit_desc, range_lines, short_name, split_sym

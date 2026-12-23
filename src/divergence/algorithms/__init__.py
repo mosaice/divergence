@@ -14,7 +14,7 @@
         VERSION = 1                # 行为版本：行为变了必须 +1
         TITLE = "一句话"
         PARAMS = {"key": Spec(...)}# 默认值唯一来源
-        SOURCES = ()               # 可选：algorithms/ 内要计入 impl_sha 的共享文件名（如 "core.py" / "../ast_engine.py"）
+        SOURCES = ()               # 可选：计入 impl_sha 的共享文件名（如 "core.py" / "../ast_engine.py"）
         def run(self, data, params): ...
 
     @register_merge
@@ -27,7 +27,7 @@ import hashlib
 import inspect
 import os
 
-from ..params import ParamError, describe as _describe_params
+from ..params import describe as _describe_params
 from ..params import resolve as resolve_params
 
 
@@ -178,8 +178,8 @@ def describe(kind):
 
 
 # 内置算法（导入即注册；显式列在这里 = 算法清单的唯一定义处）
-from .samename import v1 as _samename_v1            # noqa: E402,F401
-from .fieldset import v6 as _fieldset_v6            # noqa: E402,F401
-from .ast_shape import v1 as _ast_shape_v1          # noqa: E402,F401
+from .ast_shape import v1 as _ast_shape_v1  # noqa: E402,F401
+from .fieldset import v6 as _fieldset_v6  # noqa: E402,F401
 from .merge import overlap_v7 as _merge_overlap_v7  # noqa: E402,F401
-from .name_sim import v2 as _name_sim_v2            # noqa: E402,F401
+from .name_sim import v2 as _name_sim_v2  # noqa: E402,F401
+from .samename import v1 as _samename_v1  # noqa: E402,F401

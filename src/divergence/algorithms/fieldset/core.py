@@ -15,8 +15,7 @@ from array import array
 from collections import defaultdict
 from decimal import Decimal, InvalidOperation
 
-from ...scipdesc import (is_feature_desc, is_unit_desc, method_owners,
-                         range_lines, short_name, split_sym)
+from ...scipdesc import is_feature_desc, is_unit_desc, method_owners, range_lines, short_name, split_sym
 from .. import ast_engine
 
 _COMMON_IMPL_BASES = frozenset({
@@ -124,7 +123,7 @@ def extract(iter_docs, keep):
     return {"files": files, "units": units, "unit_syms": unit_syms,
             "impl_bases": impl_bases, "ref_u": ref_u,
             "ref_s": ref_s, "sym_id": sym_id, "sym_desc": sym_desc,
-            "defined": defined, "ndocs": ndocs}
+            "defined": defined, "ndocs": ndocs, "unit_literals": []}
 
 
 # ---------- 字面量 ----------
@@ -432,7 +431,7 @@ def build_features(data):
         if f:
             unit_feats[u].add(f)
     for u, lits in enumerate(data.get("unit_literals") or ()):
-        for tok in lits:
+        for tok in lits:  # pyright: ignore[reportGeneralTypeIssues]
             key = "l:" + tok
             fid = feat_id.get(key)
             if fid is None:
@@ -638,7 +637,7 @@ def cluster(pairs, data, st, params):
     best_meta = {}
     comp_feats = defaultdict(lambda: defaultdict(int))
     shared_sample = {}
-    for score, sidf, a, _b, shared, has_lit, meta in accepted:
+    for score, _sidf, a, _b, shared, _has_lit, meta in accepted:
         r = find(a)
         if score > best.get(r, -1.0):
             best[r] = score

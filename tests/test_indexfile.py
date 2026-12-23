@@ -7,9 +7,8 @@ import types
 import unittest
 from unittest import mock
 
-from tests.helpers import SRC  # noqa: F401
-
 from divergence import indexfile
+from tests.helpers import SRC  # noqa: F401
 
 
 class IndexFileTest(unittest.TestCase):
@@ -61,7 +60,7 @@ class IndexFileTest(unittest.TestCase):
                 yield d
 
         fake = types.ModuleType("ijson")
-        fake.items = items
+        fake.items = items  # pyright: ignore[reportAttributeAccessIssue]
         with mock.patch.dict(sys.modules, {"ijson": fake}):
             docs = list(indexfile.iter_documents(self.path))
         self.assertEqual([d["relative_path"] for d in docs], ["s/a", "s/b"])

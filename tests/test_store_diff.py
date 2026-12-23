@@ -5,13 +5,12 @@ import shutil
 import tempfile
 import unittest
 
-from tests.helpers import SRC, commit, copy_tiny, dv, make_index  # noqa: F401
-
 from divergence import diff as diff_mod
-from divergence.judge import provider as judge_provider
 from divergence import protocol, store
 from divergence.jsonio import load_jsonl, write_json, write_jsonl
+from divergence.judge import provider as judge_provider
 from divergence.layout import Layout
+from tests.helpers import SRC, commit, copy_tiny, dv, make_index  # noqa: F401
 
 
 def _good_verdict(key, cid, bundle_sha, prompt_sha=None):
@@ -402,10 +401,6 @@ class StoreDiffTest(unittest.TestCase):
         # 阈值提高到 1.0 仍配（1.0 ≥ 1.0）；用 0.5 的换一个重叠小一点的例子验证阈值生效
         fa2 = [{"key": "a", "cid": "c001", "state": "未判断",
                 "members": ["src/p.ts:1-2:f", "src/q.ts:1-2:f"], "layers": [], "ai": {}, "human": {}}]
-        fb2 = [{"key": "b", "cid": "c001", "state": "未判断",
-                "members": ["src/p.ts:1-2:f", "src/q.ts:1-2:f", "src/r.ts:1-2:f",
-                            "src/s.ts:1-2:f"],
-                "layers": [], "ai": {}, "human": {}}]
         # 2/2 = 1.0 (min side) 仍配；构造更低的：改 b 的成员让交集只有 1
         fb3 = [{"key": "c", "cid": "c001", "state": "未判断",
                 "members": ["src/p.ts:1-2:f", "src/z.ts:1-2:f"], "layers": [], "ai": {}, "human": {}}]

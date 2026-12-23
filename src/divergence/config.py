@@ -48,7 +48,7 @@ DEFAULTS = {
         "retries": 1,             # 运营旋钮：格式不合规/调用失败时重问次数
     },
     "ledger": {
-        "feedback_path": "",      # 可选：仓库内相对路径（如 divergence.feedback.jsonl），空则用工作目录内 feedback.jsonl
+        "feedback_path": "",      # 可选：仓库内相对路径，空则用工作目录内 feedback.jsonl
     },
 }
 
@@ -135,7 +135,8 @@ class Config(object):
     def toolchain(self):
         if self._toolchain is not None:
             return self._toolchain
-        root = self.get("adapter.toolchain") or ""
+        root_raw = self.get("adapter.toolchain")
+        root = root_raw if isinstance(root_raw, str) else ""
         if not root:
             for env in _ENV_TOOLCHAIN:
                 if os.environ.get(env):
@@ -160,7 +161,9 @@ class Config(object):
         return env
 
     def judge_key(self):
-        return os.environ.get(self.get("judge.api_key_env") or "OPENAI_API_KEY", "")
+        env_raw = self.get("judge.api_key_env")
+        env_name = env_raw if isinstance(env_raw, str) and env_raw else "OPENAI_API_KEY"
+        return os.environ.get(env_name, "")
 
 
 def load(repo, path=None):

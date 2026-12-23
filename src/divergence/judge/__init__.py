@@ -9,9 +9,19 @@ import json
 import re
 
 from ..model import parse_member
-from ..protocol import (CONSISTENTS, MAX_EXTRA_READS, MAX_TITLE, MIN_EVIDENCE,
-                        SEVERITIES, STATUS_ACTION, STATUS_CONSISTENT,
-                        STATUS_NOT_FORK, STATUS_PENDING, STATUS_UNJUDGED, VERDICTS)
+from ..protocol import (
+    CONSISTENTS,
+    MAX_EXTRA_READS,
+    MAX_TITLE,
+    MIN_EVIDENCE,
+    SEVERITIES,
+    STATUS_ACTION,
+    STATUS_CONSISTENT,
+    STATUS_NOT_FORK,
+    STATUS_PENDING,
+    STATUS_UNJUDGED,
+    VERDICTS,
+)
 
 FORK_FIELDS = ("title", "impact", "severity")
 _RANGE_RE = re.compile(r"([^\s`'\"()（），,]+):(\d+)(?:-(\d+))?")
@@ -104,7 +114,8 @@ def validate(doc, members, context=15):
             bad("fork 必填 title")
         elif len(title) > MAX_TITLE:
             bad("title 超过 %d 字" % MAX_TITLE)
-        if not isinstance(doc.get("impact"), str) or not doc.get("impact").strip():
+        impact = doc.get("impact")
+        if not isinstance(impact, str) or not impact.strip():
             bad("fork 必填 impact（一句话：什么情况会不同、可能什么后果）")
         if doc.get("severity") not in SEVERITIES:
             bad("fork 必填 severity（%s）" % "/".join(SEVERITIES))
@@ -129,7 +140,8 @@ def validate(doc, members, context=15):
                             _check_refs(sd["ref"], windows)
                         except Invalid as exc:
                             bad("diff_points[%d].%s.ref %s" % (i, side, exc))
-            if not isinstance(doc.get("divergence"), str) or not doc.get("divergence").strip():
+            divergence = doc.get("divergence")
+            if not isinstance(divergence, str) or not divergence.strip():
                 bad("consistent=no 必须给 divergence（哪两处、什么输入下不同）")
 
     evidence = doc.get("evidence")

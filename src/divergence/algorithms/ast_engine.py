@@ -8,8 +8,8 @@
 - 不 import `os`/`pathlib`/`shutil`/`glob`，不调用 `open()`；带 `(ext, sha1)` 纯内存 LRU 缓存。
 """
 import ast as _py_ast
-from collections import OrderedDict
 import hashlib
+from collections import OrderedDict
 
 # ------------------------------------------------------------------
 # 可选 tree-sitter 惰性探测（装了才用，没装优雅降级）
@@ -37,24 +37,24 @@ def _init_ts():
         return
     _TS_LOADED = True
     try:
-        from tree_sitter import Language, Parser
+        from tree_sitter import Language, Parser  # pyright: ignore[reportMissingImports]
     except ImportError:
         return
     try:
-        import tree_sitter_python as tspy
+        import tree_sitter_python as tspy  # pyright: ignore[reportMissingImports]
         _TS_PARSERS["py"] = Parser(Language(tspy.language()))
         _TS_BACKENDS["py"] = "tree-sitter"
     except Exception:
         pass
     try:
-        import tree_sitter_typescript as tsts
+        import tree_sitter_typescript as tsts  # pyright: ignore[reportMissingImports]
         _TS_PARSERS["ts"] = Parser(Language(tsts.language_typescript()))
         _TS_PARSERS["tsx"] = Parser(Language(tsts.language_tsx()))
         _TS_BACKENDS["ts"] = "tree-sitter"
     except Exception:
         pass
     try:
-        import tree_sitter_javascript as tsjs
+        import tree_sitter_javascript as tsjs  # pyright: ignore[reportMissingImports]
         js_parser = Parser(Language(tsjs.language()))
         for ext in ("js", "jsx", "mjs", "cjs"):
             _TS_PARSERS[ext] = js_parser
@@ -357,7 +357,8 @@ def _ts_extract_node(node, data):
             collect_decision(cur)
             if nt == "comparison_operator":
                 has_in = any(
-                    not cc.is_named and data[cc.start_byte:cc.end_byte].decode("utf-8", "replace").strip() in ("in", "not in")
+                    not cc.is_named
+                    and data[cc.start_byte:cc.end_byte].decode("utf-8", "replace").strip() in ("in", "not in")
                     for cc in cur.children
                 )
                 if has_in:
@@ -526,7 +527,7 @@ def _py_extract_node(node):
             collect_decision(cur.test)
         elif match_cls and isinstance(cur, match_cls):
             branches += 1
-            collect_decision(cur.subject)
+            collect_decision(cur.subject)  # pyright: ignore[reportAttributeAccessIssue]
         elif isinstance(cur, _py_ast.Dict):
             for k_node in cur.keys:
                 if isinstance(k_node, _py_ast.Constant) and isinstance(k_node.value, str):

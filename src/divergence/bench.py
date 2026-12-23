@@ -20,21 +20,21 @@
 局限：植入克隆由程序生成，只覆盖你写的变异族；不替代真实仓库的人工标注。
 """
 import copy
-import json
 import os
 import random
 import time
 
-from . import algorithms, config as config_mod, indexfile, settings as settings_mod
+from . import algorithms, indexfile
+from . import config as config_mod
+from . import settings as settings_mod
 from .algorithms import contract
 from .dataset import ListDataset
+from .files import read_lines
 from .jsonio import load_json, load_jsonl
 from .layout import Layout
-from .files import read_lines
-from .model import format_member, member_key
+from .model import member_key
 from .params import ParamError
-from .scipdesc import (desc_of, is_feature_desc, is_unit_desc,
-                       range_lines, short_name, split_sym)
+from .scipdesc import desc_of, is_feature_desc, is_unit_desc, range_lines, short_name, split_sym
 
 VARIANTS = ("copy", "rename", "rename_fields", "const_change",
             "rename_fields_const")
@@ -93,6 +93,7 @@ def _new_literal(lines):
     数值归一化/递增复用字面量层的 `bump_number`，保证与算法口径一致。
     """
     import re as _re
+
     from .algorithms.fieldset.core import bump_number
     num = _re.compile(
         r"(?<![\w.])(0[xX][0-9a-fA-F_]+|\d[\d_]*(?:\.\d+)?(?:[eE][+-]?\d+)?)")

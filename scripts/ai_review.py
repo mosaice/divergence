@@ -35,13 +35,13 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-import _repo  # noqa: E402  把 scripts/ 与 src/ 放进 sys.path
-from _repo import ROOT  # noqa: E402
+import _repo  # noqa: F401  把 scripts/ 与 src/ 放进 sys.path
 
 # 退出码/严重度取自协议唯一来源（protocol.py）；此处只起别名以对应 review 语义
-from divergence.protocol import (EXIT_FINDINGS as EXIT_BLOCKING,  # noqa: E402
-                                 EXIT_JUDGE_FAIL as EXIT_REVIEW_FAIL,
-                                 EXIT_MISSING, EXIT_OK, EXIT_USAGE)
+from divergence.protocol import EXIT_FINDINGS as EXIT_BLOCKING  # noqa: E402
+from divergence.protocol import EXIT_JUDGE_FAIL as EXIT_REVIEW_FAIL
+from divergence.protocol import EXIT_MISSING, EXIT_OK, EXIT_USAGE
+
 # review 发现的级别与 judge 判断枚举不同（blocking/should-fix/nit vs high/medium/low）
 FINDING_SEVERITIES = ("blocking", "should-fix", "nit")
 _SEVERITY_RANK = {"blocking": 0, "should-fix": 1, "nit": 2}

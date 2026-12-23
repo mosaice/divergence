@@ -21,7 +21,7 @@ def iter_documents(path):
     if not os.path.exists(path):
         raise IndexError_("索引不存在：%s" % path)
     try:
-        import ijson
+        import ijson  # pyright: ignore[reportMissingImports]
     except ImportError:
         ijson = None
     if ijson is not None:

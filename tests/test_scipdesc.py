@@ -1,8 +1,7 @@
 import unittest
 
-from tests.helpers import SRC  # noqa: F401
-
 from divergence import scipdesc as sd
+from tests.helpers import SRC  # noqa: F401
 
 BASE = "scip-typescript npm demo 0.1.0 src/`src/a.ts`/"
 

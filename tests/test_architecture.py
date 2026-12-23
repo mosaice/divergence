@@ -386,7 +386,7 @@ class SingleSourceTest(unittest.TestCase):
                     self.assertIn("default", v, "%s.%s" % (row["name"], k))
                     self.assertIn("type", v)
                 algo = algorithms.get(kind, row["name"], row["version"])
-                for k, spec in algo.PARAMS.items():
+                for _k, spec in algo.PARAMS.items():
                     self.assertIsInstance(spec, Spec)
 
 

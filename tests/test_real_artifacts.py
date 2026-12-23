@@ -2,8 +2,8 @@ import json
 import os
 import unittest
 
-from tests.helpers import ROOT  # noqa: F401
 from divergence.eval import agreement
+from tests.helpers import ROOT  # noqa: F401
 
 REPOS = ("saleor", "oscar", "pandera", "actual", "keystone", "refine")
 VALID_LABELS = {"inconsistent", "consistent", "not_fork"}

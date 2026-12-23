@@ -3,9 +3,8 @@ import unittest
 import urllib.error
 from unittest import mock
 
-from tests.helpers import SRC  # noqa: F401
-
 from divergence.judge import provider
+from tests.helpers import SRC  # noqa: F401
 
 
 class _Resp(object):
@@ -24,7 +23,8 @@ class _Resp(object):
 
 class _HTTPError(urllib.error.HTTPError):
     def __init__(self, code, body):
-        urllib.error.HTTPError.__init__(self, "http://x/v1/chat/completions", code, "err", {}, None)
+        urllib.error.HTTPError.__init__(
+            self, "http://x/v1/chat/completions", code, "err", {}, None)  # pyright: ignore[reportArgumentType]
         self._body = body
 
     def read(self, n=-1):
@@ -78,6 +78,7 @@ class CompleteTest(unittest.TestCase):
         self.assertNotIn("Authorization", req.headers)
 
     def test_cross_host_redirect_strips_authorization(self):
+        import urllib.error
         import urllib.request
         handler = provider._NoAuthRedirectHandler()
         orig = urllib.request.Request(
@@ -86,13 +87,14 @@ class CompleteTest(unittest.TestCase):
             headers={"Authorization": "Bearer secret", "Content-Type": "application/json"},
             method="POST",
         )
-        new_req = handler.redirect_request(orig, None, 303, "See Other", {},
-                                           "https://b.example/v1/chat/completions")
-        self.assertIsNotNone(new_req)
+        new_req = handler.redirect_request(
+            orig, None, 303, "See Other", {}, "https://b.example/v1/chat/completions")  # pyright: ignore[reportArgumentType]
+        assert new_req is not None
         self.assertFalse(any(k.lower() == "authorization" for k in new_req.headers))
         self.assertFalse(any(k.lower() == "authorization" for k in new_req.unredirected_hdrs))
         with self.assertRaises(urllib.error.URLError):
-            handler.redirect_request(orig, None, 302, "Found", {}, "file:///etc/passwd")
+            handler.redirect_request(
+                orig, None, 302, "Found", {}, "file:///etc/passwd")  # pyright: ignore[reportArgumentType]
 
     def test_oversized_response_rejected(self):
         big = b"a" * (provider.MAX_RESPONSE_BYTES + 1)

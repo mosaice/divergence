@@ -12,8 +12,7 @@ labels.jsonl 每行一个对象（标签是「是否同规则不一致」，不�
 import json
 
 from .model import parse_member
-from .protocol import (STATUS_ACTION, STATUS_PENDING, STATUS_UNJUDGED, STATUSES,
-                       count_states)
+from .protocol import STATUS_ACTION, STATUS_PENDING, STATUS_UNJUDGED, STATUSES, count_states
 
 LABEL_POSITIVE = "inconsistent"
 LABEL_VALUES = ("inconsistent", "consistent", "not_fork")

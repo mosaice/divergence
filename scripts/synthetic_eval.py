@@ -12,8 +12,10 @@ import re
 import sys
 import time
 
-import _repo  # noqa: E402
-from divergence import algorithms, config as config_mod, indexfile  # noqa: E402
+import _repo  # noqa: F401
+
+from divergence import config as config_mod
+from divergence import indexfile  # noqa: E402
 from divergence import settings as settings_mod  # noqa: E402
 from divergence.algorithms import contract  # noqa: E402
 from divergence.bench import _make_clone, _pick_units  # noqa: E402
@@ -73,7 +75,6 @@ def _make_planted(doc, oi, old_path, name, new_path, variant, repo):
 
 def _load_member_pool(repo, labels_path=None):
     """真实候选成员池：优先 labels.jsonl 里 consistent 的成员，再补候选成员。"""
-    import glob
     consistent, others = [], []
     rank = {}
     cand_path = os.path.join(repo, ".divergence", "work", "30-candidates",
@@ -241,7 +242,7 @@ def run(repo, index_path=None, samples=10, seed=0, log=None, labels_path=None):
     ranks = sorted(r["rank"] for r in records if r["rank"] is not None)
     errors = {}
     for k in ks:
-        def _split(rows):
+        def _split(rows, k=k):
             not_cand = sum(1 for r in rows if r["rank"] is None)
             low = sum(1 for r in rows if r["rank"] is not None and r["rank"] > k)
             return {"not_candidate": not_cand, "ranked_low": low,

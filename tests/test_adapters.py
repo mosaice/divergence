@@ -6,11 +6,10 @@ import tempfile
 import unittest
 from unittest import mock
 
-from tests.helpers import SRC, copy_tiny  # noqa: F401
-
 from divergence import adapters
 from divergence.config import Config
 from divergence.log import QUIET
+from tests.helpers import SRC, copy_tiny  # noqa: F401
 
 TS_SCRIPT = """#!/bin/sh
 if [ "$1" = "--version" ]; then echo "scip-typescript 0.6.2"; exit 0; fi

@@ -1,9 +1,9 @@
 """环境自检：缺什么、怎么补。"""
-import os
 import shutil
 import sys
 
-from . import adapters, algorithms, settings as settings_mod
+from . import adapters, algorithms
+from . import settings as settings_mod
 from .params import ParamError
 from .profiles import ProfileError
 from .store import commit_info
@@ -30,7 +30,7 @@ def check(repo, cfg):
                  "git 在不在（按提交存档要用）"))
 
     try:
-        import ijson  # noqa: F401
+        import ijson  # pyright: ignore[reportMissingImports]  # noqa: F401
         rows.append(("ijson", True, "已安装（大索引流式读取）"))
     except ImportError:
         rows.append(("ijson", None,
@@ -44,7 +44,8 @@ def check(repo, cfg):
             rows.append(("tree-sitter", True, detail))
         else:
             rows.append(("tree-sitter", None,
-                         "可选：没装时 Python 自动回退标准库 ast；跨语言统一 AST 请 pip install 'divergence[ast]'（Python ≥ 3.10）"))
+                         "可选：没装时 Python 自动回退标准库 ast；"
+                         "跨语言统一 AST 请 pip install 'divergence[ast]'（Python ≥ 3.10）"))
     except Exception as exc:
         rows.append(("tree-sitter", None, "可选：探测失败（%s）" % exc))
 

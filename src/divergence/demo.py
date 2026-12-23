@@ -11,11 +11,12 @@ import tempfile
 
 from . import config as config_mod
 from . import layout as layout_mod
-from . import pipeline, render, settings as settings_mod, store
-from .layout import WORKDIR_NAME
+from . import pipeline, render, store
+from . import settings as settings_mod
 from .jsonio import load_json, write_json
 from .judge import provider as judge_provider
 from .judge import validate as validate_judge
+from .layout import WORKDIR_NAME
 from .log import Logger
 from .protocol import VERSIONS
 

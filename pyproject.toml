@@ -32,6 +32,7 @@ ast = [
   "tree-sitter-typescript>=0.23,<0.25; python_version >= '3.9'",
   "tree-sitter-javascript>=0.23,<0.26; python_version >= '3.10'",
 ]
+dev = ["ruff>=0.8", "basedpyright>=1.20"]
 
 [project.scripts]
 dv = "divergence.cli:main"
@@ -47,3 +48,23 @@ divergence = ["judge/*.md"]
 Homepage = "https://github.com/mosaice/divergence"
 Repository = "https://github.com/mosaice/divergence"
 Issues = "https://github.com/mosaice/divergence/issues"
+
+[tool.ruff]
+target-version = "py39"
+line-length = 120
+extend-exclude = ["tests/fixtures"]
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "B", "I", "SIM114", "SIM115"]
+ignore = ["E702", "E741", "B904"]
+
+[tool.ruff.lint.per-file-ignores]
+"scripts/*.py" = ["E402"]
+"tests/*.py" = ["E402"]
+
+[tool.basedpyright]
+pythonVersion = "3.9"
+include = ["src", "tests", "scripts"]
+exclude = ["tests/fixtures", "**/__pycache__", "**/.*"]
+extraPaths = [".", "src", "scripts"]
+typeCheckingMode = "basic"

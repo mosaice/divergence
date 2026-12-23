@@ -4,12 +4,11 @@ import shutil
 import tempfile
 import unittest
 
-from tests.helpers import SRC, copy_tiny, dv  # noqa: F401
-
 from divergence import store
-from divergence.judge import provider as judge_provider
 from divergence.jsonio import write_json
+from divergence.judge import provider as judge_provider
 from divergence.layout import Layout
+from tests.helpers import SRC, copy_tiny, dv  # noqa: F401
 
 
 class BenchTest(unittest.TestCase):

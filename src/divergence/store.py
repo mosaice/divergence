@@ -22,8 +22,7 @@ import time
 from .jsonio import load_json, load_jsonl, write_json, write_jsonl
 from .judge import provider as judge_provider
 from .judge import state_of
-from .protocol import (STATUS_ACTION, STATUS_PENDING, STATUSES, STATUS_UNJUDGED,
-                       VERSIONS, count_states)
+from .protocol import STATUS_ACTION, STATUS_PENDING, STATUSES, VERSIONS, count_states
 
 # 快照条目 ai 里保留 model/prompt_sha/judged_at 供审计；只剔掉身份绑定字段。
 AI_META_KEYS = ("bundle_sha", "key", "cid")
@@ -295,10 +294,8 @@ def save_snapshot(layout, repo, cfg, force=False, log=None, extra_meta=None):
         "created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "judge": {
             "prompt_sha": judge_provider.prompt_sha(),
-            "models": sorted({(f.get("ai") or {}).get("model") for f in forks
-                              if (f.get("ai") or {}).get("model")}),
-            "prompt_shas": sorted({(f.get("ai") or {}).get("prompt_sha") for f in forks
-                                   if (f.get("ai") or {}).get("prompt_sha")}),
+            "models": sorted({m for f in forks for m in [(f.get("ai") or {}).get("model")] if m}),
+            "prompt_shas": sorted({p for f in forks for p in [(f.get("ai") or {}).get("prompt_sha")] if p}),
             "judged": sum(1 for f in forks if (f.get("ai") or {}).get("model")),
         },
     }

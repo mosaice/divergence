@@ -7,8 +7,7 @@ import os
 import subprocess
 import time
 
-from . import (Adapter, AdapterError, check_scip, node_env, register, run_tool,
-               toolchain_bins, write_meta)
+from . import Adapter, AdapterError, check_scip, node_env, register, run_tool, toolchain_bins, write_meta
 
 _TS_INDEXER = "scip-typescript"
 _TS_REL = os.path.join("node", "node_modules", ".bin", "scip-typescript")

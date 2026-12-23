@@ -5,12 +5,12 @@ import tempfile
 import unittest
 from unittest import mock
 
-from tests.helpers import SRC  # noqa: F401
-
-from divergence import algorithms, config as config_mod, model, params, settings
+from divergence import algorithms, model, params, settings
+from divergence import config as config_mod
 from divergence.config import Config
 from divergence.params import ParamError, Spec
 from divergence.profiles import ProfileError
+from tests.helpers import SRC  # noqa: F401
 
 
 class ModelTest(unittest.TestCase):

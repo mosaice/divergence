@@ -6,13 +6,13 @@
 - 算法返回 `groups/candidates + diagnostics + artifacts`，由这里落盘到
   `20-layers/<name>@<version>/`，并写入 `work/meta.json`（versions/algorithms/fingerprint/timings）。
 """
-import json
 import os
 import shutil
 import sys
 import time
 
-from . import adapters, algorithms, bundle, indexfile, settings as settings_mod, store, typedecl
+from . import adapters, algorithms, bundle, indexfile, store, typedecl
+from . import settings as settings_mod
 from .algorithms import ast_engine, contract
 from .config import ConfigError
 from .dataset import Dataset

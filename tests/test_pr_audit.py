@@ -7,9 +7,10 @@ import sys
 import tempfile
 import unittest
 
-from divergence import diff as diff_mod, layout as layout_mod, render, store
-from divergence.protocol import (STATUS_ACTION, STATUS_CONSISTENT,
-                                 STATUS_NOT_FORK, STATUS_UNJUDGED)
+from divergence import diff as diff_mod
+from divergence import layout as layout_mod
+from divergence import render, store
+from divergence.protocol import STATUS_ACTION, STATUS_CONSISTENT, STATUS_NOT_FORK, STATUS_UNJUDGED
 from tests.helpers import ROOT, SRC
 
 

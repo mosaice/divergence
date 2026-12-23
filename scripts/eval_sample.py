@@ -10,10 +10,15 @@ import os
 import random
 import sys
 
-import _repo  # noqa: E402
+import _repo  # noqa: F401
+
 from divergence import store  # noqa: E402
-from divergence.eval import (_layer_class, _same_file_bucket, _score_bucket,
-                             _size_bucket)  # noqa: E402
+from divergence.eval import (
+    _layer_class,
+    _same_file_bucket,
+    _score_bucket,
+    _size_bucket,  # noqa: E402
+)
 from divergence.layout import Layout  # noqa: E402
 
 
@@ -58,7 +63,6 @@ def sample(forks, total=120, seed=0, include_top=0):
 
 
 def _skeleton_row(fork, stratum):
-    extra = fork.get("extra") or {}
     return {
         "key": fork.get("key") or "",
         "cid": fork.get("cid") or "",
