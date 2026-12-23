@@ -145,8 +145,10 @@ def run_deep(py):
          [py, "-m", "divergence", "bench", "--index",
           "tests/fixtures/tiny/index.json", "--quiet", "--json"], env=env,
          quiet_stdout=True)
+    # scripts/self_check.py 已通过 _repo 添加 src；注入 PYTHONPATH=src 会改变
+    # scip-python (Pyright) 解析 scripts/*.py 的导入符号，与 CI self-check 不一致
     _run("self-check（scip-python 自检；工具缺失时跳过）",
-         [py, "scripts/self_check.py", "--quiet", "--allow-missing"], env=env)
+         [py, "scripts/self_check.py", "--quiet", "--allow-missing"])
     if env.get("AI_REVIEW_BASE_URL") and env.get("AI_REVIEW_MODEL"):
         _run("reviewer 回归集（review_eval）",
              [py, "scripts/review_eval.py", "--json"], env=env)

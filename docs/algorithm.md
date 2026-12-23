@@ -17,9 +17,11 @@ src/divergence/algorithms/
   __init__.py                     注册表 name@version、resolve、impl_sha
   contract.py                     输出格式校验：normalize_group / validate_candidate
   samename/v1.py                  同名顶层定义
+  ast_engine.py                   纯内存跨语言 AST 引擎（Tree-sitter 可选 + Python stdlib ast 回退，统一 canonical IR）
   fieldset/core.py                extract / extract_literals / build_features / score_pairs / cluster
-  fieldset/v5.py                  PARAMS + 调用 core（当前版本 v5）
-  merge/overlap_v6.py             cluster 级 complete-link 跨层合并（Jaccard）+ member_key 安全截断 + 分数归一化 + cid/key
+  fieldset/v6.py                  PARAMS（含 ast_gate）+ SCIP is_implementation + 调用 core（当前版本 v6）
+  ast_shape/v1.py                 归一化 AST 2-gram 骨架层（抗全改名副本，opt-in）
+  merge/overlap_v7.py             cluster 级 complete-link 跨层合并（Jaccard）+ member_key 安全截断 + 分数归一化 + AST/SCIP 软信号排序 + cid/key
   name_sim/v2.py                  标识符 token containment 相似（含 max_token_df 上限，opt-in）
 src/divergence/bundle.py          PARAMS（材料包参数）
 src/divergence/diff.py            PARAMS（对比配对阈值）
@@ -140,7 +142,7 @@ def run(self, groups, params):
 ## 3. 版本（`name@version`）与实现指纹
 
 - 注册表 key = `(kind, name, version)`；选择：配置/CLI 写
-  `{"name": "fieldset", "version": 4}`；**不写 version 取该 name 的当前版本**。
+  `{"name": "fieldset", "version": 6}`；**不写 version 取该 name 的当前版本**。
   未知 name / 未知 version / 非对象、带未知字段 → `AlgorithmError`（列出可用项）。
 - **内置算法只注册当前版本**：不保留旧版本文件/注册/兼容开关；`version` 字段仍写进
   fingerprint、快照与 `diff` 可比性，用来识别「行为版本不同 → 不可比」。
@@ -173,6 +175,8 @@ Spec(type, default, min=None, max=None, choices=None, doc="")   # params.py（L0
     但它写进 verdict `prompt_sha`、快照 `meta.judge` / `forks[].ai.prompt_sha`，
     是 AI 层的绑定：prompt 变了旧判断 `stale`；`diff.comparability` 对 prompt_sha/model
     不同给 warning（候选仍可比，但 AI 判定不可直接对比）。
+  - **`ast_backends` 不进扫描 fingerprint**，写进 `work/meta.json` / 快照 `meta`；
+    `diff.comparability` 对 AST 后端不一致给软提示（warning）。
 - `dv config show [--json]` 打印生效值 + 每项来源（`default` / `config`）+ fingerprint。
 
 当前默认参数：
@@ -200,7 +204,7 @@ Spec(type, default, min=None, max=None, choices=None, doc="")   # params.py（L0
 {
   "layers": [
     {"name": "samename"},
-    {"name": "fieldset", "version": 4, "params": {"top": 5000}}
+    {"name": "fieldset", "version": 6, "params": {"top": 5000}}
   ],
   "merge": {"name": "overlap", "params": {"cross_layer_overlap_min": 0.6}},
   "bundle": {"context": 20},
@@ -211,7 +215,7 @@ Spec(type, default, min=None, max=None, choices=None, doc="")   # params.py（L0
 }
 ```
 
-CLI 覆盖（不走配置文件也方便试）：`dv scan --layers fieldset@4,samename --merge overlap@5`；
+CLI 覆盖（不走配置文件也方便试）：`dv scan --layers fieldset@6,samename --merge overlap@7`；
 `dv diff A B --match-overlap-min 0.9`。CLI 覆盖的 `--layers`/`--merge` 只改选择
 （name/version）：配置里**同名算法**的 `params` 会保留并合并进来（`dv bench --layers`
 同理）。
@@ -242,7 +246,7 @@ CLI 覆盖（不走配置文件也方便试）：`dv scan --layers fieldset@4,sa
 ## 7. 基准 `dv bench`
 
 ```bash
-dv bench --repo R --index path/to/scip.json [--layers samename@1,fieldset@4] \
+dv bench --repo R --index path/to/scip.json [--layers samename@1,fieldset@6] \
          [--clones 24] [--seed 0] [--out bench.json] [--json]
 ```
 
@@ -281,6 +285,7 @@ dv bench --repo R --index path/to/scip.json [--layers samename@1,fieldset@4] \
 | `tests/fixtures/tiny` | `fieldset@6` | 0.6667 / 0.6667 / 0.6667 / 0.6667 / 0.6667 |
 | `examples/shop`（4 个函数单元） | `samename@1` | 1.0 / 0.0 / 0.0 / 0.0 / 0.0 |
 | `examples/shop` | `fieldset@6` | 1.0 / 1.0 / 1.0 / 1.0 / 1.0 |
+| `examples/shop`（Tree-sitter） | `ast_shape@1` | 1.0 / 1.0 / 1.0 / 1.0 / 1.0 |
 
 字面量特征让 `rename_fields` / `const_change` 从「完全抓不到」变成「可抓」，
 但最难一档仍低——这是当前算法的天花板，不要拿 copy/rename 数字代表真实召回。
@@ -299,16 +304,18 @@ dv bench --repo R --index path/to/scip.json [--layers samename@1,fieldset@4] \
 ## 9. 当前行为、升级影响与已知局限
 
 - **不兼容旧版本**：旧 v1 算法实现已删除，配置里写 `"version": 1` 会报「没有版本 1」；
-  `bundle` 协议为 v2（查重/归一化口径、材料包 v2），旧 `.divergence` 下的判断会因
+  `bundle` 协议为 v3（新增 AST/SCIP 信号头行 `- signals:`），旧 `.divergence` 下的判断会因
   `bundle_sha` 变化变为 stale，需要重跑 `scan` / `judge`；`dv diff` 对跨行为版本或
   `impl_sha` 变化/不同 `bundle` 协议的快照直接标不可比。
 - **字面量特征**：evidence 里带类型前缀（`num:0.13` / `str:CN`）；模板字符串（含跨行）
   整体跳过；TS 私有成员 `this.#x` 不当注释；`/.../` 正则字面量跳过；数字支持 `0xFF` /
   `1_000` / `1e3`，保留负号（`-0.13` ≠ `0.13`）。
-- **诊断**：`fieldset@4` 的 `diagnostics` 有 `literal_features`、
+- **诊断**：`fieldset@6` 的 `diagnostics` 有 `literal_features`、
   `literals_missing_files`（`Dataset.lines` 取不到源码的文件，不会静默当成「没字面量」）、
-  `literals_truncated_units`（单元超过 400 行被截断的个数）。看到两者非空时先查
-  `repo`/fixture 是否带源码，再判断算法召回。
-- **已知局限**：`x*0.13` vs `x*0.15` 这类「字段改名+常量改名」无共享信号仍抓不到；
+  `literals_truncated_units`（单元超过 400 行被截断的个数）、`ast_gate_dropped`
+  （AST 规则门控过滤掉的纯 getter/CLI 样板组数）、`ast_parsed_groups`（成功解析 AST 的候选组数）。
+  看到前两者非空时先查 `repo`/fixture 是否带源码，再判断算法召回。
+- **已知局限**：开启 opt-in `ast_shape@1` 后可捕获函数体足够长（≥ `min_shingles=8` 个归一化
+  2-gram）的全改名副本，但极短单行表达式（如 `x*0.13` vs `x*0.15`）仍低于骨架下限；
   `literal_tokens` 是基于行的轻量扫描，不解析跨行字符串拼接/正则边界；
   负号只在表达式开头语境保留（`return -0.13` 保留，`a-7` 不误判为 -7）。

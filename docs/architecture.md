@@ -66,7 +66,7 @@ cli ─┬─ pipeline ─┬─ adapters ── indexfile
 |---|---|
 | `protocol.py` | `VERSIONS`（命名协议版本）与协议标准常量（组成员下限、证据条数、标题上限、枚举、五态、退出码）的唯一来源 |
 | `params.py` | `Spec(type, default, min, max, choices, doc)` 与 `resolve(specs, overrides, where)`、`canonical()` |
-| `scipdesc.py` | SCIP 符号描述符语法唯一实现（`desc_of/top_name/type_name/field_owners/short_name/range_lines`） |
+| `scipdesc.py` | SCIP 符号描述符语法唯一实现（`desc_of/top_name/type_name/field_owners/method_owners/short_name/range_lines`） |
 | `model.py` | 成员串 `文件:起-止:名字` 解析/格式化、稳定 `key`、重叠率、`cid` |
 | `layout.py` | `.divergence/` 下所有路径的唯一拼装处（含按 key 命名的材料包/判断路径、`eval/labels.jsonl`） |
 | `config.py` | `DEFAULTS` 唯一来源（**只含选择/口径/运营项，不含算法参数默认值**）、加载、`kept(path)`、`with_overrides` |
@@ -75,8 +75,10 @@ cli ─┬─ pipeline ─┬─ adapters ── indexfile
 | `algorithms/__init__.py` | 版本化注册表：`name@version`、resolve、`impl_sha`、`describe` |
 | `algorithms/contract.py` | 输出格式合同：`normalize_group(s)`、`validate_candidate(s)` |
 | `algorithms/samename/v1.py` | 同名顶层定义层 |
-| `algorithms/fieldset/core.py` + `v5.py` | 同字段 + 字面量层：`extract / extract_literals / build_features / score_pairs / cluster` + 参数与注册 |
-| `algorithms/merge/overlap_v6.py` | merge：cluster 级 complete-link 跨层合并（Jaccard）、按 `member_key` 去重分层截断、来源内分数归一化、排序、`cid/key`、`sources` |
+| `algorithms/ast_engine.py` | 纯内存跨语言 AST 引擎（Tree-sitter 可选 + Python stdlib `ast` 零依赖回退，输出统一 canonical IR） |
+| `algorithms/fieldset/core.py` + `v6.py` | 同字段 + 字面量 + 严格数值分歧 + SCIP `is_implementation`（`same_base_impl`）+ 候选级按需 `ast_gate` 规则门控 |
+| `algorithms/ast_shape/v1.py` | 归一化 AST 2-gram 骨架层（抗全改名副本，opt-in，不进默认 layers） |
+| `algorithms/merge/overlap_v7.py` | merge：cluster 级 complete-link 跨层合并（Jaccard）、按 `member_key` 去重分层截断、来源内分数归一化、融合 AST/SCIP 软信号的排序、`cid/key`、`sources` |
 | `algorithms/name_sim/v2.py` | 标识符 token containment 相似层（带高频 token 上限 `max_token_df`，opt-in，不进默认 layers） |
 | `profiles.py` | 语言档案：类型声明识别 + 签名扫描（核心唯一允许语言语法的地方；内置 `ts` / `py`） |
 | `adapters/*` | 索引产出：`scip-typescript`、`scip-python`、`prebuilt`（共享 `run_tool` 跑外部命令） |
@@ -101,7 +103,7 @@ cli ─┬─ pipeline ─┬─ adapters ── indexfile
 
 | 类 | 例子 | 唯一位置 | 可配置 | 进 fingerprint |
 |---|---|---|---|---|
-| **协议版本** | `VERSIONS = {candidates:2, bundle:2, judge:2, snapshot:3}` | `protocol.py` | ❌ | `versions.candidates` 进 |
+| **协议版本** | `VERSIONS = {candidates:2, bundle:3, judge:2, snapshot:3}` | `protocol.py` | ❌ | `versions.candidates` 进 |
 | **协议标准（冻结）** | `GROUP_MIN_MEMBERS=2`、`MIN_EVIDENCE=2`、`MAX_TITLE=25`、枚举、五态、退出码 | `protocol.py` | ❌ | 通过 schema 版本体现 |
 | **算法默认参数** | `fieldset.min_shared=2`、`overlap.cross_layer_overlap_min=0.5`、`max_members=30` | 拥有者的 `PARAMS`（`algorithms/*`、`bundle.PARAMS`、`diff.PARAMS`） | ✅ 配置覆盖（`layers[].params` / `merge.params` / `bundle`）；`diff` 也可 CLI 覆盖 | ✅ 生效值进 |
 | **协议/口径选择** | `layers`、`merge`、`index.include/exclude/profile` | `config.DEFAULTS` | ✅ | ✅ 进 |
@@ -157,7 +159,7 @@ cli ─┬─ pipeline ─┬─ adapters ── indexfile
 `dv scan` 在**一个进程里顺序**跑：适配器 → 各候选算法（按配置顺序）→ merge 算法
 → 材料包。每个算法返回的 `diagnostics` / `artifacts` 落 `20-layers/<name>@<版本>/`；
 `diagnostics.json` 也落 `20-layers/merge-<name>@<版本>/`。`work/meta.json` 记
-`versions / algorithms[{name,version,params,impl_sha}] / fingerprint / bundle / index / timings`。
+`versions / algorithms[{name,version,params,impl_sha}] / fingerprint / bundle / index / timings / ast_backends`（`ast_backends` 不进 fingerprint；`diff.comparability` 对跨后端给 warning）。
 
 `dv judge` / `dv verdict` / `dv snapshot` / `dv diff` / `dv report` 只读落盘文件
 （索引、候选、材料包、`bundles.json`、`<key>.json`、快照），不依赖 scan 进程内存。
@@ -218,6 +220,7 @@ cli ─┬─ pipeline ─┬─ adapters ── indexfile
 | bench 标签过滤（孤儿/过期）与夹具基线 | `tests/test_bench.py` |
 | 离线 demo 全链路（scan → canned judge → 快照 → 报告）与示例 bench 基线 | `tests/test_demo.py` |
 | 字面量特征 / complete-link / 同文件配对 / merge 分层截断 / Jaccard / 分数归一化 / `name_sim` | `tests/test_algorithms.py`（`FieldsetV5Test`、`MergeV2Test`、`LiteralTokensTest`） |
+| AST 引擎双后端同构 / `ast_shape@1` / SCIP `is_implementation` / 严格 `numeric_diff` / 规则门控 | `tests/test_ast_engine.py`、`tests/test_algorithms.py`、`tests/test_pr_audit.py` |
 | bench 五种变异族（copy / rename / rename_fields / const_change / rename_fields_const） | `tests/test_bench.py`、`tests/test_demo.py` |
 | 真实标注评估（precision@k / 改判率分桶 / 堆积 / origin） | `tests/test_eval.py` |
 | 数据集骨架（提交级 AI/人类 trailer 分布 + labels 骨架 + 归因） | `tests/test_dataset_build.py` |
