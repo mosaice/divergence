@@ -14,7 +14,7 @@
         VERSION = 1                # 行为版本：行为变了必须 +1
         TITLE = "一句话"
         PARAMS = {"key": Spec(...)}# 默认值唯一来源
-        SOURCES = ()               # 还可选：同目录里要计入 impl_sha 的文件名（如 "core.py"）
+        SOURCES = ()               # 可选：algorithms/ 内要计入 impl_sha 的共享文件名（如 "core.py" / "../ast_engine.py"）
         def run(self, data, params): ...
 
     @register_merge
@@ -115,14 +115,19 @@ def get(kind, name, version=None):
 
 
 def impl_sha(algo):
-    """算法实现指纹：模块源码 + 声明的同目录 SOURCES（改动即变，防忘升版本）。"""
+    """算法实现指纹：模块源码 + 声明的 SOURCES（规范化且不越出 algorithms/，改动即变防忘升版本）。"""
     module = inspect.getmodule(type(algo))
     path = getattr(module, "__file__", None)
     if not path:
         raise AlgorithmError("%s 取不到模块文件，无法算 impl_sha" % type(algo).__name__)
-    files = [path]
+    algo_root = os.path.realpath(os.path.dirname(os.path.abspath(__file__)))
+    files = [os.path.normpath(os.path.abspath(path))]
     for extra in getattr(algo, "SOURCES", ()) or ():
-        files.append(os.path.join(os.path.dirname(path), extra))
+        target = os.path.normpath(os.path.abspath(os.path.join(os.path.dirname(path), extra)))
+        real = os.path.realpath(target)
+        if os.path.commonpath([algo_root, real]) != algo_root:
+            raise AlgorithmError("%s 的 SOURCES 越出 algorithms/ 目录：%r" % (type(algo).__name__, extra))
+        files.append(target)
     h = hashlib.sha1()
     for f in sorted(set(files)):
         with open(f, "rb") as fh:
@@ -174,6 +179,7 @@ def describe(kind):
 
 # 内置算法（导入即注册；显式列在这里 = 算法清单的唯一定义处）
 from .samename import v1 as _samename_v1            # noqa: E402,F401
-from .fieldset import v5 as _fieldset_v5            # noqa: E402,F401
-from .merge import overlap_v6 as _merge_overlap_v6  # noqa: E402,F401
+from .fieldset import v6 as _fieldset_v6            # noqa: E402,F401
+from .ast_shape import v1 as _ast_shape_v1          # noqa: E402,F401
+from .merge import overlap_v7 as _merge_overlap_v7  # noqa: E402,F401
 from .name_sim import v2 as _name_sim_v2            # noqa: E402,F401

@@ -69,17 +69,23 @@ class X:
 当前各层的行为要点：
 
 - `samename@1`：同名顶层定义（跨文件 ≥ `min_files`）。
-- `fieldset@5`：跨单元共享**稀有符号特征 + 字面量特征**，按 df/IDF 过滤后配对（同文件
+- `fieldset@6`：跨单元共享**稀有符号特征 + 字面量特征**，按 df/IDF 过滤后配对（同文件
   两个单元也允许配对），再按 **complete-link** 聚类（组内任意两个成员都必须共享
   ≥ `min_shared` 个稀有特征，防止 A~B~C 链式混合）。字面量抽取（`literal_tokens`）支持
   数字（含 hex/下划线/科学计数、前导小数点 `.5`、保留负号）与字符串（准确解码常用转义）；
   跳过 Python 三引号 docstring、模板字符串与 `/.../` 正则字面量；Decimal 超大/超小指数不展开定点数；
   忽略 `0`/`1`/布尔/null；TS 私有成员 `#x` 不当注释（`#` 只在 Python 文件是注释）。
-  配对/组分数（v5）：`literal_diff` 要求双边均有字面量且不同（`bool(lit_a) and bool(lit_b) and lit_a != lit_b`）；
-  有符号并集时 `score = 0.45*symbol_sim + 0.35*literal_sim + 0.10*count_term + 0.10*literal_diff_signal`；
-  纯字面量配对（`sym_union == 0`）使用 `0.55*literal_sim + 0.15*count_term + 0.10*literal_diff_signal`，
-  避免双倍计权压过符号+字面量规则。group `extra` 带 `shared/shared_symbols/shared_literals/symbol_sim/
-  literal_diff_signal/literal_diff/full_equal/idf/has_literals`。
+  配对/组分数（v6）：保留双边 `literal_diff` / `literal_diff_signal`；同时新增严格数值分歧
+  `numeric_diff` / `diff_numbers`、SCIP `relationships.is_implementation` 零碰撞继承软信号
+  `same_base_impl`（经 `scipdesc.method_owners`，不硬删），以及候选级按需 AST 规则门控
+  （`ast_gate=True`，统一规范 IR，优先 `tree-sitter`、`.py` 可回退 `stdlib-ast`；当 `ast_parsed >= 2`
+  且 `rule_members < 2` 时过滤纯 getter / CLI 接线壳，并输出 `ast_skel_sim` / `ast_dec_shared` /
+  `ast_num_diff` / `rule_members`）。有符号并集时 `score = 0.45*symbol_sim + 0.35*literal_sim
+  + 0.10*count_term + 0.10*literal_diff_signal`；纯字面量配对（`sym_union == 0`）使用
+  `0.55*literal_sim + 0.15*count_term + 0.10*literal_diff_signal`。
+- `ast_shape@1`（可选层，默认不进默认 `layers`）：归一化 AST 2-gram 结构骨架相似，专治
+  变量/字段全改名副本；仅索引 `has_rule_logic=True` 且骨架 ≥ `min_shingles` 的单元，
+  倒排索引 + `df_floor` + 长度剪枝 + `heapq` Top-K + complete-link 聚类。
 - `name_sim@2`：顶层名字 token 集合的 containment 相似度（`|交|/min(两侧)`），增加
   `max_token_df`（默认 100）跳过高频通用词防 O(N²)；默认不进默认 `layers`。
 
@@ -110,7 +116,7 @@ def run(self, groups, params):
 `contract.validate_candidates()` 检查：字段白名单、key 长度 16、sources 非空且合法、
 `layers` 与 sources 一致、`size == len(members)`、`cid` 顺序编号、key 不重复。
 
-当前 merge（`overlap@6`）：
+当前 merge（`overlap@7`）：
 
 - 不同来源（`name@version` 不同）的组用 **Jaccard**（`|交|/|并|`）重叠 ≥
   `cross_layer_overlap_min` 并采用 **cluster 级 complete-link** 合并（两 cluster 内任意
@@ -121,12 +127,12 @@ def run(self, groups, params):
 - 分数归一化：来源内组数 ≥5 用百分位；组数 <5 用 `0.5*百分位 + 0.5*绝对分`；
   单组来源直接用绝对分（避免单组恒为 1.0 误排到高分候选前）。原始分保留在
   `sources[].score` / `score`，归一化分在 `extra.norm_score`。
-- **证据强度排序（v6）**：evidence tier（含 fieldset 0 > 其它 1；仅 samename 的组降后）
-  → 跨文件优先（同文件组降权）→ `rank_strength = strength - 0.005*(size-2)
-  + 0.03*(fieldset∩samename)`（size 只做弱惩罚；fieldset∩samename 小幅加权）
-  → 是否含字面量 → 是否 `literal_diff` → 来源内归一化分 → `size` 升序 → 成员串。候选 `score` 是证据强度
-  （有 fieldset 来源取 fieldset 分，否则来源最高分）；`extra` 写
-  `same_file` / `has_literals` / `literal_diff` / `strength` / `rank_strength`，供 eval 分层统计。
+- **证据强度与 AST/SCIP 信号排序（v7）**：evidence tier（含 `fieldset` 或 `ast_shape` 0 > 其它 1；
+  仅 `samename` 的组降后）→ 跨文件优先（同文件组降权）→ `rank_strength = strength - 0.005*(size-2)
+  + 0.04*(多层印证) + 0.08*(numeric_diff) + 0.10*ast_skel_sim - 0.12*(ast_dec_shared==0, 仅非 None)
+  - 0.08*(same_base_impl)` → `numeric_diff` → 是否含字面量 → 是否 `literal_diff` →
+  来源内归一化分 → `size` 升序 → 成员串。候选 `score` 仍保持 `[0, 1]` 夹紧的证据强度；
+  `extra` 透传 `numeric_diff` / `diff_numbers` / `same_base_impl` / `ast_skel_sim` / `ast_dec_shared`。
 - 排序后按稳定 `key` 去重（真实仓库里同一文件可能有多个同名定义，`member_key`
   只看「文件:名字」会把它们归成同一个 key）：保留排序最靠前的一条，其余丢弃并记
   `diagnostics.duplicate_keys_dropped`，保证候选 key 唯一。
@@ -174,13 +180,15 @@ Spec(type, default, min=None, max=None, choices=None, doc="")   # params.py（L0
 | 拥有者 | 参数 | 默认 | 约束 / 说明 |
 |---|---|---|---|
 | `samename@1` | `min_files` | 2 | ≥2 |
-| `fieldset@5` | `min_shared` | 2 | ≥1（符号特征 + 字面量特征合计） |
+| `fieldset@6` | `min_shared` | 2 | ≥1（符号特征 + 字面量特征合计） |
 | | `max_df` | 0.0002 | ≥0（仅当单元数 > 40,000 时高于 `df_floor=8`） |
 | | `max_df_abs` | 500 | ≥1 |
 | | `df_floor` | 8 | ≥1 |
 | | `top` | 2000 | ≥1 |
 | | `max_group` | 30 | ≥2（合并后组大小上限，超过不再合并） |
-| `overlap@6`（merge） | `cross_layer_overlap_min` | 0.5 | 0~1（Jaccard） |
+| | `ast_gate` | true | 对已聚类候选按需跑 AST 规则门控（过滤纯 getter/CLI 样板） |
+| `ast_shape@1` | `min_shingles` / `min_sim` / `max_df` / `max_df_abs` / `df_floor` / `top` / `max_group` | 8 / 0.65 / 0.05 / 200 / 8 / 500 / 20 | 归一化 AST 2-gram 骨架（抗全改名）；默认**不进默认 layers** |
+| `overlap@7`（merge） | `cross_layer_overlap_min` | 0.5 | 0~1（Jaccard） |
 | | `max_members` | 30 | ≥2（超出按来源分层保留并按 `member_key` 去重） |
 | `name_sim@2` | `min_score` / `min_shared_tokens` / `min_name_len` / `max_token_df` / `max_group` / `top_pairs` | 0.5 / 1 / 4 / 100 / 10 / 500 | containment=`\|交\|/min(两侧)`；默认**不进默认 layers** |
 | `bundle.PARAMS` | `context` / `member_lines` / `max_members` / `max_lines` / `types` / `limit` | 15 / 120 / 16 / 900 / true / 0 | 成员超上限时列出被省略成员 |
@@ -270,9 +278,9 @@ dv bench --repo R --index path/to/scip.json [--layers samename@1,fieldset@4] \
 | 语料 | 层 | copy / rename / rename_fields / const_change / rename_fields_const |
 |---|---|---|
 | `tests/fixtures/tiny`（3 个函数单元） | `samename@1` | 1.0 / 0.0 / 0.0 / 0.0 / 0.0 |
-| `tests/fixtures/tiny` | `fieldset@5` | 0.6667 / 0.6667 / 0.6667 / 0.6667 / 0.6667 |
+| `tests/fixtures/tiny` | `fieldset@6` | 0.6667 / 0.6667 / 0.6667 / 0.6667 / 0.6667 |
 | `examples/shop`（4 个函数单元） | `samename@1` | 1.0 / 0.0 / 0.0 / 0.0 / 0.0 |
-| `examples/shop` | `fieldset@5` | 1.0 / 1.0 / 1.0 / 1.0 / 1.0 |
+| `examples/shop` | `fieldset@6` | 1.0 / 1.0 / 1.0 / 1.0 / 1.0 |
 
 字面量特征让 `rename_fields` / `const_change` 从「完全抓不到」变成「可抓」，
 但最难一档仍低——这是当前算法的天花板，不要拿 copy/rename 数字代表真实召回。

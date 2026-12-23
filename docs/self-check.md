@@ -66,9 +66,9 @@ python3 scripts/self_check.py --update-baseline        # 把当前候选接受�
 | `self_check.py` 自己又定义 `EXIT_*`/`ROOT` | 复用 `protocol` 与 `_repo` |
 | 测试夹具 `tests/fixtures/tiny_py` 的 `src/` 被当源码扫进来 | 自检配置 `exclude` 加 `/tests/` |
 
-**当前基线（72 个候选）**：在修复 `fieldset@5` 的 Python 三引号 docstring 泄漏与单边空集 `literal_diff` 噪声后，
-自检基线从 78 个降到 **72 个**（均已写入 `examples/self-check/baseline.json`）。`examples/self-check/divergence.json`
-中的 exclude 正则也已修复为正确的 JSON 转义（`\.test\.` 等）。
+**当前基线（71 个候选）**：在升级 `fieldset@6`（候选级 AST 规则门控 + SCIP `is_implementation` 软信号）与 `overlap@7` 后，
+13 组纯 getter / CLI `argparse` 接线 / 工具胶水噪声被自动消除（尽管本轮新增了 `ast_engine.py`、`ast_shape/v1.py`、`overlap_v7.py` 等模块，总量仍降至 **71**），
+且 `stdlib-ast` 与 `tree-sitter` 双后端产出完全一致。
 这些候选主要是工具仓库中大量小函数之间的同名异义、并行 API 或共享字面量/校验形状；
 真实业务分叉仍需 judge 一筛与人工复核确认。
 

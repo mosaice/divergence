@@ -17,7 +17,7 @@ forks.json.gz   这期所有候选条目（含 AI 判断与人工结论）
 
 ```json
 {
- "versions": {"candidates": 2, "bundle": 2, "judge": 2, "snapshot": 3},
+ "versions": {"candidates": 2, "bundle": 3, "judge": 2, "snapshot": 3},
  "name": "20261220-933eaa169e",
  "commit": "<sha>", "commit_short": "933eaa169e",
  "branch": "main", "commit_date": "…", "commit_subject": "…",

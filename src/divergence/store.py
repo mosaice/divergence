@@ -284,6 +284,7 @@ def save_snapshot(layout, repo, cfg, force=False, log=None, extra_meta=None):
         "forced": forced,
         "adapter": wmeta.get("adapter") or "",
         "adapter_version": wmeta.get("adapter_version") or "",
+        "ast_backends": wmeta.get("ast_backends") or {},
         "algorithms": wmeta.get("algorithms") or {},
         "fingerprint": wmeta.get("fingerprint") or "",
         "bundle": wmeta.get("bundle") or {},

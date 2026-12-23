@@ -36,6 +36,18 @@ def check(repo, cfg):
         rows.append(("ijson", None,
                      "可选：没装也能跑小索引；几 GB 的索引请 pip install 'divergence[fast]'"))
 
+    try:
+        from .algorithms import ast_engine
+        backends = ast_engine.active_backends()
+        if any(v == "tree-sitter" for v in backends.values()):
+            detail = "已启用：%s" % ", ".join("%s=%s" % (k, v) for k, v in sorted(backends.items()))
+            rows.append(("tree-sitter", True, detail))
+        else:
+            rows.append(("tree-sitter", None,
+                         "可选：没装时 Python 自动回退标准库 ast；跨语言统一 AST 请 pip install 'divergence[ast]'（Python ≥ 3.10）"))
+    except Exception as exc:
+        rows.append(("tree-sitter", None, "可选：探测失败（%s）" % exc))
+
     name = cfg.get("adapter.name") or "scip-typescript"
     if cfg.get("adapter.path"):
         name = "prebuilt"

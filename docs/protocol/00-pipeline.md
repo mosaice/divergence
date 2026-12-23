@@ -45,7 +45,7 @@
 
 ```json
 {
- "versions": {"candidates": 2, "bundle": 2, "judge": 2, "snapshot": 3},
+ "versions": {"candidates": 2, "bundle": 3, "judge": 2, "snapshot": 3},
  "repo": "...", "commit": "<sha>", "branch": "main",
  "adapter": "scip-typescript", "adapter_version": "…",
  "algorithms": {
@@ -103,7 +103,7 @@ verdict / 快照 `meta.judge` 并绑定 AI 判断 stale 与 `diff` 的 judge 可
 
 `candidates.tsv` 同内容的表格式：`cid / key / layers(含版本) / score / size / evidence / members(;分隔)`。
 
-## merge（阶段 3）语义（`overlap@6`；参数见 `docs/algorithm.md`）
+## merge（阶段 3）语义（`overlap@7`；参数见 `docs/algorithm.md`）
 
 1. 成员按「文件:名字」比对（行号不参与）。
 2. 不同来源（name@version 不同）的组用 **Jaccard**（`|交|/|并|`）重叠 ≥

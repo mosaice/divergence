@@ -5,7 +5,8 @@
 
 - 文件名：`40-bundles/<key>.md`；`40-bundles/bundles.json = {key: sha1(材料包全文)}`，
   用于判断缓存 / stale 检测 / 证据复核。
-- **被省略成员可见（`VERSIONS["bundle"] == 2`）**：成员超 `max_members`（默认 16）时，
+- **结构信号行（`VERSIONS["bundle"] == 3`）**：当候选含 `numeric_diff`、`ast_skel_sim` 或 `same_base_impl` 信号时，头部附加 `- signals: ...`（不含 `cid`）。
+- **被省略成员可见（自 v2 起）**：成员超 `max_members`（默认 16）时，
   **列出被省略成员的 `文件:行:名字`**，不让判断方在不知情下下结论。
 - **内容不含 `cid`**（`cid` 是每次扫描按排序位置分配的，会变）；材料包内容只由
   候选的稳定信息（`key`、`sources`、`members`、以及 `bundle` 参数）决定 ——

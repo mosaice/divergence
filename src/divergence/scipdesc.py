@@ -116,3 +116,19 @@ def field_owners(sym):
         body = body.rsplit("#", 1)[0]
         owners.append(prefix + body + "#")
     return owners
+
+
+def method_owners(sym):
+    """方法符号 -> 可能声明它的类型符号（由内到外，保留完整包/路径前缀避免同名碰撞）。"""
+    if not sym or sym.startswith("local "):
+        return []
+    desc = desc_of(sym)
+    if not desc.endswith("().") or "#" not in desc:
+        return []
+    prefix = sym[:len(sym) - len(desc)]
+    body = desc[:-3]
+    owners = []
+    while "#" in body:
+        body = body.rsplit("#", 1)[0]
+        owners.append(prefix + body + "#")
+    return owners

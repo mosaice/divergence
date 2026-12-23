@@ -65,6 +65,16 @@ def render(repo, cand, params, type_index=None):
     sources = cand.get("sources") or []
     layer_labels = ", ".join("%s@%d" % (s["name"], s["version"]) for s in sources) \
         if sources else ", ".join(cand.get("layers") or [])
+    extra = cand.get("extra") or {}
+    sig_parts = []
+    if extra.get("numeric_diff"):
+        nums = extra.get("diff_numbers") or []
+        sig_parts.append("numeric_diff(%s)" % ", ".join(str(x) for x in nums[:4])
+                         if nums else "numeric_diff")
+    if extra.get("ast_skel_sim") is not None:
+        sig_parts.append("ast_skel=%.2f" % float(extra["ast_skel_sim"]))
+    if extra.get("same_base_impl"):
+        sig_parts.append("same_base_impl(可能为多态并行)")
     head = [
         "# 分叉候选 %s" % cand["key"],
         "",
@@ -73,9 +83,13 @@ def render(repo, cand, params, type_index=None):
         "- score: %.4f" % cand["score"],
         "- size: %d" % len(members),
         "- evidence: %s" % (cand["evidence"] or "(无)"),
+    ]
+    if sig_parts:
+        head.append("- signals: %s" % " · ".join(sig_parts))
+    head.extend([
         "- 片段行号：> 成员本体（标题 文件:起-止），| 本体前后各 %d 行上下文" % ctx,
         "",
-    ]
+    ])
     shown = members[:max_members]
     blocks = []
     for i, member in enumerate(shown, 1):

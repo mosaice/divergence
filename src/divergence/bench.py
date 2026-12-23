@@ -239,7 +239,8 @@ def run(repo, index_path, layers=None, clone_count=24, seed=0, log=None):
     planted = []
     for i, (di, oi, path, name) in enumerate(chosen):
         for v in VARIANTS:
-            clone_path = "src/bench_clones/clone_%03d_%s.ts" % (i, v)
+            ext = os.path.splitext(path)[1] or ".ts"
+            clone_path = "src/bench_clones/clone_%03d_%s%s" % (i, v, ext)
             new_name = name if v == "copy" else name + "_clone"
             clone_doc, clone_lines = _make_clone(docs[di], oi, clone_path, v, repo)
             planted.append({

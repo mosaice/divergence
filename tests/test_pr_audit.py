@@ -169,7 +169,7 @@ class DiffScopingUnitTest(unittest.TestCase):
             {"key": "strong_lit_diff1", "state": STATUS_UNJUDGED, "layers": ["fieldset"], "score": 0.30,
              "members": ["src/tax_a.ts:1-5:calcA", "src/tax_b.ts:1-5:calcB"],
              "evidence": "fieldset:fields:base,rate;literals:num:0.08,num:0.13",
-             "extra": {"literal_diff": True, "diff_literals": ["0.08", "0.13"]}},
+             "extra": {"numeric_diff": True, "diff_numbers": ["0.08", "0.13"]}},
             {"key": "strong_samename1", "state": STATUS_UNJUDGED, "layers": ["samename"], "score": 0.40,
              "members": ["src/a.ts:1-5:calcTax", "src/b.ts:1-5:calcTax"],
              "evidence": "samename:name:calcTax;files:2"},
@@ -199,10 +199,20 @@ class DiffScopingUnitTest(unittest.TestCase):
         self.assertGreater(md.index("weak_single_fld1"), fold_pos)
         self.assertGreater(md.index("weak_punct_lits1"), fold_pos)
         # 人话输出：去掉 str: 前缀
-        self.assertIn("发现常量/数值分歧", md)
+        self.assertIn("发现数值常量分歧", md)
         self.assertIn("共享 6 个关键常量/字面量", md)
         self.assertNotIn("str:diff_points", md)
         self.assertIn("pr-audit-bundles/", md)
+
+    def test_pr_md_protocol_marker_kept_but_punct_filtered(self):
+        clue = render._parse_clue({
+            "layers": ["fieldset"],
+            "evidence": "fieldset:literals:str:+++ ,str:\\,str:[,str:b/",
+        })
+        self.assertIn("+++", clue["meaningful_literals"])
+        self.assertIn("b/", clue["meaningful_literals"])
+        self.assertNotIn("\\", clue["meaningful_literals"])
+        self.assertNotIn("[", clue["meaningful_literals"])
 
     def test_pr_md_scan_only_all_weak(self):
         forks = [{

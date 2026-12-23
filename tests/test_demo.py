@@ -97,7 +97,7 @@ class DemoTest(unittest.TestCase):
                "--json", "--quiet")
         self.assertEqual(p.returncode, 0, p.stderr)
         report = json.loads(p.stdout)
-        self.assertEqual(report["recall"]["fieldset@5"]["by_variant"],
+        self.assertEqual(report["recall"]["fieldset@6"]["by_variant"],
                          {"copy": 1.0, "rename": 1.0, "rename_fields": 1.0,
                           "const_change": 1.0, "rename_fields_const": 1.0})
         self.assertEqual(report["recall"]["samename@1"]["by_variant"],
