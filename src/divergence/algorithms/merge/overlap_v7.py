@@ -215,12 +215,14 @@ class MergeOverlapV7(object):
             producer_consumer = any(bool((s.get("extra") or {}).get("producer_consumer"))
                                     for s in sources)
             effective_num_diff = numeric_diff and not producer_consumer
-            skel_vals = [(s.get("extra") or {}).get("ast_skel_sim") for s in sources
-                         if (s.get("extra") or {}).get("ast_skel_sim") is not None]
-            ast_skel_sim = round(max(float(v) for v in skel_vals), 4) if skel_vals else None
-            dec_vals = [(s.get("extra") or {}).get("ast_dec_shared") for s in sources
-                        if (s.get("extra") or {}).get("ast_dec_shared") is not None]
-            ast_dec_shared = max(int(v) for v in dec_vals) if dec_vals else None
+            skel_vals = [float(v) for s in sources
+                         for v in [(s.get("extra") or {}).get("ast_skel_sim")]
+                         if v is not None]
+            ast_skel_sim = round(max(skel_vals), 4) if skel_vals else None
+            dec_vals = [int(v) for s in sources
+                        for v in [(s.get("extra") or {}).get("ast_dec_shared")]
+                        if v is not None]
+            ast_dec_shared = max(dec_vals) if dec_vals else None
 
             same_file = len({parse_member(m)[0] for m in union_members}) == 1
             multi_layer = (

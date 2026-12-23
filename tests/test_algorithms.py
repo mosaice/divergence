@@ -1,16 +1,14 @@
-import json
 import os
 import shutil
 import tempfile
 import unittest
-
-from tests.helpers import SRC, copy_tiny  # noqa: F401
 
 from divergence import algorithms
 from divergence.algorithms import contract
 from divergence.config import Config
 from divergence.dataset import Dataset, ListDataset
 from divergence.params import ParamError, Spec
+from tests.helpers import SRC, copy_tiny  # noqa: F401
 
 
 class RegistryTest(unittest.TestCase):

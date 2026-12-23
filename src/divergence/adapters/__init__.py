@@ -152,6 +152,8 @@ def run_tool(cmd, cwd, env, log, timeout, stdout_path=None):
 
 
 # 注册内置适配器（导入即登记）
-from . import scip_typescript  # noqa: E402,F401
-from . import scip_python      # noqa: E402,F401
-from . import prebuilt         # noqa: E402,F401
+from . import (  # noqa: E402
+    prebuilt,  # noqa: F401
+    scip_python,  # noqa: F401
+    scip_typescript,  # noqa: F401
+)

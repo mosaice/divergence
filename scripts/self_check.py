@@ -20,17 +20,16 @@ import json
 import os
 import sys
 
-import _repo  # noqa: E402
 from _repo import ROOT  # noqa: E402
 
-from divergence import adapters, config as config_mod, pipeline, store  # noqa: E402
-from divergence.jsonio import load_json, write_json  # noqa: E402
+from divergence import adapters, pipeline, store  # noqa: E402
+from divergence import config as config_mod
 from divergence.diff import PARAMS as DIFF_PARAMS  # noqa: E402
+from divergence.jsonio import load_json, write_json  # noqa: E402
 from divergence.layout import Layout  # noqa: E402
 from divergence.log import Logger  # noqa: E402
 from divergence.model import member_key, overlap_ratio  # noqa: E402
-from divergence.protocol import (EXIT_FINDINGS, EXIT_MISSING, EXIT_OK,  # noqa: E402
-                                 EXIT_USAGE)
+from divergence.protocol import EXIT_FINDINGS, EXIT_MISSING, EXIT_OK, EXIT_USAGE  # noqa: E402
 
 
 def _read_baseline(path):
@@ -51,7 +50,9 @@ def _candidates(repo, cfg, index, log):
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="self_check.py", description="divergence 自检（scip-python + 候选基线）")
     ap.add_argument("--repo", default=ROOT, help="被测仓库根（默认本仓库）")
-    ap.add_argument("--config", default="", help="配置文件（默认 <repo>/examples/self-check/divergence.json，其次内置默认）")
+    ap.add_argument(
+        "--config", default="",
+        help="配置文件（默认 <repo>/examples/self-check/divergence.json，其次内置默认）")
     ap.add_argument("--index", default="", help="现成的 SCIP JSON（给了就不建索引）")
     ap.add_argument("--baseline", default="", help="基线文件（默认 <repo>/examples/self-check/baseline.json）")
     ap.add_argument("--update-baseline", action="store_true", help="把当前候选写成新基线并退出 0")
@@ -107,7 +108,7 @@ def main(argv=None):
             note = (baseline.get(key) or {}).get("note", "")
             if not note:
                 ck = {member_key(m) for m in current[key]["members"]}
-                for bk, bv in baseline.items():
+                for _bk, bv in baseline.items():
                     if overlap_ratio(ck, {member_key(m) for m in (bv.get("members") or [])}) \
                             >= overlap_min:
                         note = bv.get("note", "") or note

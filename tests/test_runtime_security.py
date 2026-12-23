@@ -5,12 +5,15 @@ import tempfile
 import unittest
 from unittest import mock
 
-from tests.helpers import SRC  # noqa: F401
-
-from divergence import config as config_mod, diff as diff_mod, files, layout as layout_mod, store
+from divergence import config as config_mod
+from divergence import diff as diff_mod
+from divergence import files, store
+from divergence import layout as layout_mod
 from divergence.jsonio import write_json
-from divergence.judge import provider as judge_provider, run as judge_run
+from divergence.judge import provider as judge_provider
+from divergence.judge import run as judge_run
 from divergence.protocol import VERSIONS
+from tests.helpers import SRC  # noqa: F401
 
 
 class RuntimeSecurityTest(unittest.TestCase):
@@ -117,6 +120,7 @@ class RuntimeSecurityTest(unittest.TestCase):
         store.git(repo, "add", "a.txt")
         store.git(repo, "commit", "-qm", "second")
         info = store.commit_info(repo, ref="HEAD~1")
+        assert info is not None
         self.assertEqual(info["sha"], first_sha)
         self.assertEqual(info["subject"], "first")
 

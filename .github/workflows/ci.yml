@@ -66,3 +66,18 @@ jobs:
         env:
           DIVERGENCE_TOOLCHAIN: ${{ runner.temp }}/tc
         run: python3 scripts/self_check.py --quiet
+
+  lint:
+    # 开发期静态检查（核心包仍保持零必需依赖）
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install ruff + basedpyright
+        run: pip install --no-cache-dir ruff basedpyright
+      - name: Run ruff
+        run: ruff check src tests scripts
+      - name: Run basedpyright
+        run: basedpyright

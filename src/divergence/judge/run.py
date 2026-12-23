@@ -68,7 +68,7 @@ def judge_one(cand, layout, context, timeout, retries, endpoint, model, api_key,
             % (cand["cid"], key, bundle_text(layout, key)))
     last = None
     retry_note = None
-    for attempt in range(max(1, retries + 1)):
+    for _attempt in range(max(1, retries + 1)):
         prompt_user = user if retry_note is None else (
             user + "\n\n上一次输出不合规：%s\n请只回修正后的 JSON 对象。" % retry_note)
         try:

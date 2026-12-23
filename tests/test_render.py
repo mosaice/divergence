@@ -1,10 +1,9 @@
 import json
 import unittest
 
-from tests.helpers import SRC  # noqa: F401
-
 from divergence import diff as diff_mod
 from divergence import render
+from tests.helpers import SRC  # noqa: F401
 
 SNAP = {
     "name": "20260101-abcdef1234",

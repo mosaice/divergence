@@ -20,7 +20,8 @@ import re
 import sys
 import time
 
-import _repo  # noqa: E402
+import _repo  # noqa: F401
+
 from divergence import store  # noqa: E402
 from divergence.layout import Layout  # noqa: E402
 

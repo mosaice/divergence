@@ -14,7 +14,6 @@
 索引读两趟：第一趟只收集类型定义，第二趟只留成员文件与 type alias 定义文件里的
 occurrence（避免把几百万个 occurrence 全放内存）。
 """
-import os
 
 from collections import OrderedDict
 
@@ -145,7 +144,7 @@ class TypeIndex(object):
 
     def field_refs_in(self, path, lo, hi):
         out = set()
-        for line, col, sym in self.occ.get(path) or []:
+        for line, _col, sym in self.occ.get(path) or []:
             if lo <= line + 1 <= hi:
                 owner = self.owners.get(sym)
                 if owner:
@@ -221,7 +220,7 @@ def render_section(members, index, max_lines=None):
     out = ["", "## 类型定义", ""]
     used = len(out)
     dropped = 0
-    for i, sym in enumerate(ranked):
+    for _i, sym in enumerate(ranked):
         block = _block(index, index.defs[sym], counts[sym])
         if block is None:
             continue

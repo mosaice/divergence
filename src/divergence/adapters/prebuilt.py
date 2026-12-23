@@ -8,7 +8,7 @@
 import os
 import shutil
 
-from . import Adapter, AdapterError, register, write_meta, check_scip
+from . import Adapter, AdapterError, check_scip, register, write_meta
 
 
 @register

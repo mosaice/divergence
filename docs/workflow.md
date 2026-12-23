@@ -48,8 +48,9 @@ python3 scripts/gate.py --changed-from origin/main   # 自动判断（默认 --c
 python3 scripts/gate.py --force deep                 # 手动跑满
 ```
 
-CI（`.github/workflows/ci.yml`）有两个 job：
+CI（`.github/workflows/ci.yml`）有三个 job：
 - `gate`：Python 3.9 / 3.12 / 3.13 矩阵，PR 按 `origin/<base>` 自动分级；push 强制 `deep`；
+- `lint`：Python 3.12 下跑 `ruff check src tests scripts` 与 `basedpyright`（`pyproject.toml` 锁定 `py39` / `pythonVersion = "3.9"` 与 `basic` 模式，核心包仍保持零必需依赖）；
 - `self-check`：通过 pnpm 安装 `@sourcegraph/scip-python@0.6.8` + 下载并校验 SHA-256 的 `scip` v0.10.0，
   跑 `python3 scripts/self_check.py --quiet`（与 `examples/self-check/baseline.json` 对比）。
 

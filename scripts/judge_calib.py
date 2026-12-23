@@ -18,8 +18,9 @@ import sys
 import time
 
 import _repo  # noqa: E402,F401
+
+from divergence.eval import LABEL_VALUES, agreement  # noqa: E402
 from divergence.judge import Invalid, parse_json_reply, provider, validate  # noqa: E402
-from divergence.eval import LABEL_POSITIVE, LABEL_VALUES, agreement  # noqa: E402
 
 DEFAULT_MANIFEST = os.path.join(
     _repo.ROOT, "examples", "real", "consistency", "judge_calib", "manifest.jsonl")
@@ -55,7 +56,6 @@ def verdict_to_label(doc):
 
 
 def _find_bundle(row, work_root, bundles_dir=None):
-    rel = "_".join((row.get("repo") or "", row.get("key") or ""))
     candidates = []
     if row.get("bundle"):
         candidates.append(row["bundle"])

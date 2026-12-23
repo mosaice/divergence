@@ -231,8 +231,9 @@ class GateTierTest(unittest.TestCase):
         import importlib.util
         path = os.path.join(ROOT, "scripts", "gate.py")
         spec = importlib.util.spec_from_file_location("dv_gate_under_test", path)
+        assert spec is not None and spec.loader is not None
         mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
+        spec.loader.exec_module(mod)  # pyright: ignore[reportAttributeAccessIssue]
         return mod
 
     def test_classify(self):

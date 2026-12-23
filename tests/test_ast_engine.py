@@ -43,6 +43,7 @@ class AstEngineUnitTest(unittest.TestCase):
         f_get = ast_engine.extract_function("src/a.py", src, 8, 9, "getter")
         f_cli = ast_engine.extract_function("src/a.py", src, 11, 14, "wire_cli")
         self.assertIsNotNone(f_tax)
+        assert f_tax is not None and f_form is not None and f_get is not None and f_cli is not None
         self.assertTrue(f_tax["has_rule_logic"])
         self.assertTrue(f_form["has_rule_logic"])
         self.assertFalse(f_get["has_rule_logic"])
@@ -95,6 +96,7 @@ class AstEngineUnitTest(unittest.TestCase):
         raw = "\n".join(src).encode("utf-8")
         ts_funcs = ast_engine._ts_parse_functions("py", raw)
         py_funcs = ast_engine._py_parse_functions(raw)
+        assert ts_funcs is not None and py_funcs is not None
         self.assertEqual(len(ts_funcs), 1)
         self.assertEqual(len(py_funcs), 1)
         ft, fp = ts_funcs[0]["feat"], py_funcs[0]["feat"]
@@ -129,6 +131,7 @@ class AstEngineUnitTest(unittest.TestCase):
         ]
         fw = ast_engine.extract_function("src/w.py", py_w, 1, 2, "make_feat")
         fr = ast_engine.extract_function("src/r.py", py_r, 1, 4, "pair_metrics")
+        assert fw is not None and fr is not None
         self.assertTrue({"dec_syms", "dec_nums", "dec_strs", "skel"}.issubset(fw["write_keys"]))
         self.assertEqual(fw["read_keys"], frozenset())
         self.assertTrue({"dec_syms", "dec_nums", "dec_strs", "skel"}.issubset(fr["read_keys"]))
@@ -154,6 +157,7 @@ class AstEngineUnitTest(unittest.TestCase):
             ]
             fp = ast_engine.extract_function("src/p.ts", ts_src, 1, 5, "produce")
             fc = ast_engine.extract_function("src/c.ts", ts_src, 6, 9, "consume")
+            assert fp is not None and fc is not None
             self.assertTrue({"rate", "label", "code", "total"}.issubset(fp["write_keys"]))
             self.assertTrue({"rate", "label", "code", "total"}.issubset(fc["read_keys"]))
             self.assertTrue(ast_engine.group_producer_consumer([fp, fc]))

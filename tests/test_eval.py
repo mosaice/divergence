@@ -4,9 +4,8 @@ import shutil
 import tempfile
 import unittest
 
-from tests.helpers import copy_tiny, dv
-
 from divergence import eval as eval_mod
+from tests.helpers import copy_tiny, dv
 
 
 def _fork(key, state="未判断", layers=None, score=0.5, ai=None, human=None):

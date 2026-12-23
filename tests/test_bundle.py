@@ -4,10 +4,9 @@ import shutil
 import tempfile
 import unittest
 
-from tests.helpers import SRC, copy_tiny, dv  # noqa: F401
-
 from divergence import bundle, params, typedecl
 from divergence.config import Config
+from tests.helpers import SRC, copy_tiny, dv  # noqa: F401
 
 
 def _bparams(**over):

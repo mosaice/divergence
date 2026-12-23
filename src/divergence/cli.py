@@ -9,27 +9,40 @@ import os
 import re
 import sys
 import time
+from typing import NoReturn
 
-from . import __version__, adapters, algorithms, params as params_mod
+from . import __version__, adapters, algorithms, bundle, pipeline, render, store
 from . import bench as bench_mod
-from . import bundle, config as config_mod, demo as demo_mod, diff as diff_mod
+from . import config as config_mod
+from . import demo as demo_mod
+from . import diff as diff_mod
 from . import doctor as doctor_mod
 from . import eval as eval_mod
-from . import render, settings as settings_mod, store
-from . import pipeline
-from .judge import run as judge_run, state_of as judge_state_of
+from . import settings as settings_mod
+from .judge import run as judge_run
+from .judge import state_of as judge_state_of
 from .layout import Layout, find_repo, resolve_feedback_path
 from .log import Logger
-from .params import ParamError, resolve as resolve_params
+from .params import ParamError
+from .params import resolve as resolve_params
 from .profiles import ProfileError
-from .protocol import (CONSISTENTS, EXIT_FINDINGS, EXIT_JUDGE_FAIL, EXIT_MISSING,
-                       EXIT_OK, EXIT_USAGE, SEVERITIES, STATUS_ACTION,
-                       STATUS_NOT_FORK, VERDICTS)
+from .protocol import (
+    CONSISTENTS,
+    EXIT_FINDINGS,
+    EXIT_JUDGE_FAIL,
+    EXIT_MISSING,
+    EXIT_OK,
+    EXIT_USAGE,
+    SEVERITIES,
+    STATUS_ACTION,
+    STATUS_NOT_FORK,
+    VERDICTS,
+)
 
 _HEX_KEY_RE = re.compile(r"^[0-9a-f]{16}$")
 
 
-def die(msg, code=EXIT_USAGE):
+def die(msg, code=EXIT_USAGE) -> NoReturn:
     sys.stderr.write("dv: %s\n" % msg)
     sys.exit(code)
 
@@ -47,7 +60,8 @@ def _setup(args):
     except config_mod.ConfigError as exc:
         die(str(exc))
     try:
-        fb = resolve_feedback_path(repo, cfg.get("ledger.feedback_path") or "",
+        fb_raw = cfg.get("ledger.feedback_path")
+        fb = resolve_feedback_path(repo, fb_raw if isinstance(fb_raw, str) else "",
                                    getattr(args, "feedback", None))
     except ValueError as exc:
         die(str(exc))
@@ -415,7 +429,7 @@ def cmd_report(args):
             die(str(exc.args[0]) if exc.args else str(exc), EXIT_USAGE)
         comparable, warnings = diff_mod.comparability(base_meta, meta)
         baseline_info = {
-            "name": base_meta.get("name") or args.baseline,
+            "name": (base_meta or {}).get("name") or args.baseline,
             "comparable": comparable,
             "warnings": warnings,
             "by_key": diff_mod.annotate_baseline(forks, base_forks),

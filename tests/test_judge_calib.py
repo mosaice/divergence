@@ -6,19 +6,19 @@ import sys
 import tempfile
 import unittest
 
-from tests.helpers import SRC, ROOT  # noqa: F401
-
 from divergence.judge import provider
+from tests.helpers import ROOT, SRC  # noqa: F401
 
 
 def _load_script():
     path = os.path.join(ROOT, "scripts", "judge_calib.py")
     spec = importlib.util.spec_from_file_location("judge_calib_under_test", path)
+    assert spec is not None and spec.loader is not None
     mod = importlib.util.module_from_spec(spec)
     scripts = os.path.dirname(path)
     sys.path.insert(0, scripts)
     try:
-        spec.loader.exec_module(mod)
+        spec.loader.exec_module(mod)  # pyright: ignore[reportAttributeAccessIssue]
     finally:
         sys.path.remove(scripts)
     return mod

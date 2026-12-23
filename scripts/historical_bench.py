@@ -3,7 +3,8 @@
 
 用法：
   python3 scripts/historical_bench.py prepare --cases examples/real/historical/cases.json
-  python3 scripts/historical_bench.py eval --cases examples/real/historical/cases.json --out examples/real/historical/results.json
+  python3 scripts/historical_bench.py eval --cases examples/real/historical/cases.json \\
+    --out examples/real/historical/results.json
   python3 scripts/historical_bench.py run --cases ... --out ...
 
 说明：真实仓库 parent 全量索引较慢，结果缓存在 --cache（或环境变量 DV_HIST_CACHE）；
@@ -19,8 +20,10 @@ import sys
 import tempfile
 import time
 
-import _repo  # noqa: E402
-from divergence import adapters, config as config_mod, indexfile  # noqa: E402
+import _repo  # noqa: F401
+
+from divergence import adapters, indexfile  # noqa: E402
+from divergence import config as config_mod
 from divergence import settings as settings_mod  # noqa: E402
 from divergence.algorithms import contract  # noqa: E402
 from divergence.dataset import ListDataset  # noqa: E402
@@ -57,7 +60,7 @@ def _cache_dir(cache, repo, sha):
 
 def prepare(cases, cache=DEFAULT_CACHE, only=None, log=None):
     out = []
-    for i, c in enumerate(cases):
+    for _i, c in enumerate(cases):
         if only and c["commit"][:len(only)] != only and c["commit"] != only:
             continue
         repo, sha = c["repo"], c["commit"]
@@ -204,7 +207,8 @@ def main(argv=None):
     ap.add_argument("--out")
     ap.add_argument("--only")
     args = ap.parse_args(argv)
-    cases = json.load(open(args.cases, encoding="utf-8"))
+    with open(args.cases, encoding="utf-8") as fh:
+        cases = json.load(fh)
     if args.action in ("prepare", "run"):
         prep = prepare(cases, cache=args.cache, only=args.only)
         print(json.dumps(prep, ensure_ascii=False, indent=1))

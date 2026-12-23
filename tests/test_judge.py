@@ -1,8 +1,7 @@
 import unittest
 
+from divergence.judge import Invalid, parse_json_reply, state_of, validate
 from tests.helpers import SRC  # noqa: F401
-
-from divergence.judge import (Invalid, parse_json_reply, state_of, validate)
 
 MEMBERS = ["src/rules.ts:3-7:rowHeightPx", "src/panel.ts:3-7:rowHeightPx"]
 
