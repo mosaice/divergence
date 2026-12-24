@@ -15,6 +15,7 @@ name = "dv"
 path = "src/main.rs"
 
 [dependencies]
+flate2 = "1"
 prost = "0.13"
 rayon = "1"
 regex = "1"

@@ -1,0 +1,64 @@
+pub mod ledger;
+pub mod report;
+pub mod scan;
+
+use std::path::Path;
+use std::process::ExitCode;
+
+use divergence::config::Config;
+use divergence::layout::{resolve_feedback_path, Layout};
+use divergence::protocol;
+
+pub fn exit_code(kind: &str) -> ExitCode {
+    let ec = &protocol::spec().exit_codes;
+    let code = match kind {
+        "ok" => ec.ok,
+        "findings" => ec.findings,
+        "missing" => ec.missing,
+        "judge_fail" => ec.judge_fail,
+        _ => ec.usage,
+    };
+    ExitCode::from(code as u8)
+}
+
+pub fn next_arg<'a>(args: &'a [String], i: &mut usize, flag: &str) -> Result<&'a str, String> {
+    *i += 1;
+    args.get(*i)
+        .map(String::as_str)
+        .ok_or_else(|| format!("{flag} 缺少参数"))
+}
+
+pub fn load_cfg_and_layout(
+    repo: &Path,
+    config_path: Option<&Path>,
+    cli_feedback: Option<&str>,
+) -> Result<(Config, Layout), String> {
+    let cfg = Config::load(repo, config_path).map_err(|e| e.to_string())?;
+    let fb = resolve_feedback_path(repo, &cfg.ledger.feedback_path, cli_feedback)
+        .map_err(|e| e.to_string())?;
+    Ok((cfg, Layout::new(repo, fb)))
+}
+
+pub fn usage() {
+    println!(
+        "dv {} (rust) — 跨语言业务规则分叉检测（原生二进制 .scip + 内置静态 Tree-sitter）
+
+用法：
+  dv scan [--repo <dir>] [--index <path.scip|dir>] [--adapter <auto|scip-rust|scip-python|scip-typescript|prebuilt>]
+          [--skip-index] [--config <file>] [--out <dir>] [--layers <samename,fieldset,ast_shape>]
+          [--bundles <N>] [--no-types] [--json]
+  dv verdict <cid|key> [--repo <dir>] [--config <file>] [--feedback <path>]
+             [--verdict <fork|shared-shape|unrelated|unsure>] [--consistent <yes|no|unknown>]
+             [--severity <high|medium|low>] [--note <text>] [--author <name>] [--clear] [--json]
+  dv snapshot [--repo <dir>] [--config <file>] [--feedback <path>] [--force] [--json]
+  dv diff <A> <B> [--repo <dir>] [--match-overlap-min <f>] [--format <text|md|json>]
+  dv report [--repo <dir>] [--config <file>] [--feedback <path>] [--snapshot <name> | --work]
+            [--changed <ref>] [--files <a,b>] [--baseline <ref>] [--format <text|md|json|pr-md>]
+  dv config show [--repo <dir>] [--config <file>] [--json]
+  dv layers [--json]
+  dv adapters [--repo <dir>] [--config <file>] [--json]
+  dv --version
+  dv --help",
+        env!("CARGO_PKG_VERSION")
+    );
+}
