@@ -79,6 +79,14 @@ impl SourceCache {
         &self.repo
     }
 
+    /// 供离线 `bench` 注入合成源码行（不写盘）。
+    pub fn insert_synthetic(&self, rel: &str, lines: Vec<String>) {
+        let key = self.repo.join(rel.replace('\\', "/"));
+        if let Ok(mut guard) = self.cache.write() {
+            guard.insert(key, Some(Arc::new(lines)));
+        }
+    }
+
     fn safe_join(&self, rel: &str) -> Option<PathBuf> {
         if rel.is_empty() || Path::new(rel).is_absolute() {
             return None;
@@ -368,6 +376,25 @@ impl Dataset {
             ndocs: b.ndocs,
             sources: SourceCache::new(repo),
         })
+    }
+
+    /// 克隆基础数据集，供 `bench` 逐个注入单个合成克隆单元（避免互相拉高 `df` 阈值）。
+    pub fn clone_for_bench(&self) -> Self {
+        Self {
+            files: self.files.clone(),
+            file_ids: self.file_ids.clone(),
+            units: self.units.clone(),
+            sym_desc: self.sym_desc.clone(),
+            sym_full: self.sym_full.clone(),
+            sym_ids: self.sym_ids.clone(),
+            ref_u: self.ref_u.clone(),
+            ref_s: self.ref_s.clone(),
+            defined: self.defined.clone(),
+            impl_bases: self.impl_bases.clone(),
+            samename_entries: self.samename_entries.clone(),
+            ndocs: self.ndocs,
+            sources: SourceCache::new(self.sources.repo()),
+        }
     }
 
     pub fn units_by_file(&self) -> BTreeMap<FileId, Vec<UnitId>> {

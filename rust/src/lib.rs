@@ -10,10 +10,14 @@
 pub mod adapters;
 pub mod algo;
 pub mod ast_engine;
+pub mod bench;
 pub mod bundle;
 pub mod config;
 pub mod dataset;
+pub mod demo;
 pub mod diff;
+pub mod doctor;
+pub mod eval;
 pub mod indexfile;
 pub mod judge;
 pub mod langs;

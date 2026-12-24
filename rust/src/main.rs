@@ -23,6 +23,10 @@ fn main() -> ExitCode {
         Some("snapshot") => cli::ledger::cmd_snapshot(&args[1..]),
         Some("diff") => cli::report::cmd_diff(&args[1..]),
         Some("report") => cli::report::cmd_report(&args[1..]),
+        Some("doctor") => cli::tools::cmd_doctor(&args[1..]),
+        Some("eval") => cli::tools::cmd_eval(&args[1..]),
+        Some("demo") => cli::tools::cmd_demo(&args[1..]),
+        Some("bench") => cli::tools::cmd_bench(&args[1..]),
         Some(other) => {
             eprintln!("dv: 未知命令：{other}（运行 `dv --help` 查看用法）");
             cli::exit_code("usage")
