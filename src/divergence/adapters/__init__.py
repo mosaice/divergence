@@ -135,14 +135,29 @@ def index_scip_paths(index_dir):
     return indexfile.resolve_scip_paths(index_dir)
 
 
-def _clear_dir(path):
+def _clear_dir(path, keep=None):
     os.makedirs(path, exist_ok=True)
+    keep_real = os.path.realpath(keep) if keep else None
     for name in os.listdir(path):
         full = os.path.join(path, name)
+        if keep_real is not None and os.path.realpath(full) == keep_real:
+            continue
         if os.path.isdir(full) and not os.path.islink(full):
             shutil.rmtree(full)
         else:
             os.remove(full)
+
+
+def _prebuilt_source_in_dir(repo, index_dir, cfg):
+    raw = cfg.get("adapter.path") or ""
+    src = os.path.abspath(os.path.expanduser(raw)) if raw else os.path.abspath(os.path.join(repo, "index.scip"))
+    real_dir = os.path.realpath(index_dir)
+    real_src = os.path.realpath(src)
+    try:
+        inside = os.path.commonpath([real_dir, real_src]) == real_dir
+    except ValueError:
+        inside = False
+    return src if inside else None
 
 
 def build_all(repo, index_dir, adapter_names, cfg, log):
@@ -150,7 +165,8 @@ def build_all(repo, index_dir, adapter_names, cfg, log):
     ordered = sorted(dict.fromkeys(adapter_names))
     if not ordered:
         raise AdapterError("没有指定任何适配器")
-    _clear_dir(index_dir)
+    keep = _prebuilt_source_in_dir(repo, index_dir, cfg) if ordered == ["prebuilt"] else None
+    _clear_dir(index_dir, keep=keep)
     if len(ordered) == 1:
         return get(ordered[0]).build(repo, index_dir, cfg, log)
     sub_metas = []

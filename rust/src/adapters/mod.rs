@@ -9,8 +9,10 @@ use std::collections::BTreeSet;
 use std::ffi::OsStr;
 use std::fmt;
 use std::fs;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
 
 use serde::Serialize;
 
@@ -19,6 +21,9 @@ use crate::config::Config;
 use crate::indexfile::iter_documents;
 use crate::langs::extensions_for;
 use crate::layout::WORKDIR_NAME;
+use crate::pathutil::realpath_like;
+
+const TOOL_TIMEOUT_SECS: u64 = 7200;
 
 const PRUNE_DIRS: &[&str] = &[
     ".git",
@@ -81,6 +86,18 @@ pub fn scan_kept_files(repo: &Path, cfg: &Config) -> Vec<String> {
     out
 }
 
+/// 将路径绝对化并做词法/真实路径归一化，供子进程 `--output` 使用。
+pub fn abs_path(path: &Path) -> Result<PathBuf, AdapterError> {
+    let base = if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        std::env::current_dir()
+            .map_err(|e| AdapterError::usage(format!("获取当前目录失败：{e}")))?
+            .join(path)
+    };
+    realpath_like(&base).map_err(|e| AdapterError::usage(format!("归一化路径失败：{e}")))
+}
+
 fn walk_dir(root: &Path, cur: &Path, cfg: &Config, out: &mut Vec<String>) {
     let Ok(entries) = fs::read_dir(cur) else {
         return;
@@ -88,18 +105,23 @@ fn walk_dir(root: &Path, cur: &Path, cfg: &Config, out: &mut Vec<String>) {
     let mut items: Vec<_> = entries.flatten().collect();
     items.sort_by_key(fs::DirEntry::file_name);
     for entry in items {
+        let Ok(ft) = entry.file_type() else {
+            continue;
+        };
         let name = entry.file_name();
         let name_str = name.to_string_lossy();
         let path = entry.path();
-        if path.is_dir() {
+        if ft.is_dir() {
             if PRUNE_DIRS.contains(&name_str.as_ref()) || name_str.starts_with('.') {
                 continue;
             }
             walk_dir(root, &path, cfg, out);
-        } else if let Ok(rel) = path.strip_prefix(root) {
-            let rel_str = rel.to_string_lossy().replace('\\', "/");
-            if cfg.kept(&rel_str) {
-                out.push(rel_str);
+        } else if ft.is_file() {
+            if let Ok(rel) = path.strip_prefix(root) {
+                let rel_str = rel.to_string_lossy().replace('\\', "/");
+                if cfg.kept(&rel_str) {
+                    out.push(rel_str);
+                }
             }
         }
     }
@@ -183,16 +205,22 @@ fn build_one(
     }
 }
 
-fn clear_dir(dir: &Path) -> Result<(), AdapterError> {
+fn clear_dir_except(dir: &Path, keep: Option<&Path>) -> Result<(), AdapterError> {
     if !dir.exists() {
         fs::create_dir_all(dir)
             .map_err(|e| AdapterError::usage(format!("创建索引目录失败：{e}")))?;
         return Ok(());
     }
+    let keep_real = keep.and_then(|p| p.canonicalize().ok());
     let entries =
         fs::read_dir(dir).map_err(|e| AdapterError::usage(format!("读取索引目录失败：{e}")))?;
     for entry in entries.flatten() {
         let p = entry.path();
+        if let Some(ref k) = keep_real {
+            if p.canonicalize().ok().as_ref() == Some(k) {
+                continue;
+            }
+        }
         let res = if p.is_dir() && !p.is_symlink() {
             fs::remove_dir_all(&p)
         } else {
@@ -213,7 +241,18 @@ pub fn build_all(
     if adapter_names.is_empty() {
         return Err(AdapterError::usage("没有指定任何适配器"));
     }
-    clear_dir(index_dir)?;
+    let keep = if adapter_names.len() == 1 && adapter_names[0] == "prebuilt" {
+        let src = prebuilt::resolve_source_path(repo, cfg);
+        let dir_real = index_dir.canonicalize().ok();
+        let src_real = src.canonicalize().ok();
+        match (dir_real, src_real) {
+            (Some(d), Some(s)) if s.starts_with(&d) => Some(src),
+            _ => None,
+        }
+    } else {
+        None
+    };
+    clear_dir_except(index_dir, keep.as_deref())?;
     if adapter_names.len() == 1 {
         let meta = build_one(&adapter_names[0], repo, index_dir, cfg)?;
         return Ok((meta, vec![index_dir.join("index.scip")]));
@@ -275,17 +314,35 @@ pub fn check_scip(path: &Path) -> Result<(), AdapterError> {
     }
 }
 
+fn is_executable_file(path: &Path) -> bool {
+    let Ok(meta) = fs::metadata(path) else {
+        return false;
+    };
+    if !meta.is_file() {
+        return false;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        (meta.permissions().mode() & 0o111) != 0
+    }
+    #[cfg(not(unix))]
+    {
+        true
+    }
+}
+
 pub fn find_tool(cfg: &Config, name: &str, rel: &str) -> Option<PathBuf> {
     if let Some(tc) = cfg.toolchain() {
         let cand = tc.join(rel);
-        if cand.is_file() {
+        if is_executable_file(&cand) {
             return Some(cand);
         }
     }
     let path_var = std::env::var_os("PATH")?;
     for dir in std::env::split_paths(&path_var) {
         let cand = dir.join(name);
-        if cand.is_file() {
+        if is_executable_file(&cand) {
             return Some(cand);
         }
     }
@@ -334,23 +391,80 @@ pub fn run_tool<S: AsRef<OsStr>>(
             }
         }
     }
-    let output = Command::new(bin)
+    let mut child = Command::new(bin)
         .args(args)
         .current_dir(cwd)
         .env_clear()
         .envs(env)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
-        .output()
+        .spawn()
         .map_err(|e| AdapterError::usage(format!("调用 {} 失败：{e}", bin.display())))?;
-    if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr);
+    let mut stdout_pipe = child.stdout.take();
+    let mut stderr_pipe = child.stderr.take();
+    let timeout = Duration::from_secs(TOOL_TIMEOUT_SECS);
+    let start = Instant::now();
+    let tool_name = bin
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("tool")
+        .to_string();
+
+    let (status, stderr_buf) = std::thread::scope(|s| {
+        let out_h = s.spawn(move || {
+            let mut buf = Vec::new();
+            if let Some(mut r) = stdout_pipe.take() {
+                let _ = r.read_to_end(&mut buf);
+            }
+        });
+        let err_h = s.spawn(move || {
+            let mut buf = Vec::new();
+            if let Some(mut r) = stderr_pipe.take() {
+                let _ = r.read_to_end(&mut buf);
+            }
+            buf
+        });
+        let status = wait_with_timeout(&mut child, start, timeout, &tool_name);
+        let _ = out_h.join();
+        let err = err_h.join().unwrap_or_default();
+        (status, err)
+    });
+
+    let status = status?;
+    if !status.success() {
+        let stderr = String::from_utf8_lossy(&stderr_buf);
         let tail = stderr.lines().last().unwrap_or("").trim();
-        let code = output.status.code().unwrap_or(-1);
+        let code = status.code().unwrap_or(-1);
         return Err(AdapterError::usage(format!(
-            "{} 退出码 {code} {tail}",
-            bin.file_name().and_then(|s| s.to_str()).unwrap_or("tool")
+            "{tool_name} 退出码 {code} {tail}"
         )));
     }
     Ok(())
+}
+
+fn wait_with_timeout(
+    child: &mut std::process::Child,
+    start: Instant,
+    timeout: Duration,
+    tool_name: &str,
+) -> Result<std::process::ExitStatus, AdapterError> {
+    loop {
+        match child.try_wait() {
+            Ok(Some(st)) => return Ok(st),
+            Ok(None) => {
+                if start.elapsed() >= timeout {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Err(AdapterError::usage(format!(
+                        "{tool_name} 执行超时（>{}s）",
+                        timeout.as_secs()
+                    )));
+                }
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            Err(e) => {
+                return Err(AdapterError::usage(format!("等待 {tool_name} 失败：{e}")));
+            }
+        }
+    }
 }

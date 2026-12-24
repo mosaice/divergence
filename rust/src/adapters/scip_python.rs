@@ -7,7 +7,9 @@ use std::time::Instant;
 
 use crate::config::Config;
 
-use super::{check_scip, find_tool, run_tool, tool_version, write_meta, AdapterError, AdapterMeta};
+use super::{
+    abs_path, check_scip, find_tool, run_tool, tool_version, write_meta, AdapterError, AdapterMeta,
+};
 
 const INDEXER: &str = "scip-python";
 const REL: &str = "node/node_modules/.bin/scip-python";
@@ -19,10 +21,13 @@ pub fn build(repo: &Path, out_dir: &Path, cfg: &Config) -> Result<AdapterMeta, A
     let t0 = Instant::now();
     fs::create_dir_all(out_dir)
         .map_err(|e| AdapterError::usage(format!("创建输出目录失败：{e}")))?;
-    let out_scip = out_dir.join("index.scip");
-    let project_name = repo
+    let abs_out = abs_path(out_dir)?;
+    let abs_repo = abs_path(repo)?;
+    let out_scip = abs_out.join("index.scip");
+    let project_name = abs_repo
         .file_name()
         .and_then(|s| s.to_str())
+        .filter(|s| !s.is_empty())
         .unwrap_or("project");
     let args: Vec<OsString> = vec![
         "index".into(),
@@ -30,7 +35,7 @@ pub fn build(repo: &Path, out_dir: &Path, cfg: &Config) -> Result<AdapterMeta, A
         out_scip.as_os_str().to_os_string(),
         format!("--project-name={project_name}").into(),
     ];
-    run_tool(&bin, &args, repo, cfg, true)?;
+    run_tool(&bin, &args, &abs_repo, cfg, true)?;
     check_scip(&out_scip)?;
     let meta = AdapterMeta {
         adapter: "scip-python".to_string(),

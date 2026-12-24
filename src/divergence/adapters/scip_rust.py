@@ -116,31 +116,37 @@ class ScipRust(Adapter):
             raise AdapterError("找不到 Cargo.toml（根目录或含 .rs 文件的子目录）")
         t0 = time.time()
         real_repo = os.path.realpath(repo)
+        abs_out_dir = os.path.abspath(out_dir)
+        os.makedirs(abs_out_dir, exist_ok=True)
         env = cfg.env()
-        out_scip = os.path.join(out_dir, "index.scip")
+        out_scip = os.path.join(abs_out_dir, "index.scip")
         if len(roots) == 1 and roots[0] == real_repo:
-            run_tool([idx, "scip", ".", "--output", out_scip], repo, env, log, timeout=7200)
+            run_tool([idx, "scip", ".", "--output", out_scip], real_repo, env, log, timeout=7200)
             if not os.path.exists(out_scip):
                 raise AdapterError("rust-analyzer 没有产出 %s" % out_scip)
         else:
             parts = []
-            for i, crate_root in enumerate(roots):
-                rel_prefix = os.path.relpath(crate_root, real_repo).replace(os.sep, "/")
-                if rel_prefix == ".":
-                    rel_prefix = ""
-                part_file = os.path.join(out_dir, "part-%d.scip" % i)
-                run_tool([idx, "scip", ".", "--output", part_file], crate_root, env, log, timeout=7200)
-                if not os.path.exists(part_file):
-                    raise AdapterError(
-                        "rust-analyzer 在 %s 没有产出 %s" % (rel_prefix or ".", part_file)
-                    )
-                parts.append((part_file, rel_prefix))
-            merge_scip_files(parts, out_scip)
-            for part_file, _prefix in parts:
-                try:
-                    os.remove(part_file)
-                except OSError:
-                    pass
+            created = []
+            try:
+                for i, crate_root in enumerate(roots):
+                    rel_prefix = os.path.relpath(crate_root, real_repo).replace(os.sep, "/")
+                    if rel_prefix == ".":
+                        rel_prefix = ""
+                    part_file = os.path.join(abs_out_dir, "part-%d.scip" % i)
+                    created.append(part_file)
+                    run_tool([idx, "scip", ".", "--output", part_file], crate_root, env, log, timeout=7200)
+                    if not os.path.exists(part_file):
+                        raise AdapterError(
+                            "rust-analyzer 在 %s 没有产出 %s" % (rel_prefix or ".", part_file)
+                        )
+                    parts.append((part_file, rel_prefix))
+                merge_scip_files(parts, out_scip)
+            finally:
+                for part_file in created:
+                    try:
+                        os.remove(part_file)
+                    except OSError:
+                        pass
         check_scip(out_scip)
         meta = {
             "adapter": self.name,

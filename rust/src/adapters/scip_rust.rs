@@ -11,9 +11,19 @@ use crate::indexfile::merge_scip_files;
 use crate::pathutil::realpath_like;
 
 use super::{
-    check_scip, find_tool, run_tool, scan_kept_files, tool_version, write_meta, AdapterError,
-    AdapterMeta,
+    abs_path, check_scip, find_tool, run_tool, scan_kept_files, tool_version, write_meta,
+    AdapterError, AdapterMeta,
 };
+
+struct PartCleanup(Vec<PathBuf>);
+
+impl Drop for PartCleanup {
+    fn drop(&mut self) {
+        for p in &self.0 {
+            let _ = fs::remove_file(p);
+        }
+    }
+}
 
 const INDEXER: &str = "rust-analyzer";
 const REL: &str = "bin/rust-analyzer";
@@ -75,7 +85,8 @@ pub fn build(repo: &Path, out_dir: &Path, cfg: &Config) -> Result<AdapterMeta, A
     let t0 = Instant::now();
     fs::create_dir_all(out_dir)
         .map_err(|e| AdapterError::usage(format!("创建输出目录失败：{e}")))?;
-    let out_scip = out_dir.join("index.scip");
+    let abs_out = abs_path(out_dir)?;
+    let out_scip = abs_out.join("index.scip");
 
     if roots.len() == 1 && roots[0] == real_repo {
         let args: Vec<OsString> = vec![
@@ -84,15 +95,17 @@ pub fn build(repo: &Path, out_dir: &Path, cfg: &Config) -> Result<AdapterMeta, A
             "--output".into(),
             out_scip.as_os_str().to_os_string(),
         ];
-        run_tool(&bin, &args, repo, cfg, false)?;
+        run_tool(&bin, &args, &real_repo, cfg, false)?;
     } else {
         let mut parts: Vec<(PathBuf, String)> = Vec::new();
+        let mut cleanup = PartCleanup(Vec::new());
         for (i, crate_root) in roots.iter().enumerate() {
             let prefix = crate_root
                 .strip_prefix(&real_repo)
                 .map(|p| p.to_string_lossy().replace('\\', "/"))
                 .unwrap_or_default();
-            let part_scip = out_dir.join(format!("part-{i}.scip"));
+            let part_scip = abs_out.join(format!("part-{i}.scip"));
+            cleanup.0.push(part_scip.clone());
             let args: Vec<OsString> = vec![
                 "scip".into(),
                 ".".into(),
@@ -104,9 +117,6 @@ pub fn build(repo: &Path, out_dir: &Path, cfg: &Config) -> Result<AdapterMeta, A
         }
         merge_scip_files(&parts, &out_scip)
             .map_err(|e| AdapterError::usage(format!("合并 Rust 子索引失败：{e}")))?;
-        for (p, _) in parts {
-            let _ = fs::remove_file(p);
-        }
     }
 
     check_scip(&out_scip)?;

@@ -4,9 +4,10 @@
 //! 的单个 `Document` 字节块，跳过其余字段不分配大内存，GB 级 `index.scip` 内存恒定单文档级别。
 
 use std::fmt;
-use std::fs::File;
+use std::fs::{self, File};
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use prost::Message;
 use serde::Deserialize;
@@ -15,6 +16,8 @@ use crate::pathutil::{is_within_root, realpath_like};
 
 /// 单个 Protobuf `Document` 允许的最大字节数（128 MiB），防止损坏/恶意 `.scip` 声明超大长度导致 OOM。
 pub const MAX_DOCUMENT_BYTES: u64 = 128 * 1024 * 1024;
+const INITIAL_DOC_RESERVE_BYTES: usize = 64 * 1024;
+static MERGE_TMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Debug)]
 pub struct IndexError(pub String);
@@ -240,7 +243,7 @@ impl<R: BufRead> ScipBinaryDocIter<R> {
                         .map_err(|_| IndexError(format!("Document 长度过大：{len}")))?;
                     self.doc_buf.clear();
                     self.doc_buf
-                        .try_reserve_exact(cap)
+                        .try_reserve_exact(cap.min(INITIAL_DOC_RESERVE_BYTES))
                         .map_err(|e| IndexError(format!("Document 缓冲分配失败：{e}")))?;
                     let read_n = (&mut self.reader)
                         .take(len)
@@ -337,7 +340,7 @@ fn rewrite_doc_relative_path(buf: &[u8], prefix: &str) -> Result<Vec<u8>, IndexE
                 .filter(|&n| n <= buf.len())
                 .ok_or_else(|| IndexError("Document.relative_path 被截断".to_string()))?;
             let rp = std::str::from_utf8(&buf[content_start..content_end])
-                .unwrap_or("")
+                .map_err(|_| IndexError("Document.relative_path 不是合法 UTF-8".to_string()))?
                 .trim_start_matches('/');
             let new_rp = if rp.is_empty() {
                 norm.to_string()
@@ -363,14 +366,42 @@ fn rewrite_doc_relative_path(buf: &[u8], prefix: &str) -> Result<Vec<u8>, IndexE
     Ok(out)
 }
 
-/// 流式合并一个或多个 `(scip_path, rel_prefix)` 到单个二进制 `.scip` 文件。
+/// 流式合并一个或多个 `(scip_path, rel_prefix)` 到单个二进制 `.scip` 文件（原子写入，拒绝自覆盖）。
 pub fn merge_scip_files(entries: &[(PathBuf, String)], out_path: &Path) -> Result<(), IndexError> {
-    let mut dst = File::create(out_path)?;
-    let mut header = Vec::with_capacity(16);
-    for (src_path, prefix) in entries {
+    let real_out = realpath_like(out_path)?;
+    for (src_path, _) in entries {
         if !src_path.is_file() {
             return Err(IndexError(format!("索引不存在：{}", src_path.display())));
         }
+        let real_src = realpath_like(src_path)?;
+        if real_src == real_out {
+            return Err(IndexError(format!(
+                "merge_scip_files 拒绝自覆盖输入文件：{}",
+                src_path.display()
+            )));
+        }
+    }
+    let parent = match out_path.parent() {
+        Some(p) if !p.as_os_str().is_empty() => p,
+        _ => Path::new("."),
+    };
+    fs::create_dir_all(parent)?;
+    let seq = MERGE_TMP_COUNTER.fetch_add(1, Ordering::Relaxed);
+    let tmp_path = parent.join(format!(".merge-scip-{}-{seq}.tmp", std::process::id()));
+    let res = write_merged_scip(entries, &tmp_path);
+    if res.is_ok() {
+        fs::rename(&tmp_path, out_path)?;
+        Ok(())
+    } else {
+        let _ = fs::remove_file(&tmp_path);
+        res
+    }
+}
+
+fn write_merged_scip(entries: &[(PathBuf, String)], tmp_path: &Path) -> Result<(), IndexError> {
+    let mut dst = File::create(tmp_path)?;
+    let mut header = Vec::with_capacity(16);
+    for (src_path, prefix) in entries {
         let mut iter = ScipBinaryDocIter::new(BufReader::new(File::open(src_path)?));
         while let Some(doc_bytes) = iter.next_doc_bytes()? {
             let rewritten = rewrite_doc_relative_path(doc_bytes, prefix)?;
@@ -390,7 +421,7 @@ pub fn merge_scip_files(entries: &[(PathBuf, String)], out_path: &Path) -> Resul
 pub fn resolve_scip_paths(index_dir: &Path) -> Result<Vec<PathBuf>, IndexError> {
     let meta_path = index_dir.join("meta.json");
     if meta_path.is_file() {
-        let text = std::fs::read_to_string(&meta_path)
+        let text = fs::read_to_string(&meta_path)
             .map_err(|e| IndexError(format!("读不到 {}：{e}", meta_path.display())))?;
         let meta: IndexMeta = serde_json::from_str(&text).map_err(|e| {
             IndexError(format!(
@@ -420,8 +451,18 @@ pub fn resolve_scip_paths(index_dir: &Path) -> Result<Vec<PathBuf>, IndexError> 
         }
     }
     let bin = index_dir.join("index.scip");
-    if bin.is_file() {
-        return Ok(vec![bin]);
+    if bin.exists() || bin.is_symlink() {
+        let real_root = realpath_like(index_dir)?;
+        let real_bin = realpath_like(&bin)?;
+        if !is_within_root(&real_root, &real_bin) {
+            return Err(IndexError(format!(
+                "index.scip 软链越界出索引目录：{}",
+                bin.display()
+            )));
+        }
+        if real_bin.is_file() {
+            return Ok(vec![real_bin]);
+        }
     }
     Ok(Vec::new())
 }

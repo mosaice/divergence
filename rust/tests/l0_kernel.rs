@@ -409,7 +409,10 @@ fn indexfile_reads_binary_fixtures_and_streaming_protobuf() {
     fs::create_dir_all(&idx_dir).unwrap();
     fs::write(idx_dir.join("index.scip"), &wire).unwrap();
     let found = resolve_scip_paths(&idx_dir).unwrap();
-    assert_eq!(found, vec![idx_dir.join("index.scip")]);
+    assert_eq!(
+        found,
+        vec![idx_dir.join("index.scip").canonicalize().unwrap()]
+    );
 
     fs::write(
         idx_dir.join("meta.json"),
@@ -426,4 +429,21 @@ fn indexfile_reads_binary_fixtures_and_streaming_protobuf() {
     encode_varint((2 << 3) | 2, &mut huge);
     encode_varint(200 * 1024 * 1024, &mut huge);
     assert!(decode_scip_binary_bytes(&huge).is_err());
+
+    // 声明 128MB（上限内）但内容截断也必须返回 Err（不预分配 128MB）
+    let mut truncated_max = Vec::new();
+    encode_varint((2 << 3) | 2, &mut truncated_max);
+    encode_varint(128 * 1024 * 1024, &mut truncated_max);
+    assert!(decode_scip_binary_bytes(&truncated_max).is_err());
+
+    // fallback index.scip 软链越界必须被拒绝
+    #[cfg(unix)]
+    {
+        let escape_dir = tmp.path().join("escape");
+        fs::create_dir_all(&escape_dir).unwrap();
+        let outside = tmp.path().join("outside.scip");
+        fs::write(&outside, &wire).unwrap();
+        std::os::unix::fs::symlink(&outside, escape_dir.join("index.scip")).unwrap();
+        assert!(resolve_scip_paths(&escape_dir).is_err());
+    }
 }

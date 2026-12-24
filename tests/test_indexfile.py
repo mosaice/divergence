@@ -109,19 +109,57 @@ class IndexfileBinaryScipTest(unittest.TestCase):
 
     def test_resolve_scip_paths_and_invalid_meta(self):
         with tempfile.TemporaryDirectory() as tmp:
-            single = os.path.join(tmp, "index.scip")
+            idx_dir = os.path.join(tmp, "10-index")
+            os.makedirs(idx_dir)
+            single = os.path.join(idx_dir, "index.scip")
             with open(single, "wb") as fh:
                 fh.write(encode_scip_index([]))
-            self.assertEqual(resolve_scip_paths(tmp), [single])
+            self.assertEqual(resolve_scip_paths(idx_dir), [os.path.realpath(single)])
 
-            with open(os.path.join(tmp, "meta.json"), "w", encoding="utf-8") as fh:
+            with open(os.path.join(idx_dir, "meta.json"), "w", encoding="utf-8") as fh:
                 json.dump({"scip_files": ["../escape.scip"]}, fh)
-            self.assertEqual(resolve_scip_paths(tmp), [])
+            with self.assertRaises(IndexError_):
+                resolve_scip_paths(idx_dir)
 
-            with open(os.path.join(tmp, "meta.json"), "w", encoding="utf-8") as fh:
+            with open(os.path.join(idx_dir, "meta.json"), "w", encoding="utf-8") as fh:
                 fh.write("{broken")
             with self.assertRaises(IndexError_):
-                resolve_scip_paths(tmp)
+                resolve_scip_paths(idx_dir)
+
+            # fallback index.scip 软链越界必须报错
+            escape_dir = os.path.join(tmp, "escape-idx")
+            os.makedirs(escape_dir)
+            outside = os.path.join(tmp, "outside.scip")
+            with open(outside, "wb") as fh:
+                fh.write(encode_scip_index([]))
+            os.symlink(outside, os.path.join(escape_dir, "index.scip"))
+            with self.assertRaises(IndexError_):
+                resolve_scip_paths(escape_dir)
+
+    def test_merge_rejects_self_overwrite_and_preserves_existing_on_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            src = os.path.join(tmp, "a.scip")
+            existing = os.path.join(tmp, "existing.scip")
+            with open(src, "wb") as fh:
+                fh.write(encode_scip_index([{"relative_path": "src/a.py"}]))
+            with open(existing, "wb") as fh:
+                fh.write(b"original-content")
+            with self.assertRaises(IndexError_):
+                merge_scip_files([(src, "p")], src)
+            self.assertEqual([d["relative_path"] for d in iter_documents(src)], ["src/a.py"])
+
+            bad = os.path.join(tmp, "bad.scip")
+            with open(bad, "wb") as fh:
+                fh.write(b"\x12\x05\x0a")
+            with self.assertRaises(IndexError_):
+                merge_scip_files([(src, "a"), (bad, "b")], existing)
+            with open(existing, "rb") as fh:
+                self.assertEqual(fh.read(), b"original-content")
+
+    def test_directory_passed_to_iter_documents_raises_index_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(IndexError_):
+                list(iter_documents(tmp))
 
     def test_multibyte_varint_in_buf_decoder(self):
         long_sym = "scip-python python pkg 0.1.0 " + ("m" * 200) + "()."

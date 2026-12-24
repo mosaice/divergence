@@ -250,6 +250,18 @@ class ScipPythonTest(unittest.TestCase):
             adapters.check_scip(empty_scip)
         self.assertIn("没有产出", str(ctx.exception))
 
+    def test_prebuilt_reuses_index_inside_index_dir(self):
+        in_place = os.path.join(self.out, "index.scip")
+        shutil.copyfile(os.path.join(self.repo, "index.scip"), in_place)
+        stale = os.path.join(self.out, "stale.txt")
+        with open(stale, "w", encoding="utf-8") as fh:
+            fh.write("remove me")
+        cfg = Config({"adapter": {"name": "prebuilt", "path": in_place}})
+        meta = adapters.build_all(self.repo, self.out, ["prebuilt"], cfg, QUIET)
+        self.assertEqual(meta["adapter"], "prebuilt")
+        self.assertTrue(os.path.isfile(in_place))
+        self.assertFalse(os.path.exists(stale))
+
 
 if __name__ == "__main__":
     unittest.main()

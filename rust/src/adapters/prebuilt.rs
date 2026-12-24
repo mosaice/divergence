@@ -1,7 +1,7 @@
 //! `prebuilt` 适配器：直接复用现成的二进制 `index.scip`。
 
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use crate::pathutil::expand_tilde;
@@ -9,13 +9,17 @@ use crate::pathutil::expand_tilde;
 use super::{check_scip, write_meta, AdapterError, AdapterMeta};
 use crate::config::Config;
 
-pub fn build(repo: &Path, out_dir: &Path, cfg: &Config) -> Result<AdapterMeta, AdapterError> {
-    let t0 = Instant::now();
-    let src = if cfg.adapter.path.is_empty() {
+pub(crate) fn resolve_source_path(repo: &Path, cfg: &Config) -> PathBuf {
+    if cfg.adapter.path.is_empty() {
         repo.join("index.scip")
     } else {
         expand_tilde(&cfg.adapter.path)
-    };
+    }
+}
+
+pub fn build(repo: &Path, out_dir: &Path, cfg: &Config) -> Result<AdapterMeta, AdapterError> {
+    let t0 = Instant::now();
+    let src = resolve_source_path(repo, cfg);
     if !src.is_file() {
         return Err(AdapterError::usage(format!(
             "prebuilt 找不到索引：{}（配 adapter.path 或放 index.scip）",

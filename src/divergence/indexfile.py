@@ -257,9 +257,9 @@ def _decode_document(buf):
     return doc
 
 
-def _iter_one(path):
-    """流式逐个产出单个二进制 `.scip` 文件里的 Document dict。"""
-    if not os.path.exists(path):
+def _iter_raw_documents(path):
+    """流式逐个产出单个二进制 `.scip` 文件里的 Document 原始字节块。"""
+    if not os.path.isfile(path):
         raise IndexError_("索引不存在：%s" % path)
     with open(path, "rb") as fh:
         while True:
@@ -279,8 +279,7 @@ def _iter_one(path):
                         "Protobuf Document 长度 %d 超过安全上限 %d 字节"
                         % (length, MAX_DOCUMENT_BYTES)
                     )
-                payload = _read_exact(fh, length)
-                yield _decode_document(payload)
+                yield _read_exact(fh, length)
             elif wire_type == 0:
                 if _read_varint_stream(fh) is None:
                     raise IndexError_("Protobuf varint 字段被截断")
@@ -297,6 +296,12 @@ def _iter_one(path):
                 raise IndexError_("不支持的 Protobuf wire type %d（field %d）" % (wire_type, field_num))
 
 
+def _iter_one(path):
+    """流式逐个产出单个二进制 `.scip` 文件里的 Document dict。"""
+    for payload in _iter_raw_documents(path):
+        yield _decode_document(payload)
+
+
 def iter_documents(path):
     """逐个产出单个或多个二进制 `.scip` 索引中的 documents dict。"""
     if isinstance(path, (list, tuple)):
@@ -306,11 +311,18 @@ def iter_documents(path):
     yield from _iter_one(path)
 
 
+def _is_within_dir(real_root, real_path):
+    try:
+        return os.path.commonpath([real_root, real_path]) == real_root
+    except ValueError:
+        return False
+
+
 def resolve_scip_paths(index_dir):
     """读取 `10-index/` 下的一个或多个 `.scip` 路径（严格校验不逃逸出 `index_dir`）。"""
     meta_path = os.path.join(index_dir, "meta.json")
     meta = {}
-    if os.path.exists(meta_path):
+    if os.path.isfile(meta_path):
         try:
             with open(meta_path, encoding="utf-8") as fh:
                 loaded = json.load(fh)
@@ -318,21 +330,27 @@ def resolve_scip_paths(index_dir):
             raise IndexError_("读取或解析 meta.json 失败：%s（%s）" % (meta_path, exc))
         if isinstance(loaded, dict):
             meta = loaded
+    real_root = os.path.realpath(index_dir)
     scip_files = meta.get("scip_files")
     if isinstance(scip_files, list) and scip_files:
-        real_root = os.path.realpath(index_dir)
         out = []
         for rel in scip_files:
             if not isinstance(rel, str) or not rel or os.path.isabs(rel):
-                return []
+                raise IndexError_("meta.json 中的 scip_files 含非法路径：%r" % (rel,))
             full = os.path.join(index_dir, rel)
             real_full = os.path.realpath(full)
-            if os.path.commonpath([real_root, real_full]) != real_root or not os.path.exists(full):
-                return []
-            out.append(full)
+            if not _is_within_dir(real_root, real_full) or not os.path.isfile(real_full):
+                raise IndexError_("meta.json 中的 scip_files 越界或不存在：%r" % (rel,))
+            out.append(real_full)
         return out
     single = os.path.join(index_dir, "index.scip")
-    return [single] if os.path.exists(single) else []
+    if os.path.exists(single) or os.path.islink(single):
+        real_single = os.path.realpath(single)
+        if not _is_within_dir(real_root, real_single):
+            raise IndexError_("index.scip 软链越界出索引目录：%s" % single)
+        if os.path.isfile(real_single):
+            return [real_single]
+    return []
 
 
 # ---------- Protobuf 编码与路径前缀重写（供多子目录 Cargo 合并与测试使用） ----------
@@ -455,45 +473,28 @@ def _rewrite_doc_relative_path(buf, prefix):
 
 
 def merge_scip_files(entries, out_path):
-    """流式合并一个或多个 `(scip_path, rel_prefix)` 到单个二进制 `out_path`。"""
-    with open(out_path, "wb") as dst:
-        for src_path, prefix in entries:
-            if not os.path.exists(src_path):
-                raise IndexError_("索引不存在：%s" % src_path)
-            with open(src_path, "rb") as src:
-                while True:
-                    key = _read_varint_stream(src)
-                    if key is None:
-                        break
-                    field_num = key >> 3
-                    wire_type = key & 0x07
-                    if field_num == 0:
-                        raise IndexError_("非法的 Protobuf field number 0")
-                    if field_num == 2 and wire_type == 2:
-                        length = _read_varint_stream(src)
-                        if length is None:
-                            raise IndexError_("Protobuf Document 长度被截断")
-                        if length > MAX_DOCUMENT_BYTES:
-                            raise IndexError_(
-                                "Protobuf Document 长度 %d 超过安全上限 %d 字节"
-                                % (length, MAX_DOCUMENT_BYTES)
-                            )
-                        payload = _read_exact(src, length)
-                        rewritten = _rewrite_doc_relative_path(payload, prefix)
-                        dst.write(_enc_ld(2, rewritten))
-                    elif wire_type == 0:
-                        if _read_varint_stream(src) is None:
-                            raise IndexError_("Protobuf varint 字段被截断")
-                    elif wire_type == 1:
-                        _skip_stream(src, 8)
-                    elif wire_type == 2:
-                        length = _read_varint_stream(src)
-                        if length is None:
-                            raise IndexError_("Protobuf bytes 字段长度被截断")
-                        _skip_stream(src, length)
-                    elif wire_type == 5:
-                        _skip_stream(src, 4)
-                    else:
-                        raise IndexError_(
-                            "不支持的 Protobuf wire type %d（field %d）" % (wire_type, field_num)
-                        )
+    """流式合并一个或多个 `(scip_path, rel_prefix)` 到单个二进制 `out_path`（原子写入，拒绝自覆盖）。"""
+    real_out = os.path.realpath(out_path)
+    for src_path, _prefix in entries:
+        if not os.path.isfile(src_path):
+            raise IndexError_("索引不存在：%s" % src_path)
+        if os.path.realpath(src_path) == real_out:
+            raise IndexError_("merge_scip_files 拒绝自覆盖输入文件：%s" % src_path)
+    parent = os.path.dirname(os.path.abspath(out_path)) or "."
+    os.makedirs(parent, exist_ok=True)
+    tmp_path = os.path.join(parent, ".merge-scip-%d-%d.tmp" % (os.getpid(), id(entries)))
+    try:
+        with open(tmp_path, "wb") as dst:
+            for src_path, prefix in entries:
+                for payload in _iter_raw_documents(src_path):
+                    rewritten = _rewrite_doc_relative_path(payload, prefix)
+                    dst.write(_enc_ld(2, rewritten))
+            dst.flush()
+        os.replace(tmp_path, out_path)
+    except BaseException:
+        try:
+            if os.path.exists(tmp_path):
+                os.remove(tmp_path)
+        except OSError:
+            pass
+        raise
