@@ -52,9 +52,8 @@ Running `dv` against the offline `examples/shop` fixture:
 $ dv --lang en scan --index index.scip
 dv scan: adapter=prebuilt docs=5 units=4 candidates=1 bundles=1 total=6ms (index=0ms dataset=0ms layers=3ms merge=0ms bundles=0ms)
 
-$ dv --lang en report --work
+$ dv --lang en report
 Snapshot work
-Commit 6bd349f36d
 Candidates 1: unjudged 1
 
 ## unjudged (1)
@@ -62,12 +61,15 @@ Candidates 1: unjudged 1
       src/rules/cart.ts:3-7:cartTax
       src/rules/checkout.ts:3-7:checkoutTax
       src/rules/invoice.ts:3-7:invoiceTax
+
+Evidence packs: .divergence/work/40-bundles/<key>.md
+Review rubric (for humans or Coding Agents): .divergence/work/REVIEW.md
 ```
 
 After recording a human verdict with `dv verdict 66e3d6b2744b15fd --verdict fork --consistent no`:
 
 ```console
-$ dv --lang en report --work
+$ dv --lang en report
 Snapshot work
 Commit 6bd349f36d
 Candidates 1: action 1
@@ -98,9 +100,17 @@ flowchart LR
 
     ---
 
-    Install `dv`, check SCIP indexers with `dv doctor`, run the offline fixture, and judge with Ollama or OpenAI.
+    Install `dv`, run `dv doctor`, try the offline `examples/shop` fixture with no git setup, and pick your workflow.
 
     [:octicons-arrow-right-24: Get started](getting-started.md)
+
+-   :material-robot-outline:{ .lg .middle } **Using with Coding Agents**
+
+    ---
+
+    2-command local loop (`dv scan` → `dv report`) with Claude Code, Cursor, Codex, or Antigravity — zero API key required.
+
+    [:octicons-arrow-right-24: Agent guide & SKILL.md](guides/coding-agents.md)
 
 -   :material-source-pull:{ .lg .middle } **PR Incremental Audit (CI)**
 

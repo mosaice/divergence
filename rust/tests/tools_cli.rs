@@ -170,10 +170,12 @@ fn cli_v04_polish_regressions() {
     let (rc, out_en, _err) = run_dv(&["--lang", "en", "--help"]);
     assert_eq!(rc, 0);
     assert!(out_en.contains("Usage:"), "out_en: {out_en}");
+    assert!(out_en.contains("Core commands:"), "out_en: {out_en}");
 
     let (rc, out_zh, _err) = run_dv(&["--lang=zh", "--help"]);
     assert_eq!(rc, 0);
     assert!(out_zh.contains("用法："), "out_zh: {out_zh}");
+    assert!(out_zh.contains("核心命令："), "out_zh: {out_zh}");
 
     let (rc, scan_en, _err) = run_dv(&["scan", "--lang", "en", "--help"]);
     assert_eq!(rc, 0);
@@ -186,8 +188,11 @@ fn cli_v04_polish_regressions() {
     // `dv config show` prints expanded resolved fields
     let (rc, cfg_out, err) = run_dv(&["config", "show", "--repo", &repo_s]);
     assert_eq!(rc, 0, "stderr: {err}");
+    assert!(cfg_out.contains("config:"), "cfg_out: {cfg_out}");
     assert!(cfg_out.contains("adapter.name:"), "cfg_out: {cfg_out}");
     assert!(cfg_out.contains("index.include:"), "cfg_out: {cfg_out}");
+    assert!(cfg_out.contains("index.exclude:"), "cfg_out: {cfg_out}");
+    assert!(cfg_out.contains("bundle:"), "cfg_out: {cfg_out}");
 
     // Unknown field in divergence.json must be rejected (exit 2)
     fs::write(

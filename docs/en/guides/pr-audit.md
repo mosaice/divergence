@@ -4,7 +4,7 @@ In pull requests, reviewing only changed files misses duplicate rules elsewhere 
 
 ## Two Modes
 
-- **No-LLM mode (zero API cost)**: `dv scan` + `dv report --work --changed origin/<base> --format pr-md`. Outputs compact tables of touched candidates, deterministic signals (`numeric_diff`, `same_base_impl`, `ast_skel_sim`), and automatically folds producer-consumer (`write → read`) pairs so reviewers can triage quickly.
+- **No-LLM mode (zero API cost)**: `dv scan` + `dv report --changed origin/<base> --format pr-md`. Outputs compact tables of touched candidates, deterministic signals (`numeric_diff`, `same_base_impl`, `ast_skel_sim`), and automatically folds producer-consumer (`write → read`) pairs so reviewers can triage quickly.
 - **LLM Judge mode (advisory `shadow` mode)**: Adds `dv judge --changed origin/<base>` before rendering `pr-md`. Only PR-intersecting candidates are sent to the model. Keep it advisory until you calibrate precision on your codebase.
 
 ## GitHub Actions Workflow
@@ -56,7 +56,7 @@ jobs:
 
       - name: Render PR Markdown report
         run: |
-          dv report --repo . --work \
+          dv report --repo . \
             --changed "origin/${{ github.base_ref }}" \
             --format pr-md > /tmp/dv-pr.md || true
 

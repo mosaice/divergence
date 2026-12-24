@@ -64,6 +64,7 @@ plugins:
             Home: 首页
             Guides: 使用指南
             Quick Start: 快速上手
+            Using with Coding Agents: 配合 Coding Agent 使用
             PR Incremental Audit (CI): PR 增量审计（CI）
             Review Ledger & Snapshots: 复核账本与快照对比
             Design & Concepts: 设计理念与核心概念
@@ -105,6 +106,7 @@ nav:
   - Home: index.md
   - Guides:
       - Quick Start: getting-started.md
+      - Using with Coding Agents: guides/coding-agents.md
       - PR Incremental Audit (CI): guides/pr-audit.md
       - Review Ledger & Snapshots: guides/workflow.md
       - Design & Concepts: guides/concepts.md

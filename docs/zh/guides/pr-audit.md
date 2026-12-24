@@ -4,7 +4,7 @@
 
 ## 两种运行模式
 
-- **无模型模式（零 API 成本）**：`dv scan` + `dv report --work --changed origin/<base> --format pr-md`。输出命中候选的紧凑表格、确定性信号（`numeric_diff`、`same_base_impl`、`ast_skel_sim`），并自动折叠生产者-消费者（写→读）配对，方便人工快速初筛。
+- **无模型模式（零 API 成本）**：`dv scan` + `dv report --changed origin/<base> --format pr-md`。输出命中候选的紧凑表格、确定性信号（`numeric_diff`、`same_base_impl`、`ast_skel_sim`），并自动折叠生产者-消费者（写→读）配对，方便人工快速初筛。
 - **LLM Judge 模式（建议 `shadow` 观察模式）**：在渲染 `pr-md` 前加上 `dv judge --changed origin/<base>`，仅把 PR 命中的候选发送给模型。
 
 ## GitHub Actions 工作流模板
@@ -56,7 +56,7 @@ jobs:
 
       - name: Render PR Markdown report
         run: |
-          dv report --repo . --work \
+          dv report --repo . \
             --changed "origin/${{ github.base_ref }}" \
             --format pr-md > /tmp/dv-pr.md || true
 

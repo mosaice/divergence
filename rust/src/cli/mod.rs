@@ -107,31 +107,38 @@ pub fn usage(lang: Lang) {
             "dv {ver} (rust) — 跨语言业务规则分叉检测（原生二进制 .scip + 内置静态 Tree-sitter）
 
 用法：
+  dv <命令> [参数]
+
+核心命令：
   dv scan [--repo <dir>] [--index <path.scip|dir>] [--adapter <auto|scip-rust|scip-python|scip-typescript|prebuilt>]
           [--skip-index] [--config <file>] [--out <dir>] [--layers <samename,fieldset,ast_shape>]
           [--bundles <N>] [--no-types] [--quiet] [--json]
+  dv report [--repo <dir>] [--config <file>] [--feedback <path>] [--snapshot <name> | --work]
+            [--changed <ref>] [--files <a,b>] [--baseline <ref>] [--format <text|md|json|pr-md>]
   dv judge [--repo <dir>] [--config <file>] [--feedback <path>] [--endpoint <url>] [--model <name>]
            [--only <c001,key>] [--changed <ref>] [--files <a,b>] [--parallel <N>] [--timeout <sec>]
            [--retries <N>] [--force] [--dry-run] [--quiet] [--json]
+  dv doctor [--repo <dir>] [--config <file>] [--json]
+
+可选账本与快照：
   dv verdict <cid|key> [--repo <dir>] [--config <file>] [--feedback <path>]
              [--verdict <fork|shared-shape|unrelated|unsure>] [--consistent <yes|no|unknown>]
              [--severity <high|medium|low>] [--note <text>] [--author <name>] [--clear] [--json]
   dv snapshot [--repo <dir>] [--config <file>] [--feedback <path>] [--force] [--json]
   dv diff <A> <B> [--repo <dir>] [--config <file>] [--feedback <path>]
           [--match-overlap-min <f>] [--format <text|md|json>]
-  dv report [--repo <dir>] [--config <file>] [--feedback <path>] [--snapshot <name> | --work]
-            [--changed <ref>] [--files <a,b>] [--baseline <ref>] [--format <text|md|json|pr-md>]
+
+诊断与维护：
   dv config show [--repo <dir>] [--config <file>] [--json]
   dv layers [--json]
   dv adapters [--repo <dir>] [--config <file>] [--json]
-  dv doctor [--repo <dir>] [--config <file>] [--json]
   dv eval [--repo <dir>] [--config <file>] [--snapshot <name>] [--labels <path>] [--second-labels <path>] [--json]
   dv bench [--repo <dir>] [--config <file>] [--index <path.scip>] [--layers <l1,l2>] [--clones <N>] [--seed <N>] [--out <file>] [--json]
-  dv --version
-  dv --help
 
 全局选项：
   --lang <en|zh>   切换输出语言（也可设置环境变量 DV_LANG=en|zh）
+  --version        打印版本号
+  --help           打印帮助信息
 
 提示：运行 `dv <命令> --help` 查看各子命令的详细参数与示例。"
         );
@@ -140,31 +147,38 @@ pub fn usage(lang: Lang) {
             "dv {ver} (rust) — Cross-language business rule divergence detection (native .scip + built-in Tree-sitter)
 
 Usage:
+  dv <command> [options]
+
+Core commands:
   dv scan [--repo <dir>] [--index <path.scip|dir>] [--adapter <auto|scip-rust|scip-python|scip-typescript|prebuilt>]
           [--skip-index] [--config <file>] [--out <dir>] [--layers <samename,fieldset,ast_shape>]
           [--bundles <N>] [--no-types] [--quiet] [--json]
+  dv report [--repo <dir>] [--config <file>] [--feedback <path>] [--snapshot <name> | --work]
+            [--changed <ref>] [--files <a,b>] [--baseline <ref>] [--format <text|md|json|pr-md>]
   dv judge [--repo <dir>] [--config <file>] [--feedback <path>] [--endpoint <url>] [--model <name>]
            [--only <c001,key>] [--changed <ref>] [--files <a,b>] [--parallel <N>] [--timeout <sec>]
            [--retries <N>] [--force] [--dry-run] [--quiet] [--json]
+  dv doctor [--repo <dir>] [--config <file>] [--json]
+
+Optional ledger & snapshots:
   dv verdict <cid|key> [--repo <dir>] [--config <file>] [--feedback <path>]
              [--verdict <fork|shared-shape|unrelated|unsure>] [--consistent <yes|no|unknown>]
              [--severity <high|medium|low>] [--note <text>] [--author <name>] [--clear] [--json]
   dv snapshot [--repo <dir>] [--config <file>] [--feedback <path>] [--force] [--json]
   dv diff <A> <B> [--repo <dir>] [--config <file>] [--feedback <path>]
           [--match-overlap-min <f>] [--format <text|md|json>]
-  dv report [--repo <dir>] [--config <file>] [--feedback <path>] [--snapshot <name> | --work]
-            [--changed <ref>] [--files <a,b>] [--baseline <ref>] [--format <text|md|json|pr-md>]
+
+Diagnostics & maintenance:
   dv config show [--repo <dir>] [--config <file>] [--json]
   dv layers [--json]
   dv adapters [--repo <dir>] [--config <file>] [--json]
-  dv doctor [--repo <dir>] [--config <file>] [--json]
   dv eval [--repo <dir>] [--config <file>] [--snapshot <name>] [--labels <path>] [--second-labels <path>] [--json]
   dv bench [--repo <dir>] [--config <file>] [--index <path.scip>] [--layers <l1,l2>] [--clones <N>] [--seed <N>] [--out <file>] [--json]
-  dv --version
-  dv --help
 
 Global options:
   --lang <en|zh>   Output language override (or set DV_LANG=en|zh)
+  --version        Print version
+  --help           Print help
 
 Tip: run `dv <command> --help` for detailed flags and examples."
         );

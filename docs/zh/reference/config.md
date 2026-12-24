@@ -1,115 +1,104 @@
 # 配置参考（`divergence.json`）
 
-## 加载优先级
+`divergence.json` **完全是可选的**。只需写你想覆盖的那几项，其余全部继承内置默认值。
 
-1. CLI 显式 `--config <file>`
-2. 环境变量 `DIVERGENCE_CONFIG`
-3. `<repo>/divergence.json`
-4. 内置默认值
+## 优先级
 
-所有配置段均开启严格校验（`deny_unknown_fields`）：未知字段会立即以退出码 `2` 报错。
+从高到低：
 
-## 完整示例
+1. **命令行参数**（如 `--adapter`、`--index`、`--layers`、`--endpoint`、`--feedback`）
+2. **环境变量**（`OPENAI_API_KEY`、`DV_LANG`、`DIVERGENCE_CONFIG`、`DIVERGENCE_TOOLCHAIN` / `DV_TOOLCHAIN`）
+3. **配置文件**（`--config <file>` → `DIVERGENCE_CONFIG` → `<repo>/divergence.json`）
+4. **内置默认值**
 
-```json
-{
-  "adapter": {
-    "name": "auto",
-    "toolchain": "",
-    "path": "",
-    "node_heap_mb": 8192
-  },
-  "index": {
-    "include": ["src/", "scripts/"],
-    "exclude": [
-      "\\.test\\.",
-      "\\.spec\\.",
-      "/__tests__/",
-      "/e2e/",
-      "\\.generated\\.",
-      "\\.d\\.ts$",
-      "/node_modules/",
-      "/dist/",
-      "/target/",
-      "\\.test-support\\."
-    ],
-    "profile": "auto"
-  },
-  "layers": [
-    { "name": "samename" },
-    { "name": "fieldset", "params": { "top": 2000 } }
-  ],
-  "merge": {
-    "name": "overlap",
-    "params": { "cross_layer_overlap_min": 0.5 }
-  },
-  "bundle": {
-    "context": 15,
-    "max_members": 16
-  },
-  "judge": {
-    "endpoint": "https://api.openai.com/v1",
-    "model": "gpt-4o-mini",
-    "api_key_env": "OPENAI_API_KEY",
-    "parallel": 4,
-    "timeout_sec": 120,
-    "retries": 1
-  },
-  "ledger": {
-    "feedback_path": ""
-  }
-}
-```
+运行 `dv config show` 可查看当前加载的配置文件路径与全部生效值。所有配置段均开启严格校验（`deny_unknown_fields`）：拼错字段会直接以退出码 `2` 报错。
 
-## 各配置段说明
+## 最小配方（只需 3–6 行）
 
-### `adapter`（运营旋钮——不进口径指纹）
+=== "缩小扫描范围"
 
-| 字段 | 默认值 | 说明 |
-|---|---|---|
-| `name` | `"auto"` | `"auto"`、`"scip-rust"`、`"scip-python"`、`"scip-typescript"` 或 `"prebuilt"` |
-| `toolchain` | `""` | 追加到 `PATH` 最前的工具链目录（亦支持 `DIVERGENCE_TOOLCHAIN` / `DV_TOOLCHAIN`） |
-| `path` | `""` | 现成 `index.scip` 的显式路径 |
-| `node_heap_mb` | `8192` | JS/TS/Python 索引器的 Node 堆内存上限（MB） |
+    默认 `index.include` 为 `[]`（扫描全部非排除文件）。仅在大型 monorepo 或需要额外排除目录时配置：
 
-### `index`（进入口径指纹）
+    ```json
+    {
+      "index": {
+        "include": ["src/", "packages/core/"],
+        "exclude": ["^/examples/", "^/fixtures/"]
+      }
+    }
+    ```
 
-| 字段 | 默认值 | 说明 |
-|---|---|---|
-| `include` | `["src/", "scripts/"]` | 手写源码路径子串（为空表示保留全部） |
-| `exclude` | 见示例 | 匹配 `/<归一化路径>` 的正则表达式列表 |
-| `profile` | `"auto"` | 语言档案（`"auto"`、`"ts"`、`"py"`、`"rs"`） |
+=== "CI 调用 LLM 接口"
 
-### `layers` 与 `merge`（进入口径指纹）
+    ```json
+    {
+      "judge": {
+        "endpoint": "https://api.openai.com/v1",
+        "model": "gpt-4o-mini",
+        "timeout_sec": 600
+      }
+    }
+    ```
 
-每项包含 `name`、可选 `version`（默认取当前版本）及可选 `params` 覆盖。参数清单见[算法、版本与参数](../contributing/algorithms.md)。
+=== "团队共享静音账本"
 
-### `bundle`（除 `limit` 外进入口径指纹）
+    ```json
+    {
+      "ledger": {
+        "feedback_path": ".divergence-feedback.jsonl"
+      }
+    }
+    ```
 
-覆盖 `bundle.rs` 内置默认值（`context=15`、`member_lines=120`、`max_members=16`、`max_lines=900`、`types=true`、`limit=0`）。
+## `divergence.json` ↔ 命令行参数 ↔ 环境变量
 
-### `judge`（运营旋钮——不进口径指纹）
+| 配置项 | `divergence.json` | 命令行覆盖 | 环境变量 | 影响口径指纹？ |
+|---|---|---|---|---|
+| 适配器 | `adapter.name` | `--adapter` | — | 否 |
+| 现成索引路径 | `adapter.path` | `--index` | — | 否 |
+| 工具链目录 | `adapter.toolchain` | — | `DIVERGENCE_TOOLCHAIN` / `DV_TOOLCHAIN` | 否 |
+| Node 堆上限 | `adapter.node_heap_mb` | — | — | 否 |
+| 源码口径 | `index.include` / `index.exclude` / `index.profile` | — | — | **是** |
+| 候选层选择 | `layers` | `--layers` | — | **是** |
+| 合并算法与参数 | `merge` | — | — | **是** |
+| 材料包参数 | `bundle.context` / `member_lines` / `max_members` / `max_lines` / `types` | `--no-types` | — | **是** |
+| 材料包数量上限 | `bundle.limit` | `--bundles` | — | 否 |
+| 判断 API | `judge.endpoint` / `model` / `parallel` / `timeout_sec` / `retries` | `--endpoint` / `--model` / `--parallel` / `--timeout` / `--retries` | — | 否 |
+| 判断密钥变量名 | `judge.api_key_env`（仅变量名） | — | `OPENAI_API_KEY`（默认） | 否 |
+| 人工反馈账本 | `ledger.feedback_path` | `--feedback` | — | 否 |
+| 输出语言 | — | `--lang <en\|zh>` | `DV_LANG` | 否 |
 
-| 字段 | 默认值 | 说明 |
-|---|---|---|
-| `endpoint` | `""` | 兼容 OpenAI 的基础地址（例如 `http://localhost:11434/v1`） |
-| `model` | `""` | 发送给 `/chat/completions` 的模型名 |
-| `api_key_env` | `"OPENAI_API_KEY"` | 存放 API 密钥的**环境变量名**（严禁把密钥写入 JSON） |
-| `parallel` | `4` | 并发请求数 |
-| `timeout_sec` | `120` | 单请求超时秒数（大材料包建议设为 `600`） |
-| `retries` | `1` | HTTP 失败或校验不合格时的重试次数 |
+单次运行动作（`--changed`、`--files`、`--only`、`--force`、`--dry-run`、`--format`、`--work`、`--snapshot`、`--skip-index`）只写在命令行，不写入 `divergence.json`。
+
+## 默认值速查
+
+### `index`
+
+- `include`：`[]`（保留全部非排除文件）
+- `exclude`：
+  `\.test\.`、`\.spec\.`、`/__tests__/`、`/e2e/`、`\.generated\.`、`\.d\.ts$`、`/node_modules/`、`/dist/`、`/target/`、`/build/`、`/__pycache__/`、`/\.venv/`、`/venv/`、`/vendor/`、`/site/`、`(^|/)test_[^/]+\.py$`、`_test\.(py|go|rs)$`、`\.test-support\.`
+- `profile`：`"auto"`（`"auto"` / `"ts"` / `"py"` / `"rs"`）
+
+### `adapter`
+
+- `name`：`"auto"`（`"auto"` / `"scip-rust"` / `"scip-python"` / `"scip-typescript"` / `"prebuilt"`）
+- `toolchain`：`""`
+- `path`：`""`
+- `node_heap_mb`：`8192`
+
+### `bundle`
+
+拥有者默认值：`context=15`、`member_lines=120`、`max_members=16`、`max_lines=900`、`types=true`、`limit=0`。
+
+### `judge`
+
+- `endpoint`：`""`
+- `model`：`""`
+- `api_key_env`：`"OPENAI_API_KEY"`（严禁在 JSON 里写密钥值）
+- `parallel`：`4`
+- `timeout_sec`：`120`（大材料包建议调至 `600`）
+- `retries`：`1`
 
 ### `ledger`
 
-| 字段 | 默认值 | 说明 |
-|---|---|---|
-| `feedback_path` | `""` | 仓库内受 git 跟踪的 `feedback.jsonl` 相对路径（禁止绝对路径、`~` 与符号链接逃逸） |
-
-## 环境变量
-
-| 变量 | 用途 |
-|---|---|
-| `OPENAI_API_KEY` | `dv judge` 默认读取的密钥变量（可用 `judge.api_key_env` 修改） |
-| `DV_LANG` | 输出语言覆盖（`en` 或 `zh`） |
-| `DIVERGENCE_CONFIG` | 指定替代的 `divergence.json` 路径 |
-| `DIVERGENCE_TOOLCHAIN` / `DV_TOOLCHAIN` | 额外工具链目录，用于定位 SCIP 索引器 |
+- `feedback_path`：`""`（设置时必须为仓库内相对路径，禁止绝对路径、`~` 与符号链接逃逸）

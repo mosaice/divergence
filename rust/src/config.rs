@@ -63,7 +63,7 @@ pub struct IndexConfig {
 impl Default for IndexConfig {
     fn default() -> Self {
         Self {
-            include: vec!["src/".to_string(), "scripts/".to_string()],
+            include: Vec::new(),
             exclude: vec![
                 r"\.test\.".to_string(),
                 r"\.spec\.".to_string(),
@@ -74,6 +74,14 @@ impl Default for IndexConfig {
                 r"/node_modules/".to_string(),
                 r"/dist/".to_string(),
                 r"/target/".to_string(),
+                r"/build/".to_string(),
+                r"/__pycache__/".to_string(),
+                r"/\.venv/".to_string(),
+                r"/venv/".to_string(),
+                r"/vendor/".to_string(),
+                r"/site/".to_string(),
+                r"(^|/)test_[^/]+\.py$".to_string(),
+                r"_test\.(py|go|rs)$".to_string(),
                 r"\.test-support\.".to_string(),
             ],
             profile: "auto".to_string(),

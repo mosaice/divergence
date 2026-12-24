@@ -58,27 +58,25 @@ pnpm add -g @sourcegraph/scip-python          # Python
 pnpm add -g @sourcegraph/scip-typescript      # TypeScript / JS
 ```
 
-在任意仓库根目录运行：
+在任意项目根目录跑通 **2 条命令本地闭环**（无需 Git、配置文件或 API Key）：
 
 ```sh
-dv doctor                                     # 检查 git、tree-sitter 与索引器（缺什么给安装命令）
-dv scan                                       # 自动探测语言 → 候选 → 自包含材料包
-dv judge --endpoint http://localhost:11434/v1 \
-         --model qwen2.5-coder:7b             # 本地 Ollama（兼容 OpenAI 接口）
-# 或云端 API：export OPENAI_API_KEY="sk-..." && dv judge --endpoint https://api.openai.com/v1 --model gpt-4o-mini
-dv snapshot && dv report --format md          # 按提交冻结快照；用 dv diff 对比任意两期
+dv scan                                       # 自动探测语言 → 候选 → 40-bundles/<key>.md + REVIEW.md
+dv report                                     # 默认读最新 work/ 清单（末尾附 Agent 路标）
 ```
 
-PR 增量审计模式（保留全仓索引视野，只输出 PR 命中候选的紧凑评论）：
+正在使用 **Claude Code、Cursor、Codex 或 Antigravity**？直接让它读 `.divergence/work/REVIEW.md` 与 `40-bundles/<key>.md`（可复用 [`skills/divergence/SKILL.md`](skills/divergence/SKILL.md)），详见[配合 Coding Agent 使用](docs/zh/guides/coding-agents.md)。
+
+**无人值守 CI / PR 增量审计**（保留全仓视野，只输出 PR 命中候选的紧凑评论）：
 
 ```sh
 dv scan --repo .
-dv judge --changed origin/main                # 可选
-dv report --work --changed origin/main --format pr-md
+dv judge --changed origin/main --endpoint https://api.openai.com/v1 --model gpt-4o-mini   # 可选（OPENAI_API_KEY）
+dv report --changed origin/main --format pr-md
 ```
 
 可用 `--lang en` / `--lang zh`（或 `DV_LANG=en|zh`）切换输出语言。
-暂未安装索引器？可直接用仓库内预置索引 [`examples/shop`](examples/shop) 离线体验（`dv scan --index index.scip`）。任意子命令均支持 `dv <命令> --help`。
+暂未安装索引器？可直接进 [`examples/shop`](examples/shop) 离线体验：`dv scan --index index.scip && dv report`（无需 `git init`）。运行 `dv --help` 查看分层命令。
 
 ## 局限
 
@@ -91,7 +89,7 @@ dv report --work --changed origin/main --format pr-md
 
 - 在线文档（中文）：<https://mosaice.github.io/divergence/zh/>
 - 在线文档（English）：<https://mosaice.github.io/divergence/>
-- [快速上手](docs/zh/getting-started.md) · [CLI 命令参考](docs/zh/reference/cli.md) · [PR 增量审计（CI）](docs/zh/guides/pr-audit.md)
+- [快速上手](docs/zh/getting-started.md) · [配合 Coding Agent 使用](docs/zh/guides/coding-agents.md) · [CLI 命令参考](docs/zh/reference/cli.md) · [PR 增量审计（CI）](docs/zh/guides/pr-audit.md)
 - [架构与约束](docs/zh/contributing/architecture.md) · [算法、版本与参数](docs/zh/contributing/algorithms.md) · [数据与判断协议](docs/zh/reference/protocols.md)
 - [质量门禁与协作](docs/zh/contributing/quality-gates.md) · [agent 规则](AGENTS.md)
 

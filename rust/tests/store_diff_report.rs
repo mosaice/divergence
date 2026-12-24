@@ -141,10 +141,8 @@ fn end_to_end_scan_verdict_snapshot_diff_and_report() {
     assert_eq!(wmeta["fingerprint"].as_str().unwrap_or("").len(), 12);
     assert!(!wmeta["commit"].as_str().unwrap_or("").is_empty());
 
-    // 2) 未判断时 report --work 返回 0
-    let (rc, rep_txt, err) = run_dv(&["report", "--repo", &repo_s, "--work", "--lang", "zh"]);
-    assert_eq!(rc, 0, "stderr: {err}");
-    assert!(rep_txt.contains("未判断"));
+    // 2) 未判断时裸 dv report 读取 work（返回 0）并在 text/md 末尾附 2 行路标，json/pr-md 不附
+    assert_bare_report_signpost(&repo_s);
 
     // 3) 写入人工结论 fork/no -> report --work 返回 1 且显示 要处理
     let cands = store::read_candidates(&layout).unwrap();
@@ -208,6 +206,50 @@ fn end_to_end_scan_verdict_snapshot_diff_and_report() {
     assert_eq!(
         diff_val["diff"]["transitioned"].as_array().unwrap().len(),
         1
+    );
+
+    // 7) 即使存在旧快照 snap_a（action=1），裸 dv report 仍优先读最新 work（unjudged=1, exit 0）
+    assert_bare_report_prefers_work(&repo_s, &snap_a);
+}
+
+fn assert_bare_report_signpost(repo_s: &str) {
+    let (rc, rep_txt, err) = run_dv(&["report", "--repo", repo_s, "--lang", "zh"]);
+    assert_eq!(rc, 0, "stderr: {err}");
+    assert!(rep_txt.contains("未判断"));
+    assert!(rep_txt.contains("REVIEW.md"), "rep_txt: {rep_txt}");
+    let (rc, rep_pr, err) = run_dv(&["report", "--repo", repo_s, "--format", "pr-md"]);
+    assert_eq!(rc, 0, "stderr: {err}");
+    assert!(
+        !rep_pr.contains("REVIEW.md"),
+        "pr-md must not leak local REVIEW.md path: {rep_pr}"
+    );
+    let (rc, rep_raw_json, err) = run_dv(&["report", "--repo", repo_s, "--format", "json"]);
+    assert_eq!(rc, 0, "stderr: {err}");
+    let _: Value = serde_json::from_str(&rep_raw_json).unwrap();
+    assert!(
+        !rep_raw_json.contains("REVIEW.md"),
+        "json must not include signpost"
+    );
+}
+
+fn assert_bare_report_prefers_work(repo_s: &str, snap_a: &str) {
+    let (rc, latest_rep, err) = run_dv(&["report", "--repo", repo_s, "--lang", "en"]);
+    assert_eq!(rc, 0, "stderr: {err}\nstdout: {latest_rep}");
+    assert!(latest_rep.contains("unjudged"), "latest_rep: {latest_rep}");
+    assert!(latest_rep.contains("REVIEW.md"), "latest_rep: {latest_rep}");
+    let (rc, old_snap_rep, err) = run_dv(&[
+        "report",
+        "--repo",
+        repo_s,
+        "--snapshot",
+        snap_a,
+        "--lang",
+        "en",
+    ]);
+    assert_eq!(rc, 1, "stderr: {err}\nstdout: {old_snap_rep}");
+    assert!(
+        old_snap_rep.contains("action"),
+        "old_snap_rep: {old_snap_rep}"
     );
 }
 

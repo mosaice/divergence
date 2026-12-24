@@ -93,6 +93,35 @@ fn scan_shop_fixture_end_to_end_and_bundle_invariants() {
     )
     .unwrap();
     assert!(bundles_json.get(key).is_some());
+
+    // REVIEW.md generated from compiled-in spec/judge-prompt.md
+    let review_md = fs::read_to_string(tmp.path().join("REVIEW.md")).unwrap();
+    assert!(review_md.contains(divergence::judge::prompt_sha()));
+    assert!(review_md.contains("R-A"));
+
+    // Restrictive include yielding 0 units must populate ScanSummary.warnings
+    let empty_cfg = Config::from_json_value(
+        serde_json::json!({"index": {"include": ["nonexistent_dir/"]}}),
+        None,
+    )
+    .unwrap();
+    let tmp_empty = tempfile::tempdir().unwrap();
+    let empty_summary = run_scan(
+        &empty_cfg,
+        &ScanOptions {
+            repo: shop,
+            index: Some(repo_root().join("examples/shop/index.scip")),
+            adapter: None,
+            skip_index: false,
+            out_dir: Some(tmp_empty.path().to_path_buf()),
+            layers: vec!["samename".to_string(), "fieldset".to_string()],
+            bundle: BundleParams::default(),
+            bundle_cli: Default::default(),
+        },
+    )
+    .unwrap();
+    assert_eq!(empty_summary.units, 0);
+    assert!(!empty_summary.warnings.is_empty());
 }
 
 #[test]

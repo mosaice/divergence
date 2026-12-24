@@ -229,13 +229,18 @@ fn config_defaults_kept_and_env_scrubbing() {
     let cfg = Config::default();
     assert_eq!(cfg.adapter.name, "auto");
     assert_eq!(cfg.index.profile, "auto");
+    assert!(cfg.index.include.is_empty());
     assert!(cfg.kept("src/rules.py"));
+    assert!(cfg.kept("app/rules.py"));
     assert!(cfg.kept("rust/src/main.rs"));
     assert!(!cfg.kept("src/rules.test.ts"));
     assert!(!cfg.kept("rust/target/debug/dv"));
+    assert!(!cfg.kept("build/out.js"));
+    assert!(!cfg.kept("vendor/a.rs"));
+    assert!(!cfg.kept("pkg/test_auth.py"));
+    assert!(!cfg.kept("pkg/auth_test.go"));
     assert!(!cfg.kept("../outside.rs"));
     assert!(!cfg.kept("/abs/path.rs"));
-    assert!(!cfg.kept("docs/guide.md"));
 
     let bad = serde_json::json!({
         "index": {
@@ -251,6 +256,7 @@ fn config_defaults_kept_and_env_scrubbing() {
     let c2 = Config::from_json_value(custom, None).unwrap();
     assert_eq!(c2.adapter.name, "scip-rust");
     assert!(!c2.kept("rust/src/main.rs"));
+    assert!(!c2.kept("docs/guide.md"));
     assert!(c2.kept("src/lib.rs"));
 
     let partial = serde_json::json!({"index": {"profile": "rs"}});

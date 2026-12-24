@@ -154,6 +154,10 @@ impl Layout {
         self.work.join("meta.json")
     }
 
+    pub fn review_md(&self) -> PathBuf {
+        self.work.join("REVIEW.md")
+    }
+
     pub fn bundle_path(&self, key: &str) -> Result<PathBuf, LayoutError> {
         Ok(self
             .bundles_dir

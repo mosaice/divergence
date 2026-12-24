@@ -21,11 +21,13 @@ DEFAULTS = {
         "node_heap_mb": 8192,     # 运营旋钮：Node 堆上限
     },
     "index": {
-        # 「手写源码」口径：路径以此开头（或以 /<前缀> 出现在路径中）才参与候选。
-        "include": ["src/", "scripts/"],
+        # 「手写源码」口径：include 为空表示保留全部非排除文件，靠 exclude 排除测试与产物目录。
+        "include": [],
         "exclude": [
             r"\.test\.", r"\.spec\.", r"/__tests__/", r"/e2e/",
             r"\.generated\.", r"\.d\.ts$", r"/node_modules/", r"/dist/", r"/target/",
+            r"/build/", r"/__pycache__/", r"/\.venv/", r"/venv/", r"/vendor/", r"/site/",
+            r"(^|/)test_[^/]+\.py$", r"_test\.(py|go|rs)$",
             r"\.test-support\.",
         ],
         # 语言档案（类型声明识别 + 签名扫描，见 profiles.py；auto 按文件扩展名路由）

@@ -213,15 +213,9 @@ pub fn cmd_report(args: &[String], lang: Lang) -> ExitCode {
         }
     };
 
-    let (meta, mut forks) = if parsed.use_work
-        || (parsed.snapshot.is_none()
-            && parsed.changed.is_none()
-            && !layout.index_json.is_file()
-            && layout.candidates_jsonl().is_file())
-        || (parsed.changed.is_some()
-            && parsed.snapshot.is_none()
-            && layout.candidates_jsonl().is_file())
-    {
+    let is_work =
+        parsed.use_work || (parsed.snapshot.is_none() && layout.candidates_jsonl().is_file());
+    let (meta, mut forks) = if is_work {
         let cands = match store::read_candidates(&layout) {
             Ok(c) => c,
             Err(e) => {
@@ -298,6 +292,25 @@ pub fn cmd_report(args: &[String], lang: Lang) -> ExitCode {
             eprintln!("dv report: 不支持的格式：{other}（可用：text, md, json, pr-md）");
             return exit_code("usage");
         }
+    }
+
+    let unjudged = protocol::spec().statuses.unjudged.as_str();
+    if is_work
+        && matches!(parsed.format.as_str(), "text" | "md")
+        && forks.iter().any(|f| f.state == unjudged)
+    {
+        let bundles_display = layout.bundles_dir.join("<key>.md");
+        let review_display = layout.review_md();
+        println!(
+            "\n{}: {}\n{}: {}",
+            lang.pick("Evidence packs", "材料包"),
+            bundles_display.display(),
+            lang.pick(
+                "Review rubric (for humans or Coding Agents)",
+                "裁定口径（供人或 Coding Agent 参考）"
+            ),
+            review_display.display()
+        );
     }
 
     let action = protocol::spec().statuses.action.as_str();

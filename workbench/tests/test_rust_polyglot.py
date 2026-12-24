@@ -184,7 +184,7 @@ class PolyglotAutoDetectionTest(unittest.TestCase):
         write_file(self.tmp, "crates/core/src/lib.rs", "pub fn f() -> i32 { 1 }\n")
         write_file(self.tmp, "crates/core/target/gen.rs", "pub fn g() {}\n")
         write_file(self.tmp, "examples/shop/a.ts", "export function a() {}\n")
-        cfg = config_mod.Config()
+        cfg = config_mod.Config({"index": {"include": ["src/", "crates/"]}})
         self.assertEqual(adapters.resolve_names(self.tmp, cfg), ["scip-python", "scip-rust"])
         roots = scip_rust._discover_cargo_roots(
             self.tmp, adapters.scan_kept_files(self.tmp, cfg.kept))

@@ -1,115 +1,104 @@
 # Configuration Reference (`divergence.json`)
 
-## Resolution Order
+`divergence.json` is **completely optional**. You only need to write the specific fields you want to override — everything else inherits built-in defaults.
 
-1. Explicit `--config <file>` CLI flag
-2. `DIVERGENCE_CONFIG` environment variable
-3. `<repo>/divergence.json`
-4. Built-in defaults
+## Resolution Precedence
 
-All sections enforce strict schema validation (`deny_unknown_fields`): unknown keys fail immediately with exit code `2`.
+From highest to lowest:
 
-## Full Example
+1. **CLI flags** (e.g., `--adapter`, `--index`, `--layers`, `--endpoint`, `--feedback`)
+2. **Environment variables** (`OPENAI_API_KEY`, `DV_LANG`, `DIVERGENCE_CONFIG`, `DIVERGENCE_TOOLCHAIN` / `DV_TOOLCHAIN`)
+3. **Config file** (`--config <file>` → `DIVERGENCE_CONFIG` → `<repo>/divergence.json`)
+4. **Built-in defaults**
 
-```json
-{
-  "adapter": {
-    "name": "auto",
-    "toolchain": "",
-    "path": "",
-    "node_heap_mb": 8192
-  },
-  "index": {
-    "include": ["src/", "scripts/"],
-    "exclude": [
-      "\\.test\\.",
-      "\\.spec\\.",
-      "/__tests__/",
-      "/e2e/",
-      "\\.generated\\.",
-      "\\.d\\.ts$",
-      "/node_modules/",
-      "/dist/",
-      "/target/",
-      "\\.test-support\\."
-    ],
-    "profile": "auto"
-  },
-  "layers": [
-    { "name": "samename" },
-    { "name": "fieldset", "params": { "top": 2000 } }
-  ],
-  "merge": {
-    "name": "overlap",
-    "params": { "cross_layer_overlap_min": 0.5 }
-  },
-  "bundle": {
-    "context": 15,
-    "max_members": 16
-  },
-  "judge": {
-    "endpoint": "https://api.openai.com/v1",
-    "model": "gpt-4o-mini",
-    "api_key_env": "OPENAI_API_KEY",
-    "parallel": 4,
-    "timeout_sec": 120,
-    "retries": 1
-  },
-  "ledger": {
-    "feedback_path": ""
-  }
-}
-```
+Run `dv config show` to inspect the active config file path and every effective value. All sections enforce strict validation (`deny_unknown_fields`): unknown keys fail immediately with exit code `2`.
 
-## Sections
+## Minimal Recipes (3–6 Lines)
 
-### `adapter` (operational — does NOT affect fingerprint)
+=== "Limit scan scope"
 
-| Field | Default | Description |
-|---|---|---|
-| `name` | `"auto"` | `"auto"`, `"scip-rust"`, `"scip-python"`, `"scip-typescript"`, or `"prebuilt"` |
-| `toolchain` | `""` | Extra toolchain directory prepended to `PATH` (also `DIVERGENCE_TOOLCHAIN` / `DV_TOOLCHAIN`) |
-| `path` | `""` | Explicit path to a prebuilt `index.scip` |
-| `node_heap_mb` | `8192` | Node heap limit (MB) for JS/TS/Python SCIP indexers |
+    By default `index.include` is `[]` (scans all non-excluded files). Add `include` only if you want to restrict a monorepo or exclude extra folders:
 
-### `index` (affects fingerprint)
+    ```json
+    {
+      "index": {
+        "include": ["src/", "packages/core/"],
+        "exclude": ["^/examples/", "^/fixtures/"]
+      }
+    }
+    ```
 
-| Field | Default | Description |
-|---|---|---|
-| `include` | `["src/", "scripts/"]` | Path substrings defining handwritten source code (empty = keep all) |
-| `exclude` | see example | Regex patterns matched against `/<normalized-path>` |
-| `profile` | `"auto"` | Language profile (`"auto"`, `"ts"`, `"py"`, `"rs"`) |
+=== "CI LLM Judge"
 
-### `layers` & `merge` (affects fingerprint)
+    ```json
+    {
+      "judge": {
+        "endpoint": "https://api.openai.com/v1",
+        "model": "gpt-4o-mini",
+        "timeout_sec": 600
+      }
+    }
+    ```
 
-Each entry takes `name`, optional `version` (defaults to current), and optional `params` overrides. See [Algorithms & Parameters](../contributing/algorithms.md) for all valid keys.
+=== "Shared team mute ledger"
 
-### `bundle` (affects fingerprint except `limit`)
+    ```json
+    {
+      "ledger": {
+        "feedback_path": ".divergence-feedback.jsonl"
+      }
+    }
+    ```
 
-Overrides owner defaults in `bundle.rs` (`context=15`, `member_lines=120`, `max_members=16`, `max_lines=900`, `types=true`, `limit=0`).
+## `divergence.json` ↔ CLI Flags ↔ Env Vars
 
-### `judge` (operational — does NOT affect fingerprint)
+| Setting | `divergence.json` | CLI override | Env var | Affects fingerprint? |
+|---|---|---|---|---|
+| Adapter | `adapter.name` | `--adapter` | — | No |
+| Prebuilt index | `adapter.path` | `--index` | — | No |
+| Toolchain dir | `adapter.toolchain` | — | `DIVERGENCE_TOOLCHAIN` / `DV_TOOLCHAIN` | No |
+| Node heap (MB) | `adapter.node_heap_mb` | — | — | No |
+| Source filter | `index.include` / `index.exclude` / `index.profile` | — | — | **Yes** |
+| Layer selection | `layers` | `--layers` | — | **Yes** |
+| Merge & params | `merge` | — | — | **Yes** |
+| Bundle options | `bundle.context` / `member_lines` / `max_members` / `max_lines` / `types` | `--no-types` | — | **Yes** |
+| Bundle cap | `bundle.limit` | `--bundles` | — | No |
+| Judge API | `judge.endpoint` / `model` / `parallel` / `timeout_sec` / `retries` | `--endpoint` / `--model` / `--parallel` / `--timeout` / `--retries` | — | No |
+| Judge API key | `judge.api_key_env` (variable name only) | — | `OPENAI_API_KEY` (default) | No |
+| Feedback ledger | `ledger.feedback_path` | `--feedback` | — | No |
+| Output language | — | `--lang <en\|zh>` | `DV_LANG` | No |
 
-| Field | Default | Description |
-|---|---|---|
-| `endpoint` | `""` | OpenAI-compatible base URL (e.g. `http://localhost:11434/v1`) |
-| `model` | `""` | Model identifier sent to `/chat/completions` |
-| `api_key_env` | `"OPENAI_API_KEY"` | **Name** of the env var holding the API key (never put secrets in JSON) |
-| `parallel` | `4` | Concurrent judge requests |
-| `timeout_sec` | `120` | Request timeout in seconds (use `600` for very large bundles) |
-| `retries` | `1` | Retry count on HTTP failure or schema validation error |
+One-shot run actions (`--changed`, `--files`, `--only`, `--force`, `--dry-run`, `--format`, `--work`, `--snapshot`, `--skip-index`) live strictly on the CLI and do not go in `divergence.json`.
+
+## Default Values
+
+### `index`
+
+- `include`: `[]` (keep all non-excluded files)
+- `exclude`:
+  `\.test\.`, `\.spec\.`, `/__tests__/`, `/e2e/`, `\.generated\.`, `\.d\.ts$`, `/node_modules/`, `/dist/`, `/target/`, `/build/`, `/__pycache__/`, `/\.venv/`, `/venv/`, `/vendor/`, `/site/`, `(^|/)test_[^/]+\.py$`, `_test\.(py|go|rs)$`, `\.test-support\.`
+- `profile`: `"auto"` (`"auto"`, `"ts"`, `"py"`, `"rs"`)
+
+### `adapter`
+
+- `name`: `"auto"` (`"auto"`, `"scip-rust"`, `"scip-python"`, `"scip-typescript"`, `"prebuilt"`)
+- `toolchain`: `""`
+- `path`: `""`
+- `node_heap_mb`: `8192`
+
+### `bundle`
+
+Owner defaults: `context=15`, `member_lines=120`, `max_members=16`, `max_lines=900`, `types=true`, `limit=0`.
+
+### `judge`
+
+- `endpoint`: `""`
+- `model`: `""`
+- `api_key_env`: `"OPENAI_API_KEY"` (never store secret values in JSON)
+- `parallel`: `4`
+- `timeout_sec`: `120` (use `600` for very large bundles)
+- `retries`: `1`
 
 ### `ledger`
 
-| Field | Default | Description |
-|---|---|---|
-| `feedback_path` | `""` | Repo-relative path to a git-tracked `feedback.jsonl` (rejects absolute paths, `~`, or symlink escapes) |
-
-## Environment Variables
-
-| Variable | Purpose |
-|---|---|
-| `OPENAI_API_KEY` | Default secret variable read by `dv judge` (configurable via `judge.api_key_env`) |
-| `DV_LANG` | Output language override (`en` or `zh`) |
-| `DIVERGENCE_CONFIG` | Alternate path to `divergence.json` |
-| `DIVERGENCE_TOOLCHAIN` / `DV_TOOLCHAIN` | Extra toolchain directory for locating SCIP indexers |
+- `feedback_path`: `""` (must be repo-relative when set; rejects absolute paths, `~`, and symlink escapes)

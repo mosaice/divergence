@@ -63,28 +63,26 @@ pnpm add -g @sourcegraph/scip-python          # Python
 pnpm add -g @sourcegraph/scip-typescript      # TypeScript / JS
 ```
 
-Run the workflow in any repository:
+Run the **2-command local loop** in any project (no Git, config file, or API key required):
 
 ```sh
-dv doctor                                     # check git, tree-sitter, and indexers (with install hints)
-dv scan                                       # auto-detect languages -> candidates -> evidence packs
-dv judge --endpoint http://localhost:11434/v1 \
-         --model qwen2.5-coder:7b             # local Ollama (OpenAI-compatible)
-# Or cloud API: export OPENAI_API_KEY="sk-..." && dv judge --endpoint https://api.openai.com/v1 --model gpt-4o-mini
-dv snapshot && dv report --format md          # freeze per commit; compare any two with `dv diff`
+dv scan                                       # auto-detect languages -> candidates -> 40-bundles/<key>.md + REVIEW.md
+dv report                                     # read latest work/ list (points agents to 40-bundles/ & REVIEW.md)
 ```
 
-For PR incremental audits (full-repo index, PR-scoped comments):
+Using **Claude Code, Cursor, Codex, or Antigravity**? Point it at `.divergence/work/REVIEW.md` and `40-bundles/<key>.md` (or install [`skills/divergence/SKILL.md`](skills/divergence/SKILL.md)). See [Using with Coding Agents](docs/en/guides/coding-agents.md).
+
+For **unattended CI / PR incremental audits** (full-repo index, PR-scoped comments):
 
 ```sh
 dv scan --repo .
-dv judge --changed origin/main                # optional
-dv report --work --changed origin/main --format pr-md
+dv judge --changed origin/main --endpoint https://api.openai.com/v1 --model gpt-4o-mini   # optional (OPENAI_API_KEY)
+dv report --changed origin/main --format pr-md
 ```
 
 Use `--lang en` / `--lang zh` (or `DV_LANG=en|zh`) to override CLI output language.
 No SCIP indexer installed yet? Try the offline fixture in [`examples/shop`](examples/shop) with
-`dv scan --index index.scip`. Run `dv <command> --help` for flags and examples.
+`dv scan --index index.scip && dv report` (no `git init` needed). Run `dv --help` for grouped commands.
 
 ## Limitations
 
@@ -97,7 +95,7 @@ No SCIP indexer installed yet? Try the offline fixture in [`examples/shop`](exam
 
 - Online docs (English): <https://mosaice.github.io/divergence/>
 - Online docs (中文): <https://mosaice.github.io/divergence/zh/>
-- [Quick Start](docs/en/getting-started.md) · [CLI Reference](docs/en/reference/cli.md) · [PR Audit CI](docs/en/guides/pr-audit.md)
+- [Quick Start](docs/en/getting-started.md) · [Using with Coding Agents](docs/en/guides/coding-agents.md) · [CLI Reference](docs/en/reference/cli.md) · [PR Audit CI](docs/en/guides/pr-audit.md)
 - [Architecture](docs/en/contributing/architecture.md) · [Algorithms & Parameters](docs/en/contributing/algorithms.md) · [Data & Judge Protocols](docs/en/reference/protocols.md)
 - [Quality Gates & CI](docs/en/contributing/quality-gates.md) · [Agent Rules](AGENTS.md)
 

@@ -20,6 +20,7 @@ All protocol versions and constants are defined once in [`spec/protocol.json`](h
 │   └── <YYYYMMDD>-<commit>/         # Immutable archived snapshots
 └── work/
     ├── meta.json                    # Scan commit, versions, fingerprint, AST backends
+    ├── REVIEW.md                    # Generated read-only rubric (from spec/judge-prompt.md)
     ├── 10-index/
     │   ├── index.scip               # Native binary SCIP protobuf index
     │   └── meta.json
@@ -51,7 +52,7 @@ Each evidence pack `<key>.md` is strictly self-contained and omits positional `c
 
 ## Judge Protocol (v2)
 
-`dv judge` sends `spec/judge-prompt.md` as the system prompt (compiled into `dv` and hashed as `prompt_sha`) along with the candidate's evidence pack.
+`dv judge` sends `spec/judge-prompt.md` as the system prompt (compiled into `dv` and hashed as `prompt_sha`) along with the candidate's evidence pack. `dv judge` never reads the generated `.divergence/work/REVIEW.md` from disk.
 
 ### Arbitration Rules (Embedded in `spec/judge-prompt.md`)
 
