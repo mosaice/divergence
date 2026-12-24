@@ -1,644 +1,473 @@
 {
  "accept": {
-  "03f3096694555d72": {
+  "08314c567485627b": {
    "members": [
-    "src/divergence/cli.py:288-336:cmd_verdict",
-    "src/divergence/judge/__init__.py:85-167:validate"
-   ],
-   "note": "跨模块同名/工具函数共享形状（自检基线接受，非业务规则分叉）"
+    "workbench/src/divergence/adapters/__init__.py:23-23:REGISTRY",
+    "workbench/src/divergence/algorithms/__init__.py:38-38:REGISTRY"
+   ]
   },
-  "0ada3e68619c388c": {
+  "0881e6a7b701daed": {
    "members": [
-    "scripts/ai_review.py:150-161:read_guidelines",
-    "scripts/ai_review.py:171-178:build_messages"
-   ],
-   "note": "脚本内部共享形状（自检基线接受，非业务规则分叉）"
+    "workbench/src/divergence/adapters/scip_rust.py:109-161:build",
+    "workbench/src/divergence/adapters/scip_rust.py:90-97:available",
+    "workbench/src/divergence/adapters/scip_rust.py:99-107:version"
+   ]
   },
-  "0cf3647ec8cbd8d7": {
+  "1298c8a9f13d3d90": {
    "members": [
-    "src/divergence/bundle.py:123-139:render().assemble",
-    "src/divergence/bundle.py:58-150:render",
-    "src/divergence/store.py:33-41:git"
-   ],
-   "note": "适配器/注册表/档案并行 API（自检基线接受，非业务规则分叉）"
+    "workbench/src/divergence/algorithms/ast_engine.py:171-189:_make_feat",
+    "workbench/src/divergence/algorithms/ast_engine.py:650-664:pair_ast_metrics"
+   ]
   },
-  "0e56871e4d5a5f91": {
+  "237ab8399ec66c0d": {
    "members": [
-    "src/divergence/diff.py:118-133:_brief",
-    "src/divergence/store.py:123-153:build_forks"
-   ],
-   "note": "跨模块同名/工具函数共享形状（自检基线接受，非业务规则分叉）"
+    "workbench/src/divergence/judge/provider.py:32-41:_url",
+    "workbench/src/divergence/judge/provider.py:45-61:redirect_request"
+   ]
   },
-  "13ce87cefaa5cc22": {
+  "260ed8890e23b26f": {
    "members": [
-    "src/divergence/params.py:63-80:resolve",
-    "src/divergence/settings.py:121-161:resolve"
-   ],
-   "note": "布局/配置/设置工具形状（自检基线接受，非业务规则分叉）"
+    "workbench/src/divergence/langs.py:124-131:strip_num_suffix",
+    "workbench/src/divergence/langs.py:134-146:parse_number"
+   ]
   },
-  "142353bba7ec3193": {
+  "2875a5314c78f6d5": {
    "members": [
-    "scripts/review_eval.py:87-100:render_text",
-    "scripts/synthetic_eval.py:271-280:render_text",
-    "src/divergence/bench.py:326-342:render_text",
-    "src/divergence/diff.py:204-247:render_text",
-    "src/divergence/eval.py:278-325:render_text"
+    "workbench/src/divergence/bundle.py:123-139:render().assemble",
+    "workbench/src/divergence/bundle.py:58-150:render",
+    "workbench/src/divergence/store.py:33-41:git"
+   ]
+  },
+  "2b0fb9e486b05246": {
+   "members": [
+    "workbench/src/divergence/langs.py:14-18:_load_spec",
+    "workbench/src/divergence/protocol.py:13-17:_load_spec"
+   ]
+  },
+  "2d5582bc79c221da": {
+   "members": [
+    "workbench/src/divergence/algorithms/fieldset/core.py:176-434:literal_tokens",
+    "workbench/src/divergence/profiles.py:169-223:scan_signature"
+   ]
+  },
+  "310c2186eaa980b4": {
+   "members": [
+    "workbench/src/divergence/indexfile.py:114-142:_decode_relationship",
+    "workbench/src/divergence/indexfile.py:145-168:_decode_symbol_info",
+    "workbench/src/divergence/indexfile.py:212-257:_decode_document",
+    "workbench/src/divergence/indexfile.py:389-439:encode_scip_index"
+   ]
+  },
+  "32c05d2981e87326": {
+   "members": [
+    "workbench/src/divergence/scipdesc.py:59-66:short_name",
+    "workbench/src/divergence/scipdesc.py:78-95:top_name",
+    "workbench/src/divergence/scipdesc.py:98-111:type_name"
+   ]
+  },
+  "3a6bce7e9e5f69b4": {
+   "members": [
+    "workbench/src/divergence/jsonio.py:7-22:atomic_write_text",
+    "workbench/src/divergence/pipeline.py:56-65:_write_artifacts"
+   ]
+  },
+  "4065d59f28e5b0f1": {
+   "members": [
+    "workbench/src/divergence/algorithms/name_sim/v2.py:40-130:run",
+    "workbench/src/divergence/algorithms/samename/v1.py:24-67:run",
+    "workbench/src/divergence/bench.py:120-159:_make_clone",
+    "workbench/src/divergence/indexfile.py:171-209:_decode_occurrence",
+    "workbench/src/divergence/typedecl.py:120-142:_index_occurrences",
+    "workbench/src/divergence/typedecl.py:82-115:_index_defs"
+   ]
+  },
+  "420f3484e3cf97bf": {
+   "members": [
+    "workbench/src/divergence/adapters/scip_typescript.py:23-30:available",
+    "workbench/src/divergence/adapters/scip_typescript.py:32-40:version",
+    "workbench/src/divergence/adapters/scip_typescript.py:42-61:build"
+   ]
+  },
+  "43ef1c5563f11c66": {
+   "members": [
+    "workbench/src/divergence/config.py:110-126:kept",
+    "workbench/src/divergence/demo.py:28-39:_example_dir",
+    "workbench/src/divergence/langs.py:14-18:_load_spec",
+    "workbench/src/divergence/layout.py:23-27:_safe_segment",
+    "workbench/src/divergence/protocol.py:13-17:_load_spec",
+    "workbench/src/divergence/store.py:44-63:git_diff_u0"
+   ]
+  },
+  "4e45a1a81d71d2b3": {
+   "members": [
+    "workbench/src/divergence/demo.py:115-173:run",
+    "workbench/src/divergence/demo.py:59-112:_capabilities",
+    "workbench/src/divergence/layout.py:131-142:find_repo",
+    "workbench/src/divergence/layout.py:56-68:__init__"
+   ]
+  },
+  "571e731e867f498f": {
+   "members": [
+    "workbench/src/divergence/algorithms/fieldset/core.py:734-749:_group_numeric_diff",
+    "workbench/src/divergence/render.py:142-156:_is_meaningful_literal"
+   ]
+  },
+  "5ab512477600680c": {
+   "members": [
+    "workbench/src/divergence/bench.py:162-214:_labels",
+    "workbench/src/divergence/bench.py:326-342:render_text"
+   ]
+  },
+  "5e6c621f28c31ea6": {
+   "members": [
+    "workbench/src/divergence/indexfile.py:69-73:_read_exact",
+    "workbench/src/divergence/indexfile.py:76-82:_skip_stream"
+   ]
+  },
+  "63c1aa6e74cc0546": {
+   "members": [
+    "workbench/src/divergence/bundle.py:21-21:PARAMS",
+    "workbench/src/divergence/diff.py:22-22:PARAMS"
+   ]
+  },
+  "63c1d3414d5e3a74": {
+   "members": [
+    "workbench/src/divergence/diff.py:41-111:comparability",
+    "workbench/src/divergence/judge/run.py:109-129:run().persist",
+    "workbench/src/divergence/judge/run.py:24-52:plan",
+    "workbench/src/divergence/judge/run.py:91-145:run",
+    "workbench/src/divergence/pipeline.py:68-264:run_scan",
+    "workbench/src/divergence/settings.py:48-90:public",
+    "workbench/src/divergence/store.py:239-330:save_snapshot"
+   ]
+  },
+  "6691ce390003d62e": {
+   "members": [
+    "workbench/src/divergence/diff.py:204-247:render_text",
+    "workbench/src/divergence/eval.py:212-256:evaluate",
+    "workbench/src/divergence/eval.py:278-325:render_text",
+    "workbench/src/divergence/render.py:48-67:snapshot_text",
+    "workbench/src/divergence/render.py:76-116:snapshot_md",
+    "workbench/src/divergence/store.py:333-334:_counts_text"
+   ]
+  },
+  "6b26285fd2e63027": {
+   "members": [
+    "workbench/src/divergence/diff.py:196-201:has_action",
+    "workbench/src/divergence/diff.py:342-402:annotate_baseline",
+    "workbench/src/divergence/judge/__init__.py:170-190:state_of",
+    "workbench/src/divergence/render.py:372-383:_pr_bucket",
+    "workbench/src/divergence/store.py:337-365:collect"
+   ]
+  },
+  "725663f034e4cb21": {
+   "members": [
+    "workbench/src/divergence/algorithms/ast_engine.py:411-446:_ts_parse_functions",
+    "workbench/src/divergence/algorithms/ast_engine.py:581-598:_py_parse_functions",
+    "workbench/src/divergence/algorithms/ast_engine.py:628-647:extract_function",
+    "workbench/src/divergence/typedecl.py:204-215:_block",
+    "workbench/src/divergence/typedecl.py:218-258:render_section"
+   ]
+  },
+  "735437cc240f8281": {
+   "members": [
+    "workbench/src/divergence/algorithms/ast_engine.py:202-211:_ts_canon_tag",
+    "workbench/src/divergence/algorithms/ast_engine.py:232-408:_ts_extract_node"
+   ]
+  },
+  "775db4a2a12360a2": {
+   "members": [
+    "workbench/src/divergence/params.py:63-80:resolve",
+    "workbench/src/divergence/settings.py:121-161:resolve"
+   ]
+  },
+  "79b34d7b14ad88e6": {
+   "members": [
+    "workbench/src/divergence/diff.py:262-266:_unquote_diff_path",
+    "workbench/src/divergence/langs.py:84-104:rs_raw_start"
+   ]
+  },
+  "7a432a02d153ff87": {
+   "members": [
+    "scripts/gate.py:140-163:main",
+    "scripts/self_check.py:49-183:main",
+    "workbench/src/divergence/cli.py:760-770:main"
    ],
    "note": "脚本与内核共享形状（自检基线接受，非业务规则分叉）"
   },
-  "17a6126f365ba46d": {
+  "7f5daa6ca3262808": {
    "members": [
-    "src/divergence/indexfile.py:260-296:_iter_raw_documents",
-    "src/divergence/indexfile.py:85-102:_skip_buf",
-    "src/divergence/typedecl.py:66-79:_match_decl"
+    "workbench/src/divergence/params.py:53-60:describe",
+    "workbench/src/divergence/typedecl.py:177-189:signature_refs",
+    "workbench/src/divergence/typedecl.py:192-201:build"
    ]
   },
-  "17d59ecb82bbc485": {
+  "83fb57b817fbe4fe": {
    "members": [
-    "src/divergence/cli.py:173-196:cmd_scan",
-    "src/divergence/layout.py:107-109:bundle_path",
-    "src/divergence/layout.py:87-89:bundles_json"
-   ],
-   "note": "布局/配置/设置工具形状（自检基线接受，非业务规则分叉）"
-  },
-  "1b2dc45325ccc8bf": {
-   "members": [
-    "src/divergence/algorithms/fieldset/core.py:734-749:_group_numeric_diff",
-    "src/divergence/render.py:142-156:_is_meaningful_literal"
+    "workbench/src/divergence/adapters/scip_rust.py:35-49:_find_cargo_root",
+    "workbench/src/divergence/adapters/scip_rust.py:52-76:_discover_cargo_roots"
    ]
   },
-  "1d9b310dfef4c444": {
+  "876ffa83060db465": {
    "members": [
-    "src/divergence/algorithms/__init__.py:100-114:get",
-    "src/divergence/params.py:63-80:resolve"
-   ],
-   "note": "布局/配置/设置工具形状（自检基线接受，非业务规则分叉）"
-  },
-  "2124cc4740a87acb": {
-   "members": [
-    "scripts/ai_review.py:108-126:_untracked_diff",
-    "scripts/ai_review.py:129-133:collect_diff",
-    "src/divergence/store.py:44-63:git_diff_u0"
-   ],
-   "note": "脚本内部共享形状（自检基线接受，非业务规则分叉）"
-  },
-  "2b6cb7a1b800c46c": {
-   "members": [
-    "src/divergence/adapters/__init__.py:110-130:resolve_names",
-    "src/divergence/adapters/__init__.py:151-160:_prebuilt_source_in_dir",
-    "src/divergence/adapters/prebuilt.py:19-28:_resolve_path",
-    "src/divergence/doctor.py:14-76:check",
-    "src/divergence/settings.py:106-115:validate_ops"
+    "workbench/src/divergence/config.py:148-161:env",
+    "workbench/src/divergence/config.py:163-166:judge_key"
    ]
   },
-  "2f15cbf3c07dab16": {
+  "89e968516bd7fc04": {
    "members": [
-    "src/divergence/adapters/scip_rust.py:109-161:build",
-    "src/divergence/adapters/scip_rust.py:90-97:available",
-    "src/divergence/adapters/scip_rust.py:99-107:version"
+    "workbench/src/divergence/cli.py:201-285:cmd_judge",
+    "workbench/src/divergence/cli.py:341-352:cmd_snapshot",
+    "workbench/src/divergence/cli.py:355-386:cmd_diff",
+    "workbench/src/divergence/cli.py:389-455:cmd_report",
+    "workbench/src/divergence/cli.py:45-47:die",
+    "workbench/src/divergence/cli.py:458-496:cmd_demo",
+    "workbench/src/divergence/cli.py:71-96:_resolve_change_scope",
+    "workbench/src/divergence/cli.py:760-770:main"
    ]
   },
-  "32e6c79d635a8783": {
+  "8bb094a974449d4d": {
    "members": [
-    "src/divergence/adapters/scip_rust.py:35-49:_find_cargo_root",
-    "src/divergence/adapters/scip_rust.py:52-76:_discover_cargo_roots"
-   ]
-  },
-  "3644135f600e0ded": {
-   "members": [
-    "src/divergence/algorithms/ast_engine.py:119-119:_CACHE_MAX",
-    "src/divergence/dataset.py:7-7:_CACHE_MAX"
-   ]
-  },
-  "36a23d775e326d44": {
-   "members": [
-    "src/divergence/bench.py:217-226:_resolve_index_paths",
-    "src/divergence/indexfile.py:475-500:merge_scip_files"
-   ]
-  },
-  "3a1c4d14d43b87cc": {
-   "members": [
-    "src/divergence/adapters/scip_typescript.py:23-30:available",
-    "src/divergence/adapters/scip_typescript.py:32-40:version",
-    "src/divergence/adapters/scip_typescript.py:42-61:build"
-   ],
-   "note": "适配器/注册表/档案并行 API（自检基线接受，非业务规则分叉）"
-  },
-  "3d1c39301ca69d4f": {
-   "members": [
-    "src/divergence/algorithms/__init__.py:138-152:_resolve_entry",
-    "src/divergence/algorithms/contract.py:102-144:validate_candidate",
-    "src/divergence/algorithms/contract.py:32-69:normalize_group",
-    "src/divergence/algorithms/contract.py:80-99:validate_source"
-   ],
-   "note": "算法实现内部形状（自检基线接受，非业务规则分叉）"
-  },
-  "40c75db9e2f17bab": {
-   "members": [
-    "src/divergence/algorithms/ast_engine.py:32-67:_init_ts",
-    "src/divergence/algorithms/ast_engine.py:601-620:_get_parsed_functions",
-    "src/divergence/algorithms/ast_engine.py:70-76:active_backends"
-   ]
-  },
-  "4104e05a9b68be58": {
-   "members": [
-    "scripts/dataset_build.py:199-240:build",
-    "src/divergence/typedecl.py:192-201:build"
+    "scripts/gate.py:100-105:_run",
+    "scripts/gate.py:66-82:changed_files",
+    "scripts/self_check.py:49-183:main"
    ],
    "note": "脚本与内核共享形状（自检基线接受，非业务规则分叉）"
   },
-  "449d1226e06737cb": {
+  "8c2ed2f7801d854b": {
    "members": [
-    "src/divergence/algorithms/fieldset/core.py:176-434:literal_tokens",
-    "src/divergence/profiles.py:169-223:scan_signature"
-   ],
-   "note": "适配器/注册表/档案并行 API（自检基线接受，非业务规则分叉）"
-  },
-  "4686fc2441617067": {
-   "members": [
-    "src/divergence/algorithms/merge/overlap_v7.py:51-306:run",
-    "src/divergence/render.py:159-223:_parse_clue",
-    "src/divergence/render.py:226-248:_suspicion_rank",
-    "src/divergence/render.py:258-280:_suspicion_reason",
-    "src/divergence/render.py:283-296:_suspicion_check",
-    "src/divergence/render.py:332-369:_unjudged_table"
+    "workbench/src/divergence/algorithms/ast_engine.py:32-67:_init_ts",
+    "workbench/src/divergence/algorithms/ast_engine.py:601-620:_get_parsed_functions",
+    "workbench/src/divergence/algorithms/ast_engine.py:70-76:active_backends"
    ]
   },
-  "48bea60f535d2824": {
+  "9999c53c4c7320f7": {
    "members": [
-    "src/divergence/indexfile.py:69-73:_read_exact",
-    "src/divergence/indexfile.py:76-82:_skip_stream"
+    "workbench/src/divergence/cli.py:288-336:cmd_verdict",
+    "workbench/src/divergence/diff.py:118-133:_brief",
+    "workbench/src/divergence/judge/__init__.py:85-167:validate",
+    "workbench/src/divergence/render.py:27-45:_entry_lines",
+    "workbench/src/divergence/render.py:407-594:pr_md",
+    "workbench/src/divergence/store.py:123-153:build_forks"
    ]
   },
-  "49398d9903233899": {
+  "9f87bd6335c8984d": {
    "members": [
-    "scripts/gate.py:120-125:_run",
-    "scripts/gate.py:86-102:changed_files",
-    "scripts/review_eval.py:103-142:main",
-    "scripts/self_check.py:50-184:main"
-   ],
-   "note": "脚本与内核共享形状（自检基线接受，非业务规则分叉）"
-  },
-  "4a4a85718e5584aa": {
-   "members": [
-    "src/divergence/algorithms/fieldset/core.py:40-132:extract",
-    "src/divergence/algorithms/fieldset/core.py:437-463:extract_literals",
-    "src/divergence/algorithms/fieldset/core.py:468-506:build_features"
-   ],
-   "note": "算法实现内部形状（自检基线接受，非业务规则分叉）"
-  },
-  "4b78eeb866b236c3": {
-   "members": [
-    "src/divergence/adapters/__init__.py:245-253:node_env",
-    "src/divergence/adapters/__init__.py:256-289:run_tool"
-   ],
-   "note": "适配器/注册表/档案并行 API（自检基线接受，非业务规则分叉）"
-  },
-  "4c4a7b84dc0590c8": {
-   "members": [
-    "src/divergence/indexfile.py:27-45:_read_varint_stream",
-    "src/divergence/indexfile.py:358-369:_enc_varint",
-    "src/divergence/indexfile.py:48-61:_read_varint_buf"
+    "workbench/src/divergence/algorithms/fieldset/core.py:752-892:run",
+    "workbench/src/divergence/bench.py:229-323:run",
+    "workbench/src/divergence/demo.py:115-173:run",
+    "workbench/src/divergence/judge/run.py:91-145:run"
    ]
   },
-  "4e35b3107e3c7fef": {
+  "a59638e7af2951ac": {
    "members": [
-    "src/divergence/bench.py:162-214:_labels",
-    "src/divergence/bench.py:326-342:render_text"
-   ],
-   "note": "评估/基准/渲染/对比工具形状（自检基线接受，非业务规则分叉）"
-  },
-  "4f01c85eb3e404f0": {
-   "members": [
-    "src/divergence/algorithms/__init__.py:163-177:describe",
-    "src/divergence/algorithms/__init__.py:59-61:meta",
-    "src/divergence/cli.py:501-512:cmd_layers",
-    "src/divergence/cli.py:525-557:cmd_config",
-    "src/divergence/diff.py:28-38:_algo_list"
-   ],
-   "note": "适配器/注册表/档案并行 API（自检基线接受，非业务规则分叉）"
-  },
-  "529b3db4f7c0be33": {
-   "members": [
-    "src/divergence/render.py:251-255:_fmt_sample",
-    "src/divergence/render.py:305-319:_suspicion_heading",
-    "src/divergence/render.py:322-329:_compact_members"
+    "workbench/src/divergence/eval.py:113-126:_bucket_precision",
+    "workbench/src/divergence/eval.py:129-142:_precision",
+    "workbench/src/divergence/eval.py:195-209:_by_origin",
+    "workbench/src/divergence/eval.py:259-275:agreement",
+    "workbench/src/divergence/eval.py:30-59:load_labels"
    ]
   },
-  "57f164d4db974a2d": {
+  "a69906d07646c5e2": {
    "members": [
-    "scripts/dataset_build.py:102-116:_repo_signals",
-    "src/divergence/judge/__init__.py:55-61:_member_windows"
-   ],
-   "note": "脚本与内核共享形状（自检基线接受，非业务规则分叉）"
-  },
-  "5a681093cd1c8ad8": {
-   "members": [
-    "src/divergence/cli.py:201-285:cmd_judge",
-    "src/divergence/cli.py:341-352:cmd_snapshot",
-    "src/divergence/cli.py:355-386:cmd_diff",
-    "src/divergence/cli.py:389-455:cmd_report",
-    "src/divergence/cli.py:45-47:die",
-    "src/divergence/cli.py:458-496:cmd_demo",
-    "src/divergence/cli.py:71-96:_resolve_change_scope",
-    "src/divergence/cli.py:760-770:main"
-   ],
-   "note": "同文件辅助函数共享形状（自检基线接受，非业务规则分叉）"
-  },
-  "5cf39642536898f3": {
-   "members": [
-    "src/divergence/adapters/__init__.py:23-23:REGISTRY",
-    "src/divergence/algorithms/__init__.py:38-38:REGISTRY"
-   ],
-   "note": "适配器/注册表/档案并行 API（自检基线接受，非业务规则分叉）"
-  },
-  "619c4c993546a2b5": {
-   "members": [
-    "src/divergence/algorithms/ast_engine.py:163-168:_unquote",
-    "src/divergence/langs.py:106-120:rs_char_end"
+    "workbench/src/divergence/bench.py:326-342:render_text",
+    "workbench/src/divergence/diff.py:204-247:render_text",
+    "workbench/src/divergence/eval.py:278-325:render_text"
    ]
   },
-  "636f0861ca8edc09": {
+  "a7afd902759a7d93": {
    "members": [
-    "src/divergence/algorithms/ast_engine.py:171-189:_make_feat",
-    "src/divergence/algorithms/ast_engine.py:650-664:pair_ast_metrics"
+    "workbench/src/divergence/scipdesc.py:114-127:field_owners",
+    "workbench/src/divergence/scipdesc.py:41-51:is_unit_desc",
+    "workbench/src/divergence/scipdesc.py:54-56:is_feature_desc"
    ]
   },
-  "678c9a64dbeee455": {
+  "abbeedef38e1a8e2": {
    "members": [
-    "scripts/dataset_build.py:199-240:build",
-    "scripts/dataset_build.py:45-52:_signals_for"
-   ],
-   "note": "脚本内部共享形状（自检基线接受，非业务规则分叉）"
-  },
-  "6c5023130b36144c": {
-   "members": [
-    "src/divergence/render.py:27-45:_entry_lines",
-    "src/divergence/render.py:407-594:pr_md"
-   ],
-   "note": "评估/基准/渲染/对比工具形状（自检基线接受，非业务规则分叉）"
-  },
-  "712458680c0b2eaa": {
-   "members": [
-    "src/divergence/layout.py:103-105:states_json",
-    "src/divergence/layout.py:111-113:verdict_path",
-    "src/divergence/layout.py:95-97:judged_jsonl",
-    "src/divergence/layout.py:99-101:feedback_jsonl"
-   ],
-   "note": "布局/配置/设置工具形状（自检基线接受，非业务规则分叉）"
-  },
-  "78ca7e9e4da337cb": {
-   "members": [
-    "src/divergence/langs.py:123-130:strip_num_suffix",
-    "src/divergence/langs.py:133-145:parse_number"
+    "workbench/src/divergence/adapters/__init__.py:245-253:node_env",
+    "workbench/src/divergence/adapters/__init__.py:256-289:run_tool",
+    "workbench/src/divergence/demo.py:52-56:_git_or_fail",
+    "workbench/src/divergence/render.py:70-73:_esc",
+    "workbench/src/divergence/scipdesc.py:19-28:desc_of",
+    "workbench/src/divergence/scipdesc.py:31-38:split_sym"
    ]
   },
-  "7a8f4f652fd0e6df": {
+  "ade9629278f6cc0f": {
    "members": [
-    "src/divergence/bundle.py:21-21:PARAMS",
-    "src/divergence/diff.py:22-22:PARAMS"
-   ],
-   "note": "评估/基准/渲染/对比工具形状（自检基线接受，非业务规则分叉）"
-  },
-  "7ac75daca2dea48b": {
-   "members": [
-    "src/divergence/algorithms/ast_engine.py:202-211:_ts_canon_tag",
-    "src/divergence/algorithms/ast_engine.py:232-408:_ts_extract_node"
+    "workbench/src/divergence/indexfile.py:260-296:_iter_raw_documents",
+    "workbench/src/divergence/indexfile.py:85-102:_skip_buf",
+    "workbench/src/divergence/typedecl.py:66-79:_match_decl"
    ]
   },
-  "7f5ca3ca553ab29e": {
+  "ae0e83da80a1f63b": {
    "members": [
-    "src/divergence/judge/run.py:109-129:run().persist",
-    "src/divergence/judge/run.py:24-52:plan",
-    "src/divergence/pipeline.py:68-264:run_scan",
-    "src/divergence/settings.py:121-161:resolve",
-    "src/divergence/settings.py:48-90:public",
-    "src/divergence/store.py:239-330:save_snapshot"
-   ],
-   "note": "布局/配置/设置工具形状（自检基线接受，非业务规则分叉）"
-  },
-  "812c460600bd3365": {
-   "members": [
-    "src/divergence/indexfile.py:321-353:resolve_scip_paths",
-    "src/divergence/store.py:158-159:work_meta_path",
-    "src/divergence/store.py:201-209:load_snapshot",
-    "src/divergence/store.py:212-236:load_baseline"
-   ],
-   "note": "同文件辅助函数共享形状（自检基线接受，非业务规则分叉）"
-  },
-  "82cc9f10f8e35f69": {
-   "members": [
-    "src/divergence/scipdesc.py:114-127:field_owners",
-    "src/divergence/scipdesc.py:41-51:is_unit_desc",
-    "src/divergence/scipdesc.py:54-56:is_feature_desc"
-   ],
-   "note": "同文件辅助函数共享形状（自检基线接受，非业务规则分叉）"
-  },
-  "8791db2b51d0e1da": {
-   "members": [
-    "scripts/ai_review.py:231-257:call_model",
-    "src/divergence/judge/provider.py:68-115:complete_meta"
-   ],
-   "note": "脚本与内核共享形状（自检基线接受，非业务规则分叉）"
-  },
-  "8a775b5ac6be3bca": {
-   "members": [
-    "src/divergence/diff.py:262-266:_unquote_diff_path",
-    "src/divergence/langs.py:83-103:rs_raw_start"
-   ],
-   "note": "适配器/注册表/档案并行 API（自检基线接受，非业务规则分叉）"
-  },
-  "8bbf11261a9fe3ab": {
-   "members": [
-    "src/divergence/indexfile.py:114-142:_decode_relationship",
-    "src/divergence/indexfile.py:212-257:_decode_document",
-    "src/divergence/indexfile.py:389-439:encode_scip_index"
+    "workbench/src/divergence/diff.py:136-193:diff_forks",
+    "workbench/src/divergence/render.py:386-398:_pr_badge"
    ]
   },
-  "8dbbe6fe937b9818": {
+  "b6c82c5b9a892e01": {
    "members": [
-    "src/divergence/algorithms/ast_engine.py:411-446:_ts_parse_functions",
-    "src/divergence/algorithms/ast_engine.py:581-598:_py_parse_functions",
-    "src/divergence/algorithms/ast_engine.py:628-647:extract_function",
-    "src/divergence/typedecl.py:204-215:_block",
-    "src/divergence/typedecl.py:218-258:render_section",
-    "src/divergence/typedecl.py:82-115:_index_defs"
-   ],
-   "note": "同文件辅助函数共享形状（自检基线接受，非业务规则分叉）"
-  },
-  "8fb2254df584f036": {
-   "members": [
-    "src/divergence/cli.py:586-614:cmd_eval",
-    "src/divergence/store.py:185-198:resolve_snapshot"
-   ],
-   "note": "跨模块同名/工具函数共享形状（自检基线接受，非业务规则分叉）"
-  },
-  "928f3f9a1144a144": {
-   "members": [
-    "src/divergence/langs.py:14-17:_load_spec",
-    "src/divergence/protocol.py:13-16:_load_spec"
+    "workbench/src/divergence/algorithms/merge/overlap_v7.py:51-306:run",
+    "workbench/src/divergence/render.py:159-223:_parse_clue",
+    "workbench/src/divergence/render.py:226-248:_suspicion_rank",
+    "workbench/src/divergence/render.py:258-280:_suspicion_reason",
+    "workbench/src/divergence/render.py:283-296:_suspicion_check",
+    "workbench/src/divergence/render.py:332-369:_unjudged_table"
    ]
   },
-  "9bf2143a5a502183": {
+  "b757393af320c510": {
    "members": [
-    "src/divergence/indexfile.py:145-168:_decode_symbol_info",
-    "src/divergence/indexfile.py:171-209:_decode_occurrence"
+    "workbench/src/divergence/bench.py:217-226:_resolve_index_paths",
+    "workbench/src/divergence/indexfile.py:475-500:merge_scip_files"
    ]
   },
-  "a54ca89472fdd730": {
+  "bb827a4eedd7d9f9": {
    "members": [
-    "src/divergence/params.py:53-60:describe",
-    "src/divergence/typedecl.py:177-189:signature_refs",
-    "src/divergence/typedecl.py:192-201:build"
-   ],
-   "note": "跨模块同名/工具函数共享形状（自检基线接受，非业务规则分叉）"
-  },
-  "a9438252aa372a61": {
-   "members": [
-    "src/divergence/adapters/scip_python.py:26-34:available",
-    "src/divergence/adapters/scip_python.py:36-44:version",
-    "src/divergence/adapters/scip_python.py:46-64:build"
-   ],
-   "note": "适配器/注册表/档案并行 API（自检基线接受，非业务规则分叉）"
-  },
-  "ad69e10621840e4a": {
-   "members": [
-    "scripts/synthetic_eval.py:76-111:_load_member_pool",
-    "src/divergence/eval.py:81-90:_layer_class"
-   ],
-   "note": "跨模块同名/工具函数共享形状（自检基线接受，非业务规则分叉）"
-  },
-  "b1ea212e5e1afe4f": {
-   "members": [
-    "src/divergence/diff.py:136-193:diff_forks",
-    "src/divergence/render.py:386-398:_pr_badge"
-   ],
-   "note": "评估/基准/渲染/对比工具形状（自检基线接受，非业务规则分叉）"
-  },
-  "b3ba1ca91a2f68b5": {
-   "members": [
-    "scripts/ai_review.py:136-147:diff_files",
-    "src/divergence/diff.py:269-303:parse_unified_diff"
+    "workbench/src/divergence/algorithms/__init__.py:100-114:get",
+    "workbench/src/divergence/params.py:63-80:resolve"
    ]
   },
-  "b404f0aef73b38e3": {
+  "bd02b9a43b5237dc": {
    "members": [
-    "scripts/ai_review.py:100-105:_git",
-    "src/divergence/demo.py:52-56:_git_or_fail"
-   ],
-   "note": "脚本与内核共享形状（自检基线接受，非业务规则分叉）"
-  },
-  "b42e23ce9baf8dbd": {
-   "members": [
-    "src/divergence/bench.py:64-82:_rename_symbol",
-    "src/divergence/scipdesc.py:130-143:method_owners"
+    "workbench/src/divergence/indexfile.py:27-45:_read_varint_stream",
+    "workbench/src/divergence/indexfile.py:358-369:_enc_varint",
+    "workbench/src/divergence/indexfile.py:48-61:_read_varint_buf"
    ]
   },
-  "b5c41c83e16f3b61": {
+  "bd141e8fe7f0e3ea": {
    "members": [
-    "src/divergence/algorithms/ast_shape/v1.py:74-236:run",
-    "src/divergence/algorithms/fieldset/core.py:509-635:score_pairs",
-    "src/divergence/algorithms/fieldset/core.py:638-721:cluster",
-    "src/divergence/algorithms/fieldset/core.py:752-892:run"
-   ],
-   "note": "算法实现内部形状（自检基线接受，非业务规则分叉）"
-  },
-  "b74afab8ff4a1ef5": {
-   "members": [
-    "src/divergence/scipdesc.py:19-28:desc_of",
-    "src/divergence/scipdesc.py:31-38:split_sym",
-    "src/divergence/scipdesc.py:78-95:top_name"
+    "workbench/src/divergence/algorithms/ast_shape/v1.py:74-236:run",
+    "workbench/src/divergence/algorithms/fieldset/core.py:509-635:score_pairs",
+    "workbench/src/divergence/algorithms/fieldset/core.py:638-721:cluster",
+    "workbench/src/divergence/algorithms/fieldset/core.py:752-892:run"
    ]
   },
-  "bfcf3270f3638ffd": {
+  "c49014afb51a8b3d": {
    "members": [
-    "src/divergence/profiles.py:365-370:get",
-    "src/divergence/typedecl.py:150-156:__init__"
-   ],
-   "note": "适配器/注册表/档案并行 API（自检基线接受，非业务规则分叉）"
-  },
-  "c0d71722ed79b489": {
-   "members": [
-    "scripts/synthetic_eval.py:52-73:_make_planted",
-    "src/divergence/bench.py:120-159:_make_clone"
-   ],
-   "note": "脚本与内核共享形状（自检基线接受，非业务规则分叉）"
-  },
-  "c261332840102dac": {
-   "members": [
-    "src/divergence/diff.py:204-247:render_text",
-    "src/divergence/eval.py:212-256:evaluate",
-    "src/divergence/eval.py:278-325:render_text",
-    "src/divergence/render.py:48-67:snapshot_text",
-    "src/divergence/render.py:76-116:snapshot_md",
-    "src/divergence/store.py:333-334:_counts_text"
-   ],
-   "note": "评估/基准/渲染/对比工具形状（自检基线接受，非业务规则分叉）"
-  },
-  "c43137e988577ee6": {
-   "members": [
-    "src/divergence/config.py:110-126:kept",
-    "src/divergence/demo.py:28-39:_example_dir",
-    "src/divergence/layout.py:23-27:_safe_segment"
-   ],
-   "note": "适配器/注册表/档案并行 API（自检基线接受，非业务规则分叉）"
-  },
-  "c68ed81770b5a580": {
-   "members": [
-    "src/divergence/adapters/__init__.py:31-32:names",
-    "src/divergence/algorithms/__init__.py:96-97:names",
-    "src/divergence/profiles.py:361-362:names"
-   ],
-   "note": "适配器/注册表/档案并行 API（自检基线接受，非业务规则分叉）"
-  },
-  "c7fea671643eb6ba": {
-   "members": [
-    "src/divergence/algorithms/__init__.py:163-177:describe",
-    "src/divergence/params.py:89-90:describe"
-   ],
-   "note": "适配器/注册表/档案并行 API（自检基线接受，非业务规则分叉）"
-  },
-  "d39c4cff44902baf": {
-   "members": [
-    "scripts/ai_review.py:304-397:main",
-    "scripts/dataset_build.py:243-268:main",
-    "scripts/eval_sample.py:82-143:main",
-    "scripts/gate.py:160-183:main",
-    "scripts/review_eval.py:103-142:main",
-    "scripts/self_check.py:50-184:main",
-    "scripts/synthetic_eval.py:283-308:main",
-    "src/divergence/cli.py:760-770:main"
-   ],
-   "note": "脚本与内核共享形状（自检基线接受，非业务规则分叉）"
-  },
-  "d43e57d73db984da": {
-   "members": [
-    "src/divergence/demo.py:115-173:run",
-    "src/divergence/demo.py:59-112:_capabilities",
-    "src/divergence/layout.py:131-142:find_repo",
-    "src/divergence/layout.py:56-68:__init__"
-   ],
-   "note": "布局/配置/设置工具形状（自检基线接受，非业务规则分叉）"
-  },
-  "da77b59f625448a6": {
-   "members": [
-    "scripts/synthetic_eval.py:143-268:run",
-    "src/divergence/algorithms/fieldset/core.py:752-892:run",
-    "src/divergence/bench.py:229-323:run",
-    "src/divergence/demo.py:115-173:run",
-    "src/divergence/judge/run.py:91-145:run"
-   ],
-   "note": "脚本与内核共享形状（自检基线接受，非业务规则分叉）"
-  },
-  "db2c1b4b6dddce4e": {
-   "members": [
-    "src/divergence/algorithms/name_sim/v2.py:40-130:run",
-    "src/divergence/algorithms/samename/v1.py:24-67:run",
-    "src/divergence/pipeline.py:56-65:_write_artifacts"
-   ],
-   "note": "脚本与内核共享形状（自检基线接受，非业务规则分叉）"
-  },
-  "e2f284c2d35d57ca": {
-   "members": [
-    "src/divergence/adapters/__init__.py:163-194:build_all",
-    "src/divergence/eval.py:72-74:_layers_label"
+    "workbench/src/divergence/layout.py:103-105:states_json",
+    "workbench/src/divergence/layout.py:111-113:verdict_path",
+    "workbench/src/divergence/layout.py:95-97:judged_jsonl",
+    "workbench/src/divergence/layout.py:99-101:feedback_jsonl"
    ]
   },
-  "e3840a4aa164ea9c": {
+  "c737da15a3ad028e": {
    "members": [
-    "scripts/ai_review.py:181-221:parse_findings",
-    "scripts/ai_review.py:224-228:filter_findings",
-    "scripts/ai_review.py:268-290:render_markdown",
-    "scripts/ai_review.py:304-397:main"
-   ],
-   "note": "脚本内部共享形状（自检基线接受，非业务规则分叉）"
-  },
-  "e39e191399da7708": {
-   "members": [
-    "src/divergence/algorithms/merge/overlap_v7.py:33-41:_score_position",
-    "src/divergence/eval.py:62-69:_score_bucket"
-   ],
-   "note": "评估/基准/渲染/对比工具形状（自检基线接受，非业务规则分叉）"
-  },
-  "e5a8eb5ee2750741": {
-   "members": [
-    "src/divergence/diff.py:196-201:has_action",
-    "src/divergence/diff.py:342-402:annotate_baseline",
-    "src/divergence/judge/__init__.py:170-190:state_of",
-    "src/divergence/render.py:372-383:_pr_bucket",
-    "src/divergence/store.py:337-365:collect"
-   ],
-   "note": "评估/基准/渲染/对比工具形状（自检基线接受，非业务规则分叉）"
-  },
-  "e5e4125d54ddb90a": {
-   "members": [
-    "src/divergence/config.py:148-161:env",
-    "src/divergence/config.py:163-166:judge_key"
-   ],
-   "note": "适配器/注册表/档案并行 API（自检基线接受，非业务规则分叉）"
-  },
-  "ef2eaf40150aa74e": {
-   "members": [
-    "src/divergence/judge/provider.py:31-40:_url",
-    "src/divergence/judge/provider.py:44-60:redirect_request"
+    "workbench/src/divergence/render.py:251-255:_fmt_sample",
+    "workbench/src/divergence/render.py:305-319:_suspicion_heading",
+    "workbench/src/divergence/render.py:322-329:_compact_members"
    ]
   },
-  "f6f1cda9952c2ef1": {
+  "ca8254f2304d76d0": {
    "members": [
-    "scripts/synthetic_eval.py:143-268:run",
-    "scripts/synthetic_eval.py:271-280:render_text",
-    "src/divergence/bench.py:229-323:run"
-   ],
-   "note": "脚本与内核共享形状（自检基线接受，非业务规则分叉）"
+    "workbench/src/divergence/algorithms/__init__.py:163-177:describe",
+    "workbench/src/divergence/algorithms/__init__.py:59-61:meta",
+    "workbench/src/divergence/cli.py:501-512:cmd_layers",
+    "workbench/src/divergence/cli.py:525-557:cmd_config",
+    "workbench/src/divergence/diff.py:28-38:_algo_list",
+    "workbench/src/divergence/settings.py:121-161:resolve"
+   ]
   },
-  "f71a85d91ccf8136": {
+  "cc71ecc1ed0fb0e8": {
    "members": [
-    "src/divergence/diff.py:41-111:comparability",
-    "src/divergence/judge/run.py:91-145:run",
-    "src/divergence/store.py:109-120:_fresh_ai"
-   ],
-   "note": "跨模块同名/工具函数共享形状（自检基线接受，非业务规则分叉）"
+    "workbench/src/divergence/cli.py:173-196:cmd_scan",
+    "workbench/src/divergence/layout.py:107-109:bundle_path",
+    "workbench/src/divergence/layout.py:87-89:bundles_json"
+   ]
   },
-  "f7903eb6b73c0eb9": {
+  "cd09f55fd2a06c01": {
    "members": [
-    "scripts/dataset_build.py:165-196:_labels_skeleton",
-    "scripts/eval_sample.py:65-79:_skeleton_row"
-   ],
-   "note": "脚本内部共享形状（自检基线接受，非业务规则分叉）"
+    "workbench/src/divergence/algorithms/__init__.py:138-152:_resolve_entry",
+    "workbench/src/divergence/algorithms/contract.py:102-144:validate_candidate",
+    "workbench/src/divergence/algorithms/contract.py:32-69:normalize_group",
+    "workbench/src/divergence/algorithms/contract.py:80-99:validate_source"
+   ]
   },
-  "f980f42cb20bdb57": {
+  "d0d5554b6f1bc46e": {
    "members": [
-    "scripts/review_eval.py:33-47:load_cases",
-    "scripts/review_eval.py:50-65:evaluate_case",
-    "scripts/review_eval.py:68-84:summarize",
-    "scripts/review_eval.py:87-100:render_text"
-   ],
-   "note": "脚本内部共享形状（自检基线接受，非业务规则分叉）"
+    "workbench/src/divergence/cli.py:586-614:cmd_eval",
+    "workbench/src/divergence/store.py:185-198:resolve_snapshot"
+   ]
   },
-  "fe4d8df2003f2373": {
+  "d4edae91959c1303": {
    "members": [
-    "src/divergence/adapters/__init__.py:35-38:get",
-    "src/divergence/algorithms/__init__.py:100-114:get",
-    "src/divergence/profiles.py:365-370:get"
-   ],
-   "note": "适配器/注册表/档案并行 API（自检基线接受，非业务规则分叉）"
+    "workbench/src/divergence/algorithms/ast_engine.py:163-168:_unquote",
+    "workbench/src/divergence/langs.py:107-121:rs_char_end"
+   ]
   },
-  "fea3d9b4d4f48f71": {
+  "da0bad83fd6d59e1": {
    "members": [
-    "scripts/dataset_build.py:119-133:_last_touch",
-    "scripts/dataset_build.py:55-78:_parse_commits",
-    "scripts/dataset_build.py:81-99:_distribution",
-    "src/divergence/store.py:66-79:commit_info"
-   ],
-   "note": "脚本与内核共享形状（自检基线接受，非业务规则分叉）"
+    "workbench/src/divergence/profiles.py:365-370:get",
+    "workbench/src/divergence/typedecl.py:150-156:__init__"
+   ]
   },
-  "ffd332d6925f5e97": {
+  "dea02bd14f2353f0": {
    "members": [
-    "src/divergence/eval.py:113-126:_bucket_precision",
-    "src/divergence/eval.py:129-142:_precision",
-    "src/divergence/eval.py:195-209:_by_origin"
-   ],
-   "note": "评估/基准/渲染/对比工具形状（自检基线接受，非业务规则分叉）"
+    "workbench/src/divergence/adapters/__init__.py:35-38:get",
+    "workbench/src/divergence/algorithms/__init__.py:100-114:get",
+    "workbench/src/divergence/profiles.py:365-370:get"
+   ]
+  },
+  "e280523b92b819ad": {
+   "members": [
+    "workbench/src/divergence/adapters/__init__.py:110-130:resolve_names",
+    "workbench/src/divergence/adapters/__init__.py:151-160:_prebuilt_source_in_dir",
+    "workbench/src/divergence/adapters/prebuilt.py:19-28:_resolve_path",
+    "workbench/src/divergence/doctor.py:14-76:check",
+    "workbench/src/divergence/settings.py:106-115:validate_ops"
+   ]
+  },
+  "e31d374c048ece3d": {
+   "members": [
+    "workbench/src/divergence/algorithms/fieldset/core.py:40-132:extract",
+    "workbench/src/divergence/algorithms/fieldset/core.py:437-463:extract_literals",
+    "workbench/src/divergence/algorithms/fieldset/core.py:468-506:build_features"
+   ]
+  },
+  "e540683c4556f519": {
+   "members": [
+    "workbench/src/divergence/indexfile.py:321-353:resolve_scip_paths",
+    "workbench/src/divergence/store.py:158-159:work_meta_path",
+    "workbench/src/divergence/store.py:201-209:load_snapshot",
+    "workbench/src/divergence/store.py:212-236:load_baseline"
+   ]
+  },
+  "e6f5ec02cdf6a364": {
+   "members": [
+    "workbench/src/divergence/adapters/scip_python.py:26-34:available",
+    "workbench/src/divergence/adapters/scip_python.py:36-44:version",
+    "workbench/src/divergence/adapters/scip_python.py:46-64:build"
+   ]
+  },
+  "e755f8fd86e9b84b": {
+   "members": [
+    "workbench/src/divergence/eval.py:62-69:_score_bucket",
+    "workbench/src/divergence/eval.py:72-74:_layers_label"
+   ]
+  },
+  "e9bb7317088745e1": {
+   "members": [
+    "workbench/src/divergence/algorithms/__init__.py:163-177:describe",
+    "workbench/src/divergence/params.py:89-90:describe"
+   ]
+  },
+  "eb11bd7644ce64a5": {
+   "members": [
+    "workbench/src/divergence/adapters/__init__.py:31-32:names",
+    "workbench/src/divergence/algorithms/__init__.py:96-97:names",
+    "workbench/src/divergence/profiles.py:361-362:names"
+   ]
+  },
+  "f22121bff9cb25e5": {
+   "members": [
+    "workbench/src/divergence/bench.py:64-82:_rename_symbol",
+    "workbench/src/divergence/scipdesc.py:130-143:method_owners"
+   ]
+  },
+  "f6cbabb2e5e0dfe2": {
+   "members": [
+    "workbench/src/divergence/algorithms/ast_engine.py:119-119:_CACHE_MAX",
+    "workbench/src/divergence/dataset.py:7-7:_CACHE_MAX"
+   ]
   }
  }
 }

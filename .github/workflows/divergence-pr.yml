@@ -8,9 +8,10 @@ on:
   pull_request:
     types: [opened, synchronize, reopened]
     paths:
-      - "src/**"
-      - "scripts/**"
       - "rust/**"
+      - "spec/**"
+      - "workbench/src/**"
+      - "scripts/**"
       - "examples/self-check/polyglot.json"
       - ".github/workflows/divergence-pr.yml"
 

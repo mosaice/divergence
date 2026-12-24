@@ -13,7 +13,7 @@ use sha1::{Digest, Sha1};
 use crate::model::parse_member;
 use crate::protocol;
 
-pub const PROMPT_MD: &str = include_str!("../../../src/divergence/judge/prompt.md");
+pub const PROMPT_MD: &str = include_str!("../../../spec/judge-prompt.md");
 
 static PROMPT_SHA: OnceLock<String> = OnceLock::new();
 static RANGE_RE: OnceLock<Option<Regex>> = OnceLock::new();

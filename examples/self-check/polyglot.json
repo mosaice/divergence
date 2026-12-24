@@ -5,9 +5,9 @@
   "index": {
     "profile": "auto",
     "include": [
-      "src/",
-      "scripts/",
-      "rust/src/"
+      "rust/src/",
+      "workbench/src/",
+      "scripts/"
     ],
     "exclude": [
       "\\.test\\.",
@@ -22,8 +22,7 @@
       "\\.test-support\\.",
       "/tests/",
       "^/examples/",
-      "scripts/historical_bench.py",
-      "scripts/judge_calib.py"
+      "^/fixtures/"
     ]
   }
 }

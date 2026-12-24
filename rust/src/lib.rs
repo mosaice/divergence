@@ -1,6 +1,6 @@
 //! `divergence` Rust 主干核心库（Phase 2：L0 内核 + 流式原生 SCIP + 静态 Tree-sitter 扫描引擎）。
 
-#![warn(
+#![deny(
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::print_stdout,

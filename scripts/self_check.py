@@ -21,7 +21,6 @@ import os
 import sys
 
 from _repo import ROOT  # noqa: E402
-
 from divergence import adapters, pipeline, store  # noqa: E402
 from divergence import config as config_mod
 from divergence.diff import PARAMS as DIFF_PARAMS  # noqa: E402

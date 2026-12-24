@@ -19,15 +19,15 @@ if [ -n "$FILES" ]; then
     | xargs -0 "$PY" -m py_compile
 fi
 
-# 2) 架构 fitness + 护栏自测 + 规则编号一致性（规则唯一来源：tests/test_architecture.py）
-if ! PYTHONPATH=src "$PY" -m unittest tests.test_architecture tests.test_guardrails tests.test_invariants -q; then
+# 2) 架构 fitness + 护栏自测 + 规则编号一致性（规则唯一来源：workbench/tests/test_architecture.py）
+if ! PYTHONPATH=workbench:workbench/src "$PY" -m unittest tests.test_architecture tests.test_guardrails tests.test_invariants -q; then
   echo "pre-commit: 架构约束/护栏自测未通过，提交被拦截。" >&2
   echo "  修好再提交；紧急跳过：SKIP_HOOKS=1 git commit ...（PR 中需说明原因）" >&2
   exit 1
 fi
 
 # 3) 若改动涉及 rust/ 或 spec/，且本机装有 cargo，自动运行 rustfmt + clippy
-RUST_FILES="$(git diff --cached --name-only --diff-filter=ACMD -- 'rust/' 'src/divergence/spec/' || true)"
+RUST_FILES="$(git diff --cached --name-only --diff-filter=ACMD -- 'rust/' 'spec/' || true)"
 if [ -n "$RUST_FILES" ]; then
   if [ -n "${HOME:-}" ]; then
     PATH="$HOME/.cargo/bin:$PATH"
