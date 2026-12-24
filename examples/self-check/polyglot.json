@@ -2,6 +2,9 @@
   "adapter": {
     "name": "auto"
   },
+  "ledger": {
+    "feedback_path": "examples/self-check/feedback.jsonl"
+  },
   "index": {
     "profile": "auto",
     "include": [

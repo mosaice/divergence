@@ -316,6 +316,19 @@ pub fn append_feedback(layout: &Layout, entry: &Value) -> Result<PathBuf, StoreE
     Ok(path)
 }
 
+/// 判断单条 AI 判决 JSON 是否对当前 `(key, bundle_sha, prompt_sha, versions.judge)` 仍新鲜。
+pub fn is_verdict_fresh(raw: &Value, key: &str, expected_sha: &str) -> bool {
+    let want_ver = u64::from(protocol::spec().versions.judge);
+    raw.get("key").and_then(Value::as_str) == Some(key)
+        && raw.get("bundle_sha").and_then(Value::as_str) == Some(expected_sha)
+        && raw.get("prompt_sha").and_then(Value::as_str) == Some(judge::prompt_sha())
+        && raw
+            .get("versions")
+            .and_then(|v| v.get("judge"))
+            .and_then(Value::as_u64)
+            == Some(want_ver)
+}
+
 fn fresh_ai(layout: &Layout, key: &str, expected_sha: Option<&str>) -> (Option<Value>, bool) {
     let Ok(vpath) = layout.verdict_path(key) else {
         return (None, false);
@@ -326,11 +339,7 @@ fn fresh_ai(layout: &Layout, key: &str, expected_sha: Option<&str>) -> (Option<V
     let Ok(raw) = read_json_value(&vpath) else {
         return (None, true);
     };
-    let same_key = raw.get("key").and_then(Value::as_str) == Some(key);
-    let same_sha =
-        expected_sha.is_some() && raw.get("bundle_sha").and_then(Value::as_str) == expected_sha;
-    let same_prompt = raw.get("prompt_sha").and_then(Value::as_str) == Some(judge::prompt_sha());
-    if !(same_key && same_sha && same_prompt) {
+    if !expected_sha.is_some_and(|sha| is_verdict_fresh(&raw, key, sha)) {
         return (None, true);
     }
     let mut cleaned = Map::new();
