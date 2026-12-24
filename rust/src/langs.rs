@@ -204,8 +204,17 @@ pub fn rs_raw_start(line: &[u8], j: usize) -> Option<(usize, usize)> {
     } else {
         return None;
     }
-    if j > 0 && (line[j - 1].is_ascii_alphanumeric() || line[j - 1] == b'_') {
-        return None;
+    if j > 0 {
+        let prev_is_ident = match std::str::from_utf8(&line[..j]) {
+            Ok(prefix) => prefix
+                .chars()
+                .next_back()
+                .is_some_and(|ch| ch.is_alphanumeric() || ch == '_'),
+            Err(_) => line[j - 1].is_ascii_alphanumeric() || line[j - 1] == b'_',
+        };
+        if prev_is_ident {
+            return None;
+        }
     }
     let mut hashes = 0usize;
     while k < n && line[k] == b'#' {
@@ -227,12 +236,17 @@ pub fn rs_char_end(line: &[u8], j: usize) -> Option<usize> {
         return None;
     }
     if j + 1 < n && line[j + 1] == b'\\' {
-        // 从 j + 3 起找收尾单引号，避免把 '\'' 的被转义单引号误当成结束
+        // 从 j + 3 起找收尾单引号，避免把 '\'' 的被转义单引号误当成结束；
+        // 遇到空白字符则提前终止，避免畸形 '\x + 'a' 跨表达式吞引号。
         let mut k = j + 3;
         let limit = j + 12;
         while k < n && k <= limit {
-            if line[k] == b'\'' {
+            let b = line[k];
+            if b == b'\'' {
                 return Some(k + 1);
+            }
+            if matches!(b, b' ' | b'\t' | b'\r' | b'\n') {
+                return None;
             }
             k += 1;
         }
@@ -250,10 +264,21 @@ pub fn rs_char_end(line: &[u8], j: usize) -> Option<usize> {
 }
 
 /// 剥离下划线与 Rust 数值类型后缀（例如 `0.13_f64` -> `0.13`，裸 `f64` 原样返回）。
+///
+/// 对带进制前缀（`0x`/`0b`/`0o`）的字面量跳过浮点后缀 `f32`/`f64`，
+/// 避免十六进制数 `0x1f32` / `0xaf64` 被误剥为 `0x1` / `0xa`。
 pub fn strip_num_suffix(raw: &str) -> String {
     let s: String = raw.chars().filter(|&c| c != '_').collect();
     let low = s.to_ascii_lowercase();
+    let body = low
+        .strip_prefix('-')
+        .or_else(|| low.strip_prefix('+'))
+        .unwrap_or(&low);
+    let is_radix = body.starts_with("0x") || body.starts_with("0b") || body.starts_with("0o");
     for suf in &languages_spec().rs_num_suffixes {
+        if is_radix && (suf == "f32" || suf == "f64") {
+            continue;
+        }
         if low.ends_with(suf.as_str()) && s.len() > suf.len() {
             return s[..s.len() - suf.len()].to_string();
         }
@@ -261,26 +286,33 @@ pub fn strip_num_suffix(raw: &str) -> String {
     s
 }
 
-/// 解析整数（支持 `0x`/`0b`/`0o`、下划线与 Rust 数值后缀）。
+/// 解析整数（支持 `0x`/`0b`/`0o`、下划线、Rust 数值后缀与 `i64::MIN`）。
 pub fn parse_number_i64(tok: &str) -> Option<i64> {
     let s = strip_num_suffix(tok);
     let (neg, body) = match s.strip_prefix('-') {
         Some(rest) => (true, rest),
         None => (false, s.strip_prefix('+').unwrap_or(&s)),
     };
-    let val = if let Some(hex) = body.strip_prefix("0x").or_else(|| body.strip_prefix("0X")) {
-        i64::from_str_radix(hex, 16).ok()?
+    let mag = if let Some(hex) = body.strip_prefix("0x").or_else(|| body.strip_prefix("0X")) {
+        u64::from_str_radix(hex, 16).ok()?
     } else if let Some(bin) = body.strip_prefix("0b").or_else(|| body.strip_prefix("0B")) {
-        i64::from_str_radix(bin, 2).ok()?
+        u64::from_str_radix(bin, 2).ok()?
     } else if let Some(oct) = body.strip_prefix("0o").or_else(|| body.strip_prefix("0O")) {
-        i64::from_str_radix(oct, 8).ok()?
+        u64::from_str_radix(oct, 8).ok()?
     } else {
-        body.parse::<i64>().ok()?
+        body.parse::<u64>().ok()?
     };
     if neg {
-        val.checked_neg()
+        let min_mag = (i64::MAX as u64) + 1;
+        if mag == min_mag {
+            Some(i64::MIN)
+        } else if mag <= i64::MAX as u64 {
+            Some(-(mag as i64))
+        } else {
+            None
+        }
     } else {
-        Some(val)
+        i64::try_from(mag).ok()
     }
 }
 

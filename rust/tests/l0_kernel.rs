@@ -98,6 +98,9 @@ fn langs_spec_and_byte_lexers() {
         rs_raw_start(utf8_line.as_bytes(), r_pos),
         Some((r_pos + 3, 1))
     );
+    let utf8_ident = "中文r\"a\"";
+    let r_pos2 = utf8_ident.find("r\"").unwrap();
+    assert_eq!(rs_raw_start(utf8_ident.as_bytes(), r_pos2), None);
 
     // rs_char_end（区分字符字面量、转义单引号与生命周期）
     assert_eq!(rs_char_end(b"'a'", 0), Some(3));
@@ -105,18 +108,26 @@ fn langs_spec_and_byte_lexers() {
     assert_eq!(rs_char_end(br"'\n'", 0), Some(4));
     assert_eq!(rs_char_end(br"'\''", 0), Some(4));
     assert_eq!(rs_char_end(br"'\u{1F600}'", 0), Some(11));
+    assert_eq!(rs_char_end(br"'\x + 'a'", 0), None);
     assert_eq!(rs_char_end("'中'".as_bytes(), 0), Some(5));
     assert_eq!(rs_char_end(b"'static", 0), None);
     assert_eq!(rs_char_end(b"fn f<'a>(x: &'a str)", 5), None);
 
-    // 数值后缀剥离与原生数值解析
+    // 数值后缀剥离与原生数值解析（含十六进制 f32/f64 不误剥与 i64::MIN）
     assert_eq!(strip_num_suffix("0.13_f64"), "0.13");
     assert_eq!(strip_num_suffix("100u32"), "100");
     assert_eq!(strip_num_suffix("1_000_usize"), "1000");
     assert_eq!(strip_num_suffix("0xFF_u8"), "0xFF");
+    assert_eq!(strip_num_suffix("0x1f32"), "0x1f32");
+    assert_eq!(strip_num_suffix("0xaf64"), "0xaf64");
     assert_eq!(strip_num_suffix("f64"), "f64");
 
     assert_eq!(parse_number_i64("0xFF_u8"), Some(255));
+    assert_eq!(parse_number_i64("0x1f32"), Some(0x1f32));
+    assert_eq!(parse_number_i64("0xaf64"), Some(0xaf64));
+    assert_eq!(parse_number_i64("-0xFF"), Some(-255));
+    assert_eq!(parse_number_i64("-9223372036854775808"), Some(i64::MIN));
+    assert_eq!(parse_number_i64("-0x8000000000000000"), Some(i64::MIN));
     assert_eq!(parse_number_i64("0b1010"), Some(10));
     assert_eq!(parse_number_i64("0o77"), Some(63));
     assert_eq!(parse_number_i64("1_000"), Some(1000));
@@ -236,9 +247,25 @@ fn config_defaults_kept_and_env_scrubbing() {
     assert!(!c2.kept("rust/src/main.rs"));
     assert!(c2.kept("src/lib.rs"));
 
+    let partial = serde_json::json!({"index": {"profile": "rs"}});
+    let c3 = Config::from_json_value(partial, None).unwrap();
+    assert_eq!(c3.index.profile, "rs");
+    assert_eq!(c3.index.include, cfg.index.include);
+    assert_eq!(c3.index.exclude, cfg.index.exclude);
+
+    let prev_openai = std::env::var_os("OPENAI_API_KEY");
+    let prev_custom = std::env::var_os("MY_CUSTOM_TOKEN");
     std::env::set_var("OPENAI_API_KEY", "sk-secret-test");
     std::env::set_var("MY_CUSTOM_TOKEN", "tok-secret-test");
     let cleaned = cfg.clean_env();
+    match prev_openai {
+        Some(v) => std::env::set_var("OPENAI_API_KEY", v),
+        None => std::env::remove_var("OPENAI_API_KEY"),
+    }
+    match prev_custom {
+        Some(v) => std::env::set_var("MY_CUSTOM_TOKEN", v),
+        None => std::env::remove_var("MY_CUSTOM_TOKEN"),
+    }
     let keys: BTreeSet<String> = cleaned
         .iter()
         .filter_map(|(k, _)| k.to_str().map(str::to_string))
@@ -268,6 +295,12 @@ fn layout_and_pathutil_block_escape_even_for_missing_file() {
     assert!(resolve_feedback_path(&repo, "../outside/feedback.jsonl", None).is_err());
     assert!(resolve_feedback_path(&repo, "/abs/feedback.jsonl", None).is_err());
     assert!(resolve_feedback_path(&repo, "~/feedback.jsonl", None).is_err());
+    #[cfg(unix)]
+    {
+        let link = repo.join("dangling_feedback.jsonl");
+        std::os::unix::fs::symlink(outside.join("nonexistent.jsonl"), &link).unwrap();
+        assert!(resolve_feedback_path(&repo, "dangling_feedback.jsonl", None).is_err());
+    }
     assert!(safe_segment("../bad", "key").is_err());
     assert!(safe_segment("ok_key_1", "key").is_ok());
 
@@ -422,6 +455,15 @@ fn indexfile_reads_json_fixtures_camelcase_and_streaming_protobuf() {
     )
     .unwrap();
     assert!(resolve_scip_paths(&idx_dir).is_err());
+
+    fs::write(idx_dir.join("meta.json"), r#"{invalid json"#).unwrap();
+    assert!(resolve_scip_paths(&idx_dir).is_err());
+
+    // 声明 200MB 长度的损坏二进制 protobuf 必须返回 Err 而非 OOM
+    let mut huge = Vec::new();
+    encode_varint((2 << 3) | 2, &mut huge);
+    encode_varint(200 * 1024 * 1024, &mut huge);
+    assert!(decode_scip_binary_bytes(&huge).is_err());
 }
 
 #[test]

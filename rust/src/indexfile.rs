@@ -18,6 +18,9 @@ use crate::pathutil::{is_within_root, realpath_like};
 /// 大仓请直接喂给二进制 `index.scip`（流式读取无此上限）。
 pub const LARGE_JSON_INDEX: u64 = 256 * 1024 * 1024;
 
+/// 单个 Protobuf `Document` 允许的最大字节数（128 MiB），防止损坏/恶意 `.scip` 声明超大长度导致 OOM。
+pub const MAX_DOCUMENT_BYTES: u64 = 128 * 1024 * 1024;
+
 #[derive(Debug)]
 pub struct IndexError(pub String);
 
@@ -154,14 +157,6 @@ fn read_varint<R: BufRead>(reader: &mut R) -> Result<Option<u64>, IndexError> {
     }
 }
 
-fn read_exact_vec<R: Read>(reader: &mut R, len: u64) -> Result<Vec<u8>, IndexError> {
-    let cap = usize::try_from(len)
-        .map_err(|_| IndexError(format!("Protobuf 字段长度超出平台上限：{len}")))?;
-    let mut buf = vec![0u8; cap];
-    reader.read_exact(&mut buf)?;
-    Ok(buf)
-}
-
 fn skip_exact<R: BufRead>(reader: &mut R, mut remaining: u64) -> Result<(), IndexError> {
     while remaining > 0 {
         let avail = reader.fill_buf()?;
@@ -208,10 +203,23 @@ impl<R: BufRead> ScipBinaryDocIter<R> {
                     let Some(len) = read_varint(&mut self.reader)? else {
                         return Err(IndexError("Protobuf Document 长度被截断".to_string()));
                     };
+                    if len > MAX_DOCUMENT_BYTES {
+                        return Err(IndexError(format!(
+                            "Protobuf Document 长度 {len} 超过安全上限 {MAX_DOCUMENT_BYTES} 字节"
+                        )));
+                    }
                     let cap = usize::try_from(len)
                         .map_err(|_| IndexError(format!("Document 长度过大：{len}")))?;
-                    self.doc_buf.resize(cap, 0);
-                    self.reader.read_exact(&mut self.doc_buf)?;
+                    self.doc_buf.clear();
+                    self.doc_buf
+                        .try_reserve_exact(cap)
+                        .map_err(|e| IndexError(format!("Document 缓冲分配失败：{e}")))?;
+                    let read_n = (&mut self.reader)
+                        .take(len)
+                        .read_to_end(&mut self.doc_buf)?;
+                    if (read_n as u64) != len {
+                        return Err(IndexError("Protobuf Document 内容被意外截断".to_string()));
+                    }
                     let doc = ScipDocument::decode(self.doc_buf.as_slice())
                         .map_err(|e| IndexError(format!("Protobuf Document 解码失败：{e}")))?;
                     return Ok(Some(doc));
@@ -325,29 +333,33 @@ pub fn iter_documents(path: &Path) -> Result<ScipDocIter, IndexError> {
 pub fn resolve_scip_paths(index_dir: &Path) -> Result<Vec<PathBuf>, IndexError> {
     let meta_path = index_dir.join("meta.json");
     if meta_path.is_file() {
-        if let Ok(text) = std::fs::read_to_string(&meta_path) {
-            if let Ok(meta) = serde_json::from_str::<IndexMeta>(&text) {
-                if !meta.scip_files.is_empty() {
-                    let real_root = realpath_like(index_dir)?;
-                    let mut out = Vec::with_capacity(meta.scip_files.len());
-                    for rel in meta.scip_files {
-                        if rel.is_empty() || Path::new(&rel).is_absolute() {
-                            return Err(IndexError(format!(
-                                "meta.json 中的 scip_files 含非法路径：{rel:?}"
-                            )));
-                        }
-                        let full = index_dir.join(&rel);
-                        let real_full = realpath_like(&full)?;
-                        if !is_within_root(&real_root, &real_full) || !real_full.is_file() {
-                            return Err(IndexError(format!(
-                                "meta.json 中的 scip_files 越界或不存在：{rel:?}"
-                            )));
-                        }
-                        out.push(real_full);
-                    }
-                    return Ok(out);
+        let text = std::fs::read_to_string(&meta_path)
+            .map_err(|e| IndexError(format!("读不到 {}：{e}", meta_path.display())))?;
+        let meta: IndexMeta = serde_json::from_str(&text).map_err(|e| {
+            IndexError(format!(
+                "meta.json 不是合法 JSON：{}（{e}）",
+                meta_path.display()
+            ))
+        })?;
+        if !meta.scip_files.is_empty() {
+            let real_root = realpath_like(index_dir)?;
+            let mut out = Vec::with_capacity(meta.scip_files.len());
+            for rel in meta.scip_files {
+                if rel.is_empty() || Path::new(&rel).is_absolute() {
+                    return Err(IndexError(format!(
+                        "meta.json 中的 scip_files 含非法路径：{rel:?}"
+                    )));
                 }
+                let full = index_dir.join(&rel);
+                let real_full = realpath_like(&full)?;
+                if !is_within_root(&real_root, &real_full) || !real_full.is_file() {
+                    return Err(IndexError(format!(
+                        "meta.json 中的 scip_files 越界或不存在：{rel:?}"
+                    )));
+                }
+                out.push(real_full);
             }
+            return Ok(out);
         }
     }
     let bin = index_dir.join("index.scip");
@@ -359,9 +371,4 @@ pub fn resolve_scip_paths(index_dir: &Path) -> Result<Vec<PathBuf>, IndexError> 
         return Ok(vec![json]);
     }
     Ok(Vec::new())
-}
-
-/// 辅助：测试或调用方编码单个 varint + length-delimited 字段。
-pub fn read_raw_bytes<R: Read>(reader: &mut R, len: u64) -> Result<Vec<u8>, IndexError> {
-    read_exact_vec(reader, len)
 }
