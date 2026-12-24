@@ -6,19 +6,39 @@
 ## 这是什么
 
 `divergence`（命令 `dv`）：找「同一条业务规则被多处各写一份」的代码，把候选交给材料包 +
-模型/人判断，按提交存档并做两期对比。Python ≥ 3.9，零必需依赖。
+模型/人判断，按提交存档并做两期对比。
+
+**交付架构（Rust-First）**：
+- **主干交付为 Rust 单二进制 `dv`**（`rust/`）：静态编译 `tree-sitter`、原生流式二进制 `.scip`
+  Protobuf 解码、内置 `auto` 多语言索引适配器，零外部运行时与 Go `scip` CLI 依赖；
+  Phase 4 通过 GitHub Releases 分发多平台预编译二进制。
+- **Python（`src/divergence/`）同仓保留为算法快速验证台**：与 Rust 对齐同一原生二进制
+  `index.scip` 流水线，不再背负「零必需依赖」交付包袱；跨语言仅共享声明式规范
+  `src/divergence/spec/*.json`（Rust 编译期 `include_str!` 内嵌）与离线 `.scip` 样本夹具。
 
 ```bash
+# Rust 单二进制（主干交付）
+cargo build --release --manifest-path rust/Cargo.toml --locked
+cargo fmt --manifest-path rust/Cargo.toml --check
+cargo clippy --manifest-path rust/Cargo.toml --all-targets --locked -- -D warnings
+cargo test --manifest-path rust/Cargo.toml --locked
+
+# Python 算法验证台
 PYTHONPATH=src python3 -m divergence --help
 PYTHONPATH=src python3 -m unittest discover -s tests -t .     # 必须全绿
 ```
 
 ## 分层与模块（详见 docs/architecture.md）
 
+Python 算法验证台（`src/divergence/`）：
 - L0 内核：`protocol params scipdesc model layout config log indexfile jsonio langs files`
 - L1 产出：`algorithms/* dataset profiles adapters/* typedecl`
 - L2 阶段：`bundle judge store diff render settings bench`
 - L3 编排：`pipeline cli doctor __main__`
+
+Rust 单二进制主干（`rust/src/`）：
+- L0 内核：`protocol langs scipdesc model pathutil config layout indexfile`
+- 引擎与适配器：`dataset ast_engine algo/{samename,fieldset,ast_shape,overlap} profiles typedecl bundle adapters/* scan main`
 
 ## 入口速查（只改这里）
 
@@ -37,6 +57,7 @@ PYTHONPATH=src python3 -m unittest discover -s tests -t .     # 必须全绿
 | 改候选/快照结构 | `protocol.VERSIONS` + `algorithms/contract.py` / `store.py` + 协议文档 + 测试 |
 | 基准口径 | `bench.py`（固定 seed、离线、只读索引） |
 | 门禁/评审规则 | 规则写 `AGENTS.md` + `docs/architecture.md` + `tests/test_architecture.py`（并在 `tests/test_guardrails.py` 补注入用例）；规则编号/执行点改 `AGENTS.md` + `tests/test_invariants.py`；`scripts/` 只调用测试，不自带规则 |
+| Rust 单二进制代码与 lint | `rust/src/*`、`rust/tests/*`、`rust/rustfmt.toml`、`rust/clippy.toml`、`rust/Cargo.toml`（禁 `unsafe`，`lib.rs` 禁 `unwrap`/`expect`/`print_stdout`/`print_stderr`） |
 
 ## 不许做（测试会红）
 
@@ -88,6 +109,10 @@ sh scripts/ci.sh                    # 自动分级（fast/full/deep），本地�
 python3 scripts/gate.py --force deep  # 改到高风险路径/发版前手动跑满（含 bench smoke、自检）
 python3 scripts/self_check.py       # 改到被扫描路径时：基线外的新候选要么修代码，
                                     # 要么确认后在提交里说明并 --update-baseline
+# 若改动涉及 rust/、src/divergence/spec/ 或离线 .scip 夹具：
+cargo fmt --manifest-path rust/Cargo.toml --check
+cargo clippy --manifest-path rust/Cargo.toml --all-targets --locked -- -D warnings
+cargo test --manifest-path rust/Cargo.toml --locked
 ```
 
 本地启用 hook：`git config core.hooksPath .githooks`（pre-commit 拦截 + pre-push 禁推 main；

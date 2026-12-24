@@ -1,5 +1,4 @@
 """测试共用：把 fixture 拷成临时 git 仓库、造索引、调 CLI。"""
-import json
 import os
 import shutil
 import subprocess
@@ -61,13 +60,17 @@ def make_index(files):
 
 
 def copy_tiny(dest, index=None):
-    """把 fixture 源码 + 索引拷成一个临时 git 仓库，返回 repo 路径。"""
+    """把 fixture 源码 + 二进制索引拷成一个临时 git 仓库，返回 repo 路径。"""
+    from divergence.indexfile import encode_scip_index
+
     os.makedirs(dest, exist_ok=True)
     shutil.copytree(os.path.join(FIXTURE, "src"), os.path.join(dest, "src"))
-    shutil.copyfile(os.path.join(FIXTURE, "index.json"), os.path.join(dest, "index.json"))
     if index is not None:
-        with open(os.path.join(dest, "index.json"), "w", encoding="utf-8") as fh:
-            json.dump(index, fh, ensure_ascii=False)
+        raw = encode_scip_index(index.get("documents") or [])
+        with open(os.path.join(dest, "index.scip"), "wb") as fh:
+            fh.write(raw)
+    else:
+        shutil.copyfile(os.path.join(FIXTURE, "index.scip"), os.path.join(dest, "index.scip"))
     with open(os.path.join(dest, ".gitignore"), "w", encoding="utf-8") as fh:
         fh.write(".divergence/\n")
     subprocess.run(["git", "init", "-q"], cwd=dest, check=True)

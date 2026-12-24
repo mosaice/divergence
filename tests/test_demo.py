@@ -93,7 +93,7 @@ class DemoTest(unittest.TestCase):
 
     def test_shop_bench_baseline(self):
         shop = os.path.join(ROOT, "examples", "shop")
-        p = dv(shop, "bench", "--repo", shop, "--index", os.path.join(shop, "scip.json"),
+        p = dv(shop, "bench", "--repo", shop, "--index", os.path.join(shop, "index.scip"),
                "--json", "--quiet")
         self.assertEqual(p.returncode, 0, p.stderr)
         report = json.loads(p.stdout)

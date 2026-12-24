@@ -65,7 +65,7 @@ def prepare(cases, cache=DEFAULT_CACHE, only=None, log=None):
             continue
         repo, sha = c["repo"], c["commit"]
         cdir = _cache_dir(cache, repo, sha)
-        if os.path.isfile(os.path.join(cdir, "scip.json")):
+        if os.path.isfile(os.path.join(cdir, "index.scip")):
             out.append({"case": c["commit"][:8], "status": "cached"})
             continue
         work = _work_repo(repo); blob = _blob_repo(repo)
@@ -100,10 +100,10 @@ def prepare(cases, cache=DEFAULT_CACHE, only=None, log=None):
             tmp = tempfile.mkdtemp(prefix="dv_hist_")
             try:
                 ad.build(work, tmp, cfg, log or Logger(quiet=True))
-                scip = os.path.join(tmp, "scip.json")
+                scip = os.path.join(tmp, "index.scip")
                 if not os.path.isfile(scip):
-                    raise RuntimeError("adapter 没产出 scip.json")
-                shutil.copyfile(scip, os.path.join(cdir, "scip.json"))
+                    raise RuntimeError("adapter 没产出 index.scip")
+                shutil.copyfile(scip, os.path.join(cdir, "index.scip"))
             finally:
                 shutil.rmtree(tmp, ignore_errors=True)
             elapsed = round(time.time() - t0, 1)
@@ -138,7 +138,7 @@ def evaluate(cases, cache=DEFAULT_CACHE, log=None):
     for c in cases:
         repo, sha = c["repo"], c["commit"]
         cdir = _cache_dir(cache, repo, sha)
-        scip = os.path.join(cdir, "scip.json")
+        scip = os.path.join(cdir, "index.scip")
         if not os.path.isfile(scip):
             results.append({**{k: c[k] for k in ("repo", "commit", "date", "subject")},
                             "status": "missing_cache", "rank": None})

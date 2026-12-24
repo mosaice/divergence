@@ -26,16 +26,16 @@ class Dataset(object):
     `lines(path)` 只读源码行（读不到返回 None；带缓存）；算法不直接碰文件系统。
     """
 
-    __slots__ = ("scip_json", "_kept", "repo", "_cache")
+    __slots__ = ("scip_path", "_kept", "repo", "_cache")
 
-    def __init__(self, scip_json, kept, repo=None):
-        self.scip_json = scip_json
+    def __init__(self, scip_path, kept, repo=None):
+        self.scip_path = scip_path
         self._kept = kept
         self.repo = repo
         self._cache = OrderedDict()
 
     def documents(self):
-        return indexfile.iter_documents(self.scip_json)
+        return indexfile.iter_documents(self.scip_path)
 
     def kept(self, path):
         return bool(self._kept(path))

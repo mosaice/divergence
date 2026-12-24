@@ -12,7 +12,7 @@
 
 ```
 src/divergence/scipdesc.py        SCIP 符号描述符语法（纯函数，跨语言共享）
-src/divergence/dataset.py         算法输入：Dataset(scip_json, kept, repo=None) / ListDataset(docs, kept, ...)
+src/divergence/dataset.py         算法输入：Dataset(scip_path, kept, repo=None) / ListDataset(docs, kept, ...)
 src/divergence/algorithms/
   __init__.py                     注册表 name@version、resolve、impl_sha
   contract.py                     输出格式校验：normalize_group / validate_candidate
@@ -106,7 +106,7 @@ def run(self, groups, params):
  "key": "933eaa169efe2ff0",           // 稳定身份：成员「文件:名字」集合的 sha1 前 16 位
  "layers": ["fieldset", "samename"],  // sources 里 name 去重后的顺序
  "sources": [                         // 每个参与算法：名字+版本+层内分数+证据
-   {"kind": "layer", "name": "fieldset", "version": 4,
+   {"kind": "layer", "name": "fieldset", "version": 7,
     "score": 1.0, "evidence": "fields:heightTwips,heightRule;literals:num:12700,num:9525"},
    {"kind": "layer", "name": "samename", "version": 1,
     "score": 0.6667, "evidence": "name:rowHeightPx;files:3"}],
@@ -142,7 +142,7 @@ def run(self, groups, params):
 ## 3. 版本（`name@version`）与实现指纹
 
 - 注册表 key = `(kind, name, version)`；选择：配置/CLI 写
-  `{"name": "fieldset", "version": 6}`；**不写 version 取该 name 的当前版本**。
+  `{"name": "fieldset", "version": 7}`；**不写 version 取该 name 的当前版本**。
   未知 name / 未知 version / 非对象、带未知字段 → `AlgorithmError`（列出可用项）。
 - **内置算法只注册当前版本**：不保留旧版本文件/注册/兼容开关；`version` 字段仍写进
   fingerprint、快照与 `diff` 可比性，用来识别「行为版本不同 → 不可比」。
@@ -204,7 +204,7 @@ Spec(type, default, min=None, max=None, choices=None, doc="")   # params.py（L0
 {
   "layers": [
     {"name": "samename"},
-    {"name": "fieldset", "version": 6, "params": {"top": 5000}}
+    {"name": "fieldset", "version": 7, "params": {"top": 5000}}
   ],
   "merge": {"name": "overlap", "params": {"cross_layer_overlap_min": 0.6}},
   "bundle": {"context": 20},
@@ -246,7 +246,7 @@ CLI 覆盖（不走配置文件也方便试）：`dv scan --layers fieldset@7,sa
 ## 7. 基准 `dv bench`
 
 ```bash
-dv bench --repo R --index path/to/scip.json [--layers samename@1,fieldset@7] \
+dv bench --repo R --index path/to/index.scip [--layers samename@1,fieldset@7] \
          [--clones 24] [--seed 0] [--out bench.json] [--json]
 ```
 

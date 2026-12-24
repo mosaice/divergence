@@ -5,7 +5,7 @@
 
     <repo>/.divergence/
       work/
-        10-index/       scip.json + meta.json          ← 适配器产出
+        10-index/       index.scip + meta.json         ← 适配器产出（二进制 SCIP）
         20-layers/<name>@<版本>/ 各算法 diagnostics.json + artifacts（merge 为 merge-<name>@<版本>）
         30-candidates/  candidates.jsonl + candidates.tsv
         40-bundles/     <key>.md … + bundles.json     ← 判断方的唯一输入（按稳定 key）
@@ -69,8 +69,8 @@ class Layout(object):
 
     # ---- 具体文件 ----
     @property
-    def scip_json(self):
-        return os.path.join(self.index_dir, "scip.json")
+    def scip_bin(self):
+        return os.path.join(self.index_dir, "index.scip")
 
     @property
     def index_meta(self):

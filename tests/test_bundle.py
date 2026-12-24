@@ -25,7 +25,7 @@ class BundleTest(unittest.TestCase):
 
     def _type_index(self):
         return typedecl.build(
-            self.repo, os.path.join(self.repo, "index.json"),
+            self.repo, os.path.join(self.repo, "index.scip"),
             ["src/panel.ts", "src/rules.ts", "src/extra.ts"], Config().kept)
 
     def _cand(self, cid="c001", key="0123456789abcdef"):
@@ -99,7 +99,7 @@ class BundleTest(unittest.TestCase):
         self.assertEqual(h["aaaaaaaaaaaaaaaa"], h2["aaaaaaaaaaaaaaaa"])
 
     def test_scan_writes_bundle_by_key(self):
-        p = dv(self.repo, "scan", "--index", "index.json", "--json")
+        p = dv(self.repo, "scan", "--index", "index.scip", "--json")
         self.assertEqual(p.returncode, 0, p.stderr)
         info = json.loads(p.stdout)
         self.assertEqual(info["candidates"], 1)
@@ -118,7 +118,7 @@ class BundleTest(unittest.TestCase):
         self.assertIn("## 类型定义", text)
 
     def test_scan_flags_no_types_and_limit(self):
-        p = dv(self.repo, "scan", "--index", "index.json", "--no-types", "--bundles", "1",
+        p = dv(self.repo, "scan", "--index", "index.scip", "--no-types", "--bundles", "1",
                "--json")
         self.assertEqual(p.returncode, 0, p.stderr)
         bdir = os.path.join(self.repo, ".divergence", "work", "40-bundles")

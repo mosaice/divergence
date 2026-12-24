@@ -27,11 +27,16 @@ return Math.round(base * (region === "CN"    return Math.round(base * (region ==
 
 `subtotal=100, region=US` → cart/invoice compute **8**, checkout computes **13**. No test fails; a customer's checkout page is 5 units off.
 
-## Three commands
+## Quick start
 
 ```bash
-pip install -e .        # Python >= 3.9, zero required dependencies
-dv demo                 # offline end-to-end (run from a source repo checkout)
+# Primary deliverable: Rust single-binary dv (statically compiled tree-sitter + native binary .scip)
+cargo build --release --manifest-path rust/Cargo.toml --locked
+./rust/target/release/dv scan --repo .     # auto-detects Rust/Python/TS indexers, outputs index.scip
+
+# Python algorithm validation workbench (same native binary .scip pipeline)
+pip install -e .
+dv demo                     # offline end-to-end (run from a source repo checkout)
 dv demo --keep ./demo-out   # keep the demo repo: cd demo-out && dv report --format md
 ```
 
@@ -67,7 +72,7 @@ dv judge --endpoint http://localhost:11434/v1 --model qwen2.5-coder:7b
 dv snapshot && dv report --format md     # freeze per commit; compare any two snapshots with dv diff
 ```
 
-(`dv doctor` checks the toolchain; any SCIP JSON works via `dv scan --index file.json`, so non-TS languages only need an indexer. `dv bench` measures candidate-algorithm recall offline; `dv eval --labels file.jsonl` measures real-label precision on a snapshot.)
+(`dv doctor` checks the toolchain; any binary SCIP index works via `dv scan --index index.scip`, so non-TS languages only need an indexer — no Go `scip` CLI required. `dv bench` measures candidate-algorithm recall offline; `dv eval --labels file.jsonl` measures real-label precision on a snapshot.)
 
 ## Why it is designed this way
 
@@ -89,19 +94,20 @@ More: [design rationale & adoption guide](docs/guide.md) · [architecture](docs/
 
 ## Limitations
 
-- **TS/JS, Python, and Rust supported (`auto` polyglot detection)**: default `adapter.name = "auto"` and `index.profile = "auto"` detect `scip-typescript`, `scip-python`, and `scip-rust` (`rust-analyzer scip`, verified end-to-end on `tiny_rs`) from kept source files and merge multi-adapter indexes; any other SCIP indexer can be fed via `prebuilt` (`--index file.json`).
+- **TS/JS, Python, and Rust supported (`auto` polyglot detection)**: default `adapter.name = "auto"` and `index.profile = "auto"` detect `scip-typescript`, `scip-python`, and `scip-rust` (`rust-analyzer scip`, verified end-to-end on `tiny_rs` with zero-config Rust `dv scan`) from kept source files and merge multi-adapter binary `index.scip` files; any other SCIP indexer can be fed via `prebuilt` (`--index index.scip`).
 - **Candidate generation is a queue, not truth**: `samename` misses renamed copies; `fieldset` misses rules without shared field/literal signals; thresholds (`top`, `max_group`, `cross_layer_overlap_min`, …) can trim low-score candidates. On 6 open-source repos, top-10 precision from independent agent double-annotation (not human double-blind) was 13/60 (21.67%); see [`docs/eval.md`](docs/eval.md).
 - **The AI judgement is advisory**: it can over-flag parallel implementations on negative-heavy samples; keep AI review in `shadow` mode and review high-confidence forks by hand.
 - **Demo runs from source checkout**: `dv demo` reads `examples/shop` and `examples/edge` from the repository checkout (use `pip install -e .`).
 - **Benchmarks are small**: `dv bench` plants 5 synthetic mutation families (`copy` / `rename` / `rename_fields` / `const_change` / `rename_fields_const`) for regression, not as proof of real-world recall.
 - **No auto-fix & no legacy compatibility**: formats are versioned (`protocol.VERSIONS`); structure/behavior changes bump versions instead of migrating old data.
 
-## Quality gates (all free, zero dependencies)
+## Quality gates
 
-- **pre-commit hook**: compile staged files + architecture fitness + guardrail mutation tests + invariant numbering (~1 s).
+- **pre-commit hook**: compile staged `.py` + architecture fitness + guardrail mutation tests + invariant numbering (~1 s), plus `cargo fmt --check` & `cargo clippy` when `rust/` files are staged.
 - **`sh scripts/ci.sh`**: tiered gate (`fast` / `full` / `deep`) by changed paths; `deep` runs all tests, CLI smoke, bench smoke, and the Python self-check when its tools are available.
-- **Python self-check** (`python3 scripts/self_check.py`): `scip-python` indexes this repo, scans for candidates and compares against a baseline — runs in CI (`self-check` job) and in `deep` gate. See [`docs/self-check.md`](docs/self-check.md).
-- **CI (GitHub Actions)**: same entry point on Python 3.9 / 3.12 / 3.13; optional AI review on PRs (shadow mode).
+- **Rust gate**: `cargo fmt --check`, `cargo clippy --all-targets --locked -- -D warnings` (strict `rustfmt.toml` / `clippy.toml`, `unsafe_code = "forbid"`), and `cargo test --locked`.
+- **Python self-check** (`python3 scripts/self_check.py`): `scip-python` indexes this repo directly into binary `index.scip`, scans for candidates and compares against a baseline — runs in CI (`self-check` job) and in `deep` gate. See [`docs/self-check.md`](docs/self-check.md).
+- **CI (GitHub Actions)**: Python 3.9 / 3.12 / 3.13 gate, `ruff` + `basedpyright` lint, `self-check`, and `rust` job; optional AI review on PRs (shadow mode).
 - **Rules have one source**: `AGENTS.md` + `docs/architecture.md` + `tests/test_architecture.py` (with mutation tests proving each rule fires).
 
 See [`docs/workflow.md`](docs/workflow.md).

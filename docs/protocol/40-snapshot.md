@@ -54,7 +54,7 @@ forks.json.gz   这期所有候选条目（含 AI 判断与人工结论）
  "key": "933eaa169efe2ff0",
  "cid": "c001",
  "layers": ["fieldset", "samename"],
- "sources": [{"kind": "layer", "name": "fieldset", "version": 5,
+ "sources": [{"kind": "layer", "name": "fieldset", "version": 7,
               "score": 1.0, "evidence": "fields:heightTwips,heightRule"},
              {"kind": "layer", "name": "samename", "version": 1,
               "score": 0.6667, "evidence": "name:rowHeightPx;files:3"}],

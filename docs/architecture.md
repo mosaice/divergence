@@ -18,7 +18,7 @@
 4. **演进优先、不背兼容包袱**：数据带命名版本（`protocol.VERSIONS`），算法带行为版本
    与实现指纹；不写旧格式迁移代码、不保留旧算法实现，结构/行为变了就升版本、旧数据不再混算。
 5. **可复核**：任何结论都能追到「哪份材料包（`bundle_sha`）+ 哪个算法@版本 + 哪个模型/哪个人」。
-6. **小而稳**：Python ≥ 3.9，零必需依赖；**对 agent 友好**：单一来源、显式入口、可执行约束。
+6. **Rust 单二进制主干 + Python 验证台**：主干交付为 **Rust 单二进制 `dv`**（`rust/`，静态编译 `tree-sitter`、原生流式二进制 `.scip` 解码、内置 `auto` 适配器）；Python（`src/divergence/`）同仓保留为算法快速验证台，复用同一二进制 `index.scip` 协议，不再背负「零必需依赖」交付包袱。**对 agent 友好**：单一来源、显式入口、可执行约束。
 
 ## 2. 分层（事实，也是规定）
 
@@ -70,8 +70,8 @@ cli ─┬─ pipeline ─┬─ adapters ── indexfile
 | `model.py` | 成员串 `文件:起-止:名字` 解析/格式化、稳定 `key`、重叠率、`cid` |
 | `layout.py` | `.divergence/` 下所有路径的唯一拼装处（含按 key 命名的材料包/判断路径、`eval/labels.jsonl`） |
 | `config.py` | `DEFAULTS` 唯一来源（**只含选择/口径/运营项，不含算法参数默认值**）、加载、`kept(path)`、`with_overrides` |
-| `jsonio.py` / `indexfile.py` / `langs.py` / `log.py` / `files.py` | JSON(L) 读写 / SCIP 读取（ijson 可选回退，支持多文件流式读取与 `resolve_scip_paths` 越界校验）/ 跨语言规范与纯词法内核（读 `spec/languages.json`、`spec/ast_ir.json`，提供扩展名映射、围栏语言、Rust 词法与数值解析辅助）/ stderr 日志 / 源码按行读取 |
-| `dataset.py` | 算法输入：`Dataset(scip_json, kept, repo=None)`、`ListDataset(docs, kept, repo=None, sources=None)`（含只读源码行 `lines(path)`） |
+| `jsonio.py` / `indexfile.py` / `langs.py` / `log.py` / `files.py` | JSON(L) 读写 / 原生二进制 `.scip` Protobuf 流式解码与合并（`MAX_DOCUMENT_BYTES = 128 MiB`、支持 `merge_scip_files` 与 `resolve_scip_paths` 越界校验）/ 跨语言规范与纯词法内核（读 `spec/languages.json`、`spec/ast_ir.json`，提供扩展名映射、围栏语言、Rust 词法与数值解析辅助）/ stderr 日志 / 源码按行读取 |
+| `dataset.py` | 算法输入：`Dataset(scip_path, kept, repo=None)`、`ListDataset(docs, kept, repo=None, sources=None)`（含只读源码行 `lines(path)`） |
 | `algorithms/__init__.py` | 版本化注册表：`name@version`、resolve、`impl_sha`、`describe` |
 | `algorithms/contract.py` | 输出格式合同：`normalize_group(s)`、`validate_candidate(s)` |
 | `algorithms/samename/v1.py` | 同名顶层定义层 |
@@ -182,35 +182,35 @@ cli ─┬─ pipeline ─┬─ adapters ── indexfile
 | 改判断字段 / 状态 | `protocol.py` + `judge/__init__.py` + 协议文档 + 测试 + 升 `VERSIONS["judge"]` | 另写一份枚举 |
 | 改候选 / 快照结构 | `protocol.VERSIONS` + `algorithms/contract.py` / `store.py` + 协议文档 + 测试 | 旧快照兼容代码（不写） |
 | 加评估口径 | `bench.py`（固定 seed、离线） | 不要在网络里做 bench |
-| 改/加 demo 示例 | `examples/shop/`（`src/` + `scip.json` + `judge/canned.json`）+ `src/divergence/demo.py`；`tests/test_demo.py` 守离线可跑与示例不失真 |
+| 改/加 demo 示例 | `examples/shop/`（`src/` + `index.scip` + `judge/canned.json`）+ `src/divergence/demo.py`；`tests/test_demo.py` 守离线可跑与示例不失真 |
 
-## 8. 性能与运行时（Python）
+## 8. 运行时与 Rust-First 单二进制主干演进
 
-- 依据（guard-platform 实测）：大仓库成本主要是外部索引器（10–15 分钟）、索引导出
-  （分钟级）与模型调用（~20 秒/组）；Python 候选层是分钟级，不是主瓶颈。
-- Python 侧热点：①多趟流式读 GB 级 `scip.json`；②`fieldset/core.py` 配对计数；
-  ③大仓库 `defined`/`sym_id` 符号集合的内存；④`typedecl` 双趟扫描。
-- 可观测：`scan --json` 与 `work/meta.json` 有 `timings`（index/每算法/merge/bundles/total）、
-  `peak_rss_mb`；`bench` 有每算法耗时与诊断计数。
-- 触发线：候选算法耗时 > 总时长 30%，或扫描 RSS > 索引器内存 ×2，或 `scip.json` > 5 GB
-  且多趟解析主导 → 把**热点算法**（`10-index → 30-candidates`）用 Go/TS 写成小二进制，
-  输出同格式候选文件挂回文件协议；judge/store/diff/render/cli 不动。
-- 换 TS 的远期理由：直接读 SCIP protobuf，省掉 `scip print --json`；运行时基线 Node 22，
-  Bun 只作可选目标。
-
-## 9. Rust-First 单二进制主干演进
-
-项目主干交付方向已切换为 **Rust 单二进制（`rust/`，命令 `dv`）**，Python（`src/divergence/`）
+项目主干交付已切换为 **Rust 单二进制（`rust/`，命令 `dv`）**，Python（`src/divergence/`）
 保留在同仓作为算法快速原型验证台：
 
+- **统一原生二进制 `.scip` 协议**：Rust（`rust/src/indexfile.rs`）与 Python
+  （`src/divergence/indexfile.py`）均直接流式解码原生 Protobuf `.scip` 文件
+  （`MAX_DOCUMENT_BYTES = 128 MiB`），不再调用外部 Go `scip` 二进制或转储 JSON。
 - **跨语言共享边界**：仅共享声明式规范 JSON（`src/divergence/spec/{protocol,languages,ast_ir}.json`，
-  Rust 编译期 `include_str!` 直接内嵌）与离线样本仓（`examples/shop`、`tests/fixtures/tiny_rs`）；
-  不强求 Rust 逐字复刻 Python 语言细节，也不背跨运行时快照兼容包袱。
-- **Phase 1（当前已落地）**：`rust/` L0 内核（`protocol` / `langs` / `scipdesc` / `model` /
-  `pathutil` / `config` / `layout`）+ **一等流式二进制 `.scip` Protobuf 解码器**
-  （`indexfile.rs`，无需 `protoc` 与 `scip` CLI，同时兼容 `.json` 离线 fixture）。
-- **后续阶段**：Phase 2（核心扫描引擎 + 静态编译 `tree-sitter`）→ Phase 3（完整 CLI 闭环）→
-  Phase 4（GitHub Releases 多平台单二进制分发）。
+  Rust 编译期 `include_str!` 直接内嵌）与离线二进制样本仓（`examples/shop/index.scip`、
+  `examples/edge/index.scip`、`tests/fixtures/*/index.scip`）；不背跨运行时快照兼容包袱。
+- **实测性能（本仓库 `release` 8.3 MB 单二进制）**：Rust 二进制 `index.scip` 扫描
+  **48 ms / 20.9 MB RSS（81 候选）**，对比旧 Python `scip.json` **630 ms / 136.7 MB RSS（77 候选）**，
+  提速 **12.6×**、内存降低 **6.6×**，对 Python 候选召回 **77/77（100%）**。
+- **已落地阶段**：
+  - **Phase 1**：`rust/` L0 内核（`protocol` / `langs` / `scipdesc` / `model` / `pathutil` /
+    `config` / `layout`）+ 原生流式二进制 `.scip` 解码器。
+  - **Phase 2**：核心扫描引擎 + `rayon` 并行 + 静态编译 `tree-sitter-{python,javascript,typescript,rust}`
+    + `dataset` / `ast_engine` / `algo/{samename,fieldset,ast_shape,overlap}` / `profiles` /
+    `typedecl` / `bundle` / `scan` / `dv scan`。
+  - **Phase 3A（当前）**：全仓全面切换纯二进制 `.scip`（移除 JSON 索引回退、外部 `scip`
+    命令行与 `ijson`），并落地 Rust `adapters/`（`auto` 多语言自动探测 + `scip-rust` /
+    `scip-python` / `scip-typescript` / `prebuilt`）与零配置 `dv scan`（已用真实
+    `rust-analyzer scip` 端到端验证通过）。
+- **后续阶段**：Phase 3B（完整 Rust CLI：`judge` / `store` / `verdict` / `snapshot` / `diff` /
+  `report` 含 `--changed` 与 `pr-md` / `doctor` / `demo` / `bench`）→ Phase 4（GitHub Releases
+  多平台单二进制分发）。
 - **Rust Lint 与可读性门禁**：`rust/rustfmt.toml`（`max_width = 100`）、`rust/clippy.toml`
   （`too-many-lines = 120`、`cognitive-complexity = 30`、`too-many-arguments = 7`）、
   `rust/Cargo.toml` `[lints.rust]`（`unsafe_code = "forbid"`）与 `[lints.clippy]`，
@@ -264,4 +264,4 @@ cli ─┬─ pipeline ─┬─ adapters ── indexfile
 - [ ] 新校验放对位置：`index.*` 类型在 `config`，运营项在 `settings.resolve`，算法参数在 `Spec`
 - [ ] 只读命令不创建目录/不写盘；算法异常经 `pipeline` 转 `ScanError`（不泄 traceback）
 - [ ] 协议/文档/`docs/algorithm.md` 同步更新
-- [ ] `PYTHONPATH=src python3 -m unittest discover -s tests -t .` 全过
+- [ ] `PYTHONPATH=src python3 -m unittest discover -s tests -t .` 全过；改动涉及 `rust/` 或 `spec/` 时 `cargo fmt --check`、`cargo clippy --all-targets --locked -- -D warnings`、`cargo test --locked` 全过

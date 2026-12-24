@@ -20,7 +20,7 @@ class BenchTest(unittest.TestCase):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     def _bench(self, *args):
-        return dv(self.repo, "bench", "--index", "index.json", "--quiet", *args)
+        return dv(self.repo, "bench", "--index", "index.scip", "--quiet", *args)
 
     def test_report_structure_and_recall(self):
         p = self._bench("--json")
@@ -81,7 +81,7 @@ class BenchTest(unittest.TestCase):
                           "const_change": 0.6667, "rename_fields_const": 0.6667})
 
     def test_labels_ignore_orphan_and_stale(self):
-        p = dv(self.repo, "scan", "--index", "index.json", "--quiet")
+        p = dv(self.repo, "scan", "--index", "index.scip", "--quiet")
         self.assertEqual(p.returncode, 0, p.stderr)
         lay = Layout(self.repo)
         cand = store.read_candidates(lay)[0]

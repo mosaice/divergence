@@ -62,7 +62,9 @@ fn scan_shop_fixture_end_to_end_and_bundle_invariants() {
     let cfg = Config::default();
     let opts = ScanOptions {
         repo: shop.clone(),
-        index: shop.join("scip.json"),
+        index: Some(shop.join("index.scip")),
+        adapter: None,
+        skip_index: false,
         out_dir: Some(tmp.path().to_path_buf()),
         layers: vec![
             "samename".to_string(),
@@ -100,7 +102,9 @@ fn scan_tiny_rs_fixture_detects_numeric_diff_and_rust_types() {
     let cfg = Config::default();
     let opts = ScanOptions {
         repo: tiny_rs.clone(),
-        index: tiny_rs.join("index.json"),
+        index: Some(tiny_rs.join("index.scip")),
+        adapter: None,
+        skip_index: false,
         out_dir: Some(tmp.path().to_path_buf()),
         layers: vec!["samename".to_string(), "fieldset".to_string()],
         bundle: BundleParams::default(),
@@ -130,7 +134,9 @@ fn scan_is_byte_for_byte_deterministic() {
         &cfg,
         &ScanOptions {
             repo: shop.clone(),
-            index: shop.join("scip.json"),
+            index: Some(shop.join("index.scip")),
+            adapter: None,
+            skip_index: false,
             out_dir: Some(tmp1.path().to_path_buf()),
             layers: vec!["samename".to_string(), "fieldset".to_string()],
             bundle: BundleParams::default(),
@@ -141,7 +147,9 @@ fn scan_is_byte_for_byte_deterministic() {
         &cfg,
         &ScanOptions {
             repo: shop.clone(),
-            index: shop.join("scip.json"),
+            index: Some(shop.join("index.scip")),
+            adapter: None,
+            skip_index: false,
             out_dir: Some(tmp2.path().to_path_buf()),
             layers: vec!["samename".to_string(), "fieldset".to_string()],
             bundle: BundleParams::default(),

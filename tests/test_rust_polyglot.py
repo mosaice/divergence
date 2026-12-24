@@ -1,5 +1,4 @@
 """Rust 语言支持与多语言混合仓库 auto 探测端到端测试。"""
-import json
 import os
 import shutil
 import tempfile
@@ -198,7 +197,7 @@ class PolyglotAutoDetectionTest(unittest.TestCase):
     def test_tiny_rs_fixture_scan_and_typedecl(self):
         repo = os.path.join(self.tmp, "rs_repo")
         shutil.copytree(RS_FIXTURE, repo)
-        cfg = config_mod.Config({"adapter": {"name": "prebuilt", "path": os.path.join(repo, "index.json")}})
+        cfg = config_mod.Config({"adapter": {"name": "prebuilt", "path": os.path.join(repo, "index.scip")}})
         layout = Layout(repo)
         res = pipeline.run_scan(repo, cfg, layout, Logger(quiet=True))
         self.assertEqual(res["candidates"], 1)
@@ -262,9 +261,11 @@ class PolyglotAutoDetectionTest(unittest.TestCase):
                 return "fake=1.0"
 
             def build(self, repo, out_dir, cfg, log):
+                from divergence.indexfile import encode_scip_index
+
                 os.makedirs(out_dir, exist_ok=True)
-                with open(os.path.join(out_dir, "scip.json"), "w", encoding="utf-8") as fh:
-                    json.dump(self._payload, fh)
+                with open(os.path.join(out_dir, "index.scip"), "wb") as fh:
+                    fh.write(encode_scip_index(self._payload.get("documents") or []))
                 m = {"adapter": self.name, "adapter_version": "fake=1.0", "elapsed_sec": 0.1}
                 adapters.write_meta(out_dir, m)
                 return m
@@ -281,7 +282,7 @@ class PolyglotAutoDetectionTest(unittest.TestCase):
             self.assertGreaterEqual(res["candidates"], 1)
             meta = adapters.read_meta(layout.index_dir)
             self.assertEqual(meta["adapter"], "scip-python+scip-rust")
-            self.assertEqual(meta["scip_files"], ["scip-python/scip.json", "scip-rust/scip.json"])
+            self.assertEqual(meta["scip_files"], ["scip-python/index.scip", "scip-rust/index.scip"])
             # 验证 skip_index 复用多子索引
             res2 = pipeline.run_scan(repo, cfg, layout, Logger(quiet=True), skip_index=True)
             self.assertEqual(res2["candidates"], res["candidates"])

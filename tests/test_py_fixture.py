@@ -13,7 +13,7 @@ FIXTURE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "
 def _make_repo(dest):
     os.makedirs(dest, exist_ok=True)
     shutil.copytree(os.path.join(FIXTURE, "src"), os.path.join(dest, "src"))
-    shutil.copyfile(os.path.join(FIXTURE, "index.json"), os.path.join(dest, "index.json"))
+    shutil.copyfile(os.path.join(FIXTURE, "index.scip"), os.path.join(dest, "index.scip"))
     with open(os.path.join(dest, ".gitignore"), "w", encoding="utf-8") as fh:
         fh.write(".divergence/\n")
     import subprocess
@@ -35,7 +35,7 @@ class PyFixtureTest(unittest.TestCase):
     def test_scan_with_py_profile_and_types(self):
         with open(os.path.join(self.repo, "divergence.json"), "w", encoding="utf-8") as fh:
             json.dump({"index": {"profile": "py"}}, fh)
-        p = dv(self.repo, "scan", "--index", "index.json", "--json", "--quiet")
+        p = dv(self.repo, "scan", "--index", "index.scip", "--json", "--quiet")
         self.assertEqual(p.returncode, 0, p.stderr)
         info = json.loads(p.stdout)
         self.assertEqual(info["candidates"], 1)
@@ -52,7 +52,7 @@ class PyFixtureTest(unittest.TestCase):
     def test_no_types_skips_type_section(self):
         with open(os.path.join(self.repo, "divergence.json"), "w", encoding="utf-8") as fh:
             json.dump({"index": {"profile": "py"}, "bundle": {"types": False}}, fh)
-        p = dv(self.repo, "scan", "--index", "index.json", "--quiet", "--json")
+        p = dv(self.repo, "scan", "--index", "index.scip", "--quiet", "--json")
         self.assertEqual(p.returncode, 0, p.stderr)
         bdir = os.path.join(self.repo, ".divergence", "work", "40-bundles")
         names = [n for n in os.listdir(bdir) if n.endswith(".md")]

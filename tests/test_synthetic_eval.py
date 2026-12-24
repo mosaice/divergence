@@ -15,11 +15,11 @@ class SyntheticEvalTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix="dv_synth_")
         self.repo = copy_tiny(os.path.join(self.tmp, "repo"))
-        # tiny 索引放在 work/10-index/scip.json，脚本默认读取该路径
+        # tiny 索引放在 work/10-index/index.scip，脚本默认读取该路径
         os.makedirs(os.path.join(self.repo, ".divergence", "work", "10-index"))
-        shutil.copyfile(os.path.join(self.repo, "index.json"),
+        shutil.copyfile(os.path.join(self.repo, "index.scip"),
                         os.path.join(self.repo, ".divergence", "work", "10-index",
-                                     "scip.json"))
+                                     "index.scip"))
 
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)
@@ -45,7 +45,7 @@ class SyntheticEvalTest(unittest.TestCase):
         self.assertGreater(doc["recall_at"]["10"]["by_variant"]["copy"], 0.0)
 
     def test_missing_index_fails(self):
-        os.remove(os.path.join(self.repo, ".divergence", "work", "10-index", "scip.json"))
+        os.remove(os.path.join(self.repo, ".divergence", "work", "10-index", "index.scip"))
         p = subprocess.run([sys.executable, SCRIPT, "--repo", self.repo],
                            cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                            universal_newlines=True)

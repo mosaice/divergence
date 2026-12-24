@@ -17,7 +17,7 @@ DEFAULTS = {
     "adapter": {
         "name": "auto",
         "toolchain": "",
-        "path": "",               # prebuilt 适配器：现成 SCIP JSON 路径
+        "path": "",               # prebuilt 适配器：现成二进制 index.scip 路径
         "node_heap_mb": 8192,     # 运营旋钮：Node 堆上限
     },
     "index": {

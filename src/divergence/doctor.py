@@ -30,13 +30,6 @@ def check(repo, cfg):
                  "git 在不在（按提交存档要用）"))
 
     try:
-        import ijson  # pyright: ignore[reportMissingImports]  # noqa: F401
-        rows.append(("ijson", True, "已安装（大索引流式读取）"))
-    except ImportError:
-        rows.append(("ijson", None,
-                     "可选：没装也能跑小索引；几 GB 的索引请 pip install 'divergence[fast]'"))
-
-    try:
         from .algorithms import ast_engine
         backends = ast_engine.active_backends()
         if any(v == "tree-sitter" for v in backends.values()):

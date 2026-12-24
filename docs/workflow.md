@@ -1,6 +1,6 @@
 # 质量门禁流程（workflow）
 
-一份**全免费、零第三方依赖**的分层门禁说明：编辑期拦截 → CI 静态门禁 → AI 语义层评审 →
+一份**本地免费运行**的分层门禁说明：编辑期拦截 → CI 静态门禁 → AI 语义层评审 →
 执行验证 → 人工门禁，外加贯穿的规则编号追溯、护栏自测与 reviewer 回归集。
 
 原则：**确定性规则左移并做成硬阻断；LLM 只做语义层建议；规则只有一个来源；
@@ -29,7 +29,8 @@ sh scripts/ci.sh                      # 自动分级跑 L1（与 CI 同一入口
 ### L0 `.githooks/`
 - `pre-commit`：暂存 `.py` 跑 `py_compile`；跑 `tests.test_architecture` +
   `tests.test_guardrails` + `tests.test_invariants`（架构分层/单一来源/护栏自测/规则编号，
-  秒级）。规则不在 hook 里重写：**唯一来源是 `tests/test_architecture.py` + `AGENTS.md`**。
+  秒级）；若暂存了 `rust/` 下文件，额外跑 `cargo fmt --check` 与 `cargo clippy --all-targets --locked -- -D warnings`。
+  规则不在 hook 里重写：**唯一来源是 `tests/test_architecture.py` + `AGENTS.md`**。
 - `pre-push`：禁止直接推送 `refs/heads/main|master`（走功能分支 + PR）。
 - 紧急跳过：`SKIP_HOOKS=1 git commit ...` / `ALLOW_PUSH_MAIN=1 git push ...`
   （PR 模板要求写明原因）。
@@ -48,11 +49,12 @@ python3 scripts/gate.py --changed-from origin/main   # 自动判断（默认 --c
 python3 scripts/gate.py --force deep                 # 手动跑满
 ```
 
-CI（`.github/workflows/ci.yml`）有三个 job：
+CI（`.github/workflows/ci.yml`）有四个 job：
 - `gate`：Python 3.9 / 3.12 / 3.13 矩阵，PR 按 `origin/<base>` 自动分级；push 强制 `deep`；
-- `lint`：Python 3.12 下跑 `ruff check src tests scripts` 与 `basedpyright`（`pyproject.toml` 锁定 `py39` / `pythonVersion = "3.9"` 与 `basic` 模式，核心包仍保持零必需依赖）；
-- `self-check`：通过 pnpm 安装 `@sourcegraph/scip-python@0.6.8` + 下载并校验 SHA-256 的 `scip` v0.10.0，
-  跑 `python3 scripts/self_check.py --quiet`（与 `examples/self-check/baseline.json` 对比）。
+- `lint`：Python 3.12 下跑 `ruff check src tests scripts` 与 `basedpyright`（Python 算法验证台，`pyproject.toml` 锁定 `py39` / `pythonVersion = "3.9"` 与 `basic` 模式）；
+- `self-check`：通过 pnpm 安装 `@sourcegraph/scip-python@0.6.8` 与钉死版本的 Tree-sitter，
+  直接产出二进制 `index.scip` 跑 `python3 scripts/self_check.py --quiet`（与 `examples/self-check/baseline.json` 对比）；
+- `rust`：改动涉及 `rust/`、`src/divergence/spec/`、`tests/fixtures/`、`examples/shop/` 或 `ci.yml` 时跑 `cargo fmt --check`、`cargo clippy --all-targets --locked -- -D warnings` 与 `cargo test --locked`。
 
 ### L2 `scripts/ai_review.py`（AI 语义层，免费）
 只做 LLM 擅长的语义层（架构符合性、意图、重复实现、边界/错误处理），不重复 CI 已兜底的
@@ -90,7 +92,7 @@ python3 scripts/ai_review.py --block             # 升级成阻断（shadow 跑�
 
 ### L2.5 `.github/workflows/divergence-pr.yml`（PR 增量一致性审计，默认 shadow）
 
-改动命中 `src/**` 或 `scripts/**` 时运行：全仓 `scip-python` 扫描（CI 中同步安装钉死版本的 `tree-sitter` 可选依赖）→ 按 `git diff origin/<base>...HEAD` 行区间锚定候选 →（同仓 PR 且配置了 `DV_JUDGE_ENDPOINT`/`DV_JUDGE_MODEL` 或复用 `AI_REVIEW_BASE_URL`/`AI_REVIEW_MODEL` 时）只对命中候选跑 `dv judge --changed` → 输出 `dv report --changed --format pr-md` 并在 PR 上创建/更新同一条 sticky 评论（`<!-- divergence-pr-audit -->`）。未配置模型端点时自动跳过 judge，仅输出按强信号排序的跨文件怀疑清单；全程 `continue-on-error: true` 不拦合入。
+改动命中 `src/**` 或 `scripts/**` 时运行：全仓 `scip-python` 直接产出二进制 `index.scip` 扫描（CI 中同步安装钉死版本的 `tree-sitter` 依赖）→ 按 `git diff origin/<base>...HEAD` 行区间锚定候选 →（同仓 PR 且配置了 `DV_JUDGE_ENDPOINT`/`DV_JUDGE_MODEL` 或复用 `AI_REVIEW_BASE_URL`/`AI_REVIEW_MODEL` 时）只对命中候选跑 `dv judge --changed` → 输出 `dv report --changed --format pr-md` 并在 PR 上创建/更新同一条 sticky 评论（`<!-- divergence-pr-audit -->`）。未配置模型端点时自动跳过 judge，仅输出按强信号排序的跨文件怀疑清单；全程 `continue-on-error: true` 不拦合入。
 
 ### L4 人工门禁
 - PR 模板（`.github/pull_request_template.md`）要求：`scripts/ci.sh` 绿、列出影响的不变量

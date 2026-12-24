@@ -1,21 +1,19 @@
-"""适配器：scip-rust（Rust）。
+"""适配器：scip-rust（Rust，直出二进制 `index.scip`，不再需要外部 `scip` CLI）。
 
-需要两个外部工具：
+需要一个外部工具：
   rust-analyzer（自带 `rust-analyzer scip` 子命令）：`rustup component add rust-analyzer`
-  scip（导出 JSON）：GitHub release 的 `scip` 二进制（放 `<toolchain>/bin/scip` 或 PATH）
 
 支持两种仓库布局：
-- 仓库根目录存在 `Cargo.toml`：直接索引根目录；
+- 仓库根目录存在 `Cargo.toml`：直接索引根目录产出 `index.scip`；
 - 仅子目录存在 `Cargo.toml`（如混合仓里的 `rust/`、`crates/foo/`）：
-  自动发现包含口径内 `.rs` 文件的最小 Cargo 根目录，逐个索引并将 `relative_path`
-  归一化为相对于仓库根的路径后合并导出。
+  自动发现包含口径内 `.rs` 文件的最小 Cargo 根目录，逐个索引并用流式 Protobuf 重写
+  `Document.relative_path` 后合并为单个 `out_dir/index.scip`。
 """
-import json
 import os
 import subprocess
 import time
 
-from ..jsonio import write_json
+from ..indexfile import merge_scip_files
 from ..langs import extensions_for
 from . import (
     _PRUNE_DIRS,
@@ -68,8 +66,7 @@ def _discover_cargo_roots(repo, kept_files=None):
             dirs[:] = sorted(d for d in dirs if d not in _PRUNE_DIRS and not d.startswith("."))
             if "Cargo.toml" in files:
                 roots.add(os.path.realpath(cur_dir))
-                dirs[:] = []  # 不再钻进嵌套 crate，优先用最外层 workspace/crate 根
-    # 去掉被外层 Cargo 根包含的嵌套子目录
+                dirs[:] = []
     ordered = sorted(roots, key=lambda p: (len(p), p))
     minimal = []
     for cand in ordered:
@@ -79,24 +76,10 @@ def _discover_cargo_roots(repo, kept_files=None):
     return minimal
 
 
-def _prefix_documents(scip_json_path, rel_prefix):
-    """把子目录 crate 产出的 `relative_path` 统一补上仓库相对前缀。"""
-    with open(scip_json_path, encoding="utf-8") as fh:
-        data = json.load(fh)
-    docs = data.get("documents") or []
-    prefix = rel_prefix.strip("/").replace(os.sep, "/")
-    if prefix:
-        for doc in docs:
-            rp = (doc.get("relative_path") or "").replace("\\", "/").lstrip("/")
-            if rp and not rp.startswith(prefix + "/"):
-                doc["relative_path"] = prefix + "/" + rp
-    return docs
-
-
 @register
 class ScipRust(Adapter):
     name = "scip-rust"
-    help = "SCIP 索引（Rust）：rust-analyzer scip → scip print --json；需要 rust-analyzer 与 scip"
+    help = "SCIP 索引（Rust）：rust-analyzer scip 直出 index.scip；需要 rust-analyzer"
     extensions = extensions_for("rs")
 
     def detect(self, repo, kept_files):
@@ -105,7 +88,7 @@ class ScipRust(Adapter):
         return bool(_discover_cargo_roots(repo, kept_files))
 
     def available(self, cfg):
-        _idx, _scip, missing = toolchain_bins(cfg, _RS_INDEXER, _RS_REL, _RS_HINT)
+        _idx, _unused, missing = toolchain_bins(cfg, _RS_INDEXER, _RS_REL, _RS_HINT)
         if missing:
             return False, (
                 "缺工具：%s（安装到 PATH，或放到 <toolchain>/bin/ 下）"
@@ -114,21 +97,17 @@ class ScipRust(Adapter):
         return True, ""
 
     def version(self, cfg):
-        idx, scip, _missing = toolchain_bins(cfg, _RS_INDEXER, _RS_REL, _RS_HINT)
-        parts = []
-        for key, cmd in ((_RS_INDEXER, [idx, "--version"]),
-                         ("scip", [scip, "--version"])):
-            try:
-                out = subprocess.run(cmd, env=cfg.env(), stdout=subprocess.PIPE,
-                                     stderr=subprocess.STDOUT, timeout=30).stdout
-                lines = out.decode("utf-8", "replace").strip().splitlines()
-                parts.append("%s=%s" % (key, lines[-1].strip() if lines else "?"))
-            except (OSError, subprocess.SubprocessError):
-                parts.append("%s=?" % key)
-        return "; ".join(parts)
+        idx, _unused, _missing = toolchain_bins(cfg, _RS_INDEXER, _RS_REL, _RS_HINT)
+        try:
+            out = subprocess.run([idx, "--version"], env=cfg.env(), stdout=subprocess.PIPE,
+                                 stderr=subprocess.STDOUT, timeout=30).stdout
+            lines = out.decode("utf-8", "replace").strip().splitlines()
+            return "%s=%s" % (_RS_INDEXER, lines[-1].strip() if lines else "?")
+        except (OSError, subprocess.SubprocessError):
+            return "%s=?" % _RS_INDEXER
 
     def build(self, repo, out_dir, cfg, log):
-        idx, scip, missing = toolchain_bins(cfg, _RS_INDEXER, _RS_REL, _RS_HINT)
+        idx, _unused, missing = toolchain_bins(cfg, _RS_INDEXER, _RS_REL, _RS_HINT)
         if missing:
             raise AdapterError("缺工具：%s" % "、".join(missing))
         kept_files = scan_kept_files(repo, cfg.kept)
@@ -138,30 +117,31 @@ class ScipRust(Adapter):
         t0 = time.time()
         real_repo = os.path.realpath(repo)
         env = cfg.env()
-        scip_json = os.path.join(out_dir, "scip.json")
+        out_scip = os.path.join(out_dir, "index.scip")
         if len(roots) == 1 and roots[0] == real_repo:
-            scip_file = os.path.join(out_dir, "index.scip")
-            run_tool([idx, "scip", ".", "--output", scip_file], repo, env, log, timeout=7200)
-            if not os.path.exists(scip_file):
-                raise AdapterError("rust-analyzer 没有产出 %s" % scip_file)
-            run_tool([scip, "print", "--json", scip_file], repo, env, log,
-                     timeout=3600, stdout_path=scip_json)
+            run_tool([idx, "scip", ".", "--output", out_scip], repo, env, log, timeout=7200)
+            if not os.path.exists(out_scip):
+                raise AdapterError("rust-analyzer 没有产出 %s" % out_scip)
         else:
-            merged_docs = []
+            parts = []
             for i, crate_root in enumerate(roots):
                 rel_prefix = os.path.relpath(crate_root, real_repo).replace(os.sep, "/")
                 if rel_prefix == ".":
                     rel_prefix = ""
-                scip_file = os.path.join(out_dir, "index-%d.scip" % i)
-                part_json = os.path.join(out_dir, "scip-%d.json" % i)
-                run_tool([idx, "scip", ".", "--output", scip_file], crate_root, env, log, timeout=7200)
-                if not os.path.exists(scip_file):
-                    raise AdapterError("rust-analyzer 在 %s 没有产出 %s" % (rel_prefix or ".", scip_file))
-                run_tool([scip, "print", "--json", scip_file], crate_root, env, log,
-                         timeout=3600, stdout_path=part_json)
-                merged_docs.extend(_prefix_documents(part_json, rel_prefix))
-            write_json(scip_json, {"documents": merged_docs})
-        check_scip(scip_json)
+                part_file = os.path.join(out_dir, "part-%d.scip" % i)
+                run_tool([idx, "scip", ".", "--output", part_file], crate_root, env, log, timeout=7200)
+                if not os.path.exists(part_file):
+                    raise AdapterError(
+                        "rust-analyzer 在 %s 没有产出 %s" % (rel_prefix or ".", part_file)
+                    )
+                parts.append((part_file, rel_prefix))
+            merge_scip_files(parts, out_scip)
+            for part_file, _prefix in parts:
+                try:
+                    os.remove(part_file)
+                except OSError:
+                    pass
+        check_scip(out_scip)
         meta = {
             "adapter": self.name,
             "adapter_version": self.version(cfg),

@@ -141,7 +141,7 @@ class LayerRunTest(unittest.TestCase):
         self.tmp = tempfile.mkdtemp(prefix="dv_algo_")
         self.repo = copy_tiny(os.path.join(self.tmp, "repo"))
         self.cfg = Config()
-        self.data = Dataset(os.path.join(self.repo, "index.json"), self.cfg.kept,
+        self.data = Dataset(os.path.join(self.repo, "index.scip"), self.cfg.kept,
                             repo=self.repo)
 
     def tearDown(self):

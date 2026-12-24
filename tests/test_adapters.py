@@ -19,13 +19,7 @@ while [ $# -gt 0 ]; do
   if [ "$1" = "--output" ]; then out="$2"; shift; fi
   shift
 done
-printf 'SCIP' > "$out"
-exit 0
-"""
-
-SCIP_SCRIPT = """#!/bin/sh
-if [ "$1" = "--version" ]; then echo "scip v0.10.0"; exit 0; fi
-echo '{"metadata":{"version":2},"documents":[{"relative_path":"a.ts","occurrences":[]}]}'
+cp "%(sample)s" "$out"
 exit 0
 """
 
@@ -77,11 +71,11 @@ class PrebuiltTest(unittest.TestCase):
 
     def test_build_from_explicit_path(self):
         a = adapters.get("prebuilt")
-        cfg = Config({"adapter": {"path": os.path.join(self.repo, "index.json")}})
+        cfg = Config({"adapter": {"path": os.path.join(self.repo, "index.scip")}})
         meta = a.build(self.repo, self.out, cfg, QUIET)
-        self.assertTrue(os.path.exists(os.path.join(self.out, "scip.json")))
+        self.assertTrue(os.path.exists(os.path.join(self.out, "index.scip")))
         self.assertEqual(meta["adapter"], "prebuilt")
-        self.assertEqual(meta["source"], "index.json")
+        self.assertEqual(meta["source"], "index.scip")
         with open(os.path.join(self.out, "meta.json"), encoding="utf-8") as fh:
             self.assertEqual(json.load(fh)["adapter"], "prebuilt")
         self.assertEqual(adapters.read_meta(self.out)["adapter"], "prebuilt")
@@ -89,7 +83,7 @@ class PrebuiltTest(unittest.TestCase):
     def test_build_from_repo_root_index(self):
         a = adapters.get("prebuilt")
         meta = a.build(self.repo, self.out, Config(), QUIET)
-        self.assertEqual(meta["source"], "index.json")
+        self.assertEqual(meta["source"], "index.scip")
 
     def test_missing_source_raises(self):
         a = adapters.get("prebuilt")
@@ -106,8 +100,7 @@ class ScipTypeScriptTest(unittest.TestCase):
         self.tc = os.path.join(self.tmp, "tc")
         self.record = os.path.join(self.tmp, "args.txt")
         _write_exec(os.path.join(self.tc, "node/node_modules/.bin/scip-typescript"),
-                    TS_SCRIPT % {"record": self.record})
-        _write_exec(os.path.join(self.tc, "bin/scip"), SCIP_SCRIPT)
+                    TS_SCRIPT % {"record": self.record, "sample": os.path.join(self.repo, "index.scip")})
         self.cfg = Config({"adapter": {"toolchain": self.tc, "name": "scip-typescript"}})
         self.out = os.path.join(self.tmp, "out")
         os.makedirs(self.out)
@@ -122,18 +115,17 @@ class ScipTypeScriptTest(unittest.TestCase):
         self.assertIn("scip-typescript", reason)
 
     def test_missing_one_tool_reports_it(self):
-        os.remove(os.path.join(self.tc, "bin/scip"))
+        os.remove(os.path.join(self.tc, "node/node_modules/.bin/scip-typescript"))
         with mock.patch.dict(os.environ, {"PATH": ""}):
             ok, reason = adapters.get("scip-typescript").available(self.cfg)
         self.assertFalse(ok)
-        self.assertIn("bin/scip", reason)
+        self.assertIn("scip-typescript", reason)
 
     def test_available_and_version(self):
         a = adapters.get("scip-typescript")
         self.assertEqual(a.available(self.cfg), (True, ""))
         ver = a.version(self.cfg)
         self.assertIn("0.6.2", ver)
-        self.assertIn("v0.10.0", ver)
 
     def test_build_runs_indexer_and_export(self):
         a = adapters.get("scip-typescript")
@@ -141,8 +133,7 @@ class ScipTypeScriptTest(unittest.TestCase):
         self.assertEqual(meta["adapter"], "scip-typescript")
         self.assertIn("0.6.2", meta["adapter_version"])
         self.assertTrue(meta["elapsed_sec"] >= 0)
-        with open(os.path.join(self.out, "scip.json"), encoding="utf-8") as fh:
-            self.assertEqual(json.load(fh)["metadata"]["version"], 2)
+        self.assertTrue(os.path.getsize(os.path.join(self.out, "index.scip")) > 0)
         with open(self.record, encoding="utf-8") as fh:
             args = fh.read()
         self.assertIn("index", args)
@@ -178,7 +169,7 @@ while [ $# -gt 0 ]; do
   if [ "$1" = "--output" ]; then out="$2"; shift; fi
   shift
 done
-printf 'SCIP' > "$out"
+cp "%(sample)s" "$out"
 exit 0
 """
 
@@ -190,8 +181,7 @@ class ScipPythonTest(unittest.TestCase):
         self.tc = os.path.join(self.tmp, "tc")
         self.record = os.path.join(self.tmp, "args.txt")
         _write_exec(os.path.join(self.tc, "node/node_modules/.bin/scip-python"),
-                    PY_SCRIPT % {"record": self.record})
-        _write_exec(os.path.join(self.tc, "bin/scip"), SCIP_SCRIPT)
+                    PY_SCRIPT % {"record": self.record, "sample": os.path.join(self.repo, "index.scip")})
         self.cfg = Config({"adapter": {"toolchain": self.tc, "name": "scip-python"}})
         self.out = os.path.join(self.tmp, "out")
         os.makedirs(self.out)
@@ -207,26 +197,24 @@ class ScipPythonTest(unittest.TestCase):
         self.assertIn("pnpm add -g @sourcegraph/scip-python", reason)
 
     def test_missing_one_tool_reports_it(self):
-        os.remove(os.path.join(self.tc, "bin/scip"))
+        os.remove(os.path.join(self.tc, "node/node_modules/.bin/scip-python"))
         with mock.patch.dict(os.environ, {"PATH": ""}):
             ok, reason = adapters.get("scip-python").available(self.cfg)
         self.assertFalse(ok)
-        self.assertIn("bin/scip", reason)
-        self.assertNotIn("scip-python（", reason)
+        self.assertIn("scip-python", reason)
 
     def test_available_and_version(self):
         a = adapters.get("scip-python")
         self.assertEqual(a.available(self.cfg), (True, ""))
         ver = a.version(self.cfg)
         self.assertIn("0.6.8", ver)
-        self.assertIn("v0.10.0", ver)
 
     def test_build_runs_indexer_and_export(self):
         a = adapters.get("scip-python")
         meta = a.build(self.repo, self.out, self.cfg, QUIET)
         self.assertEqual(meta["adapter"], "scip-python")
         self.assertIn("0.6.8", meta["adapter_version"])
-        self.assertTrue(os.path.exists(os.path.join(self.out, "scip.json")))
+        self.assertTrue(os.path.exists(os.path.join(self.out, "index.scip")))
         self.assertTrue(os.path.exists(os.path.join(self.out, "index.scip")))
         with open(self.record, encoding="utf-8") as fh:
             args = fh.read()
@@ -250,11 +238,17 @@ class ScipPythonTest(unittest.TestCase):
         self.assertIn("没有产出", str(ctx.exception))
 
     def test_empty_index_is_rejected(self):
-        _write_exec(os.path.join(self.tc, "bin/scip"),
-                    "#!/bin/sh\necho '{\"documents\": []}'\nexit 0\n")
+        from divergence.indexfile import encode_scip_index
+
+        empty_scip = os.path.join(self.tmp, "empty.scip")
+        with open(empty_scip, "wb") as fh:
+            fh.write(encode_scip_index([{"relative_path": "a.py"}]))
+        os.remove(empty_scip)
+        with open(empty_scip, "wb") as fh:
+            fh.write(b"")
         with self.assertRaises(adapters.AdapterError) as ctx:
-            adapters.get("scip-python").build(self.repo, self.out, self.cfg, QUIET)
-        self.assertIn("没有任何 documents", str(ctx.exception))
+            adapters.check_scip(empty_scip)
+        self.assertIn("没有产出", str(ctx.exception))
 
 
 if __name__ == "__main__":

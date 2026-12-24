@@ -215,13 +215,13 @@ def _labels(layout):
 
 
 def _resolve_index_paths(index_path):
-    """接受单个 SCIP JSON 文件，或含 `meta.json` / `scip.json` 的 `10-index/` 目录。"""
+    """接受单个二进制 `.scip` 文件，或含 `meta.json` / `index.scip` 的 `10-index/` 目录。"""
     if not os.path.exists(index_path):
         raise BenchError("索引不存在：%s" % index_path)
     if os.path.isdir(index_path):
         paths = indexfile.resolve_scip_paths(index_path)
         if not paths:
-            raise BenchError("索引目录里找不到合法的 scip.json 或 meta.json[scip_files]：%s" % index_path)
+            raise BenchError("索引目录里找不到合法的 index.scip 或 meta.json[scip_files]：%s" % index_path)
         return paths
     return [index_path]
 

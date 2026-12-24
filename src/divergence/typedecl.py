@@ -189,10 +189,10 @@ class TypeIndex(object):
         return self.refs_in(path, (start_line, 0), hi)
 
 
-def build(repo, scip_json, member_paths, keep, iter_docs=None, log=None, profile=None):
+def build(repo, scip_path, member_paths, keep, iter_docs=None, log=None, profile=None):
     """建索引：成员文件 + type alias 定义文件的 occurrence 才留。"""
     if iter_docs is None:
-        iter_docs = lambda: indexfile.iter_documents(scip_json)  # noqa: E731
+        iter_docs = lambda: indexfile.iter_documents(scip_path)  # noqa: E731
     prof = profile or profiles.get("auto")
     defs = _index_defs(repo, iter_docs, keep, prof, log=log)
     watch = set(member_paths)

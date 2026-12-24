@@ -44,19 +44,13 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Install scip-python (via pnpm) + scip CLI + optional Tree-sitter
+      - name: Install scip-python (via pnpm) + optional Tree-sitter
         run: |
           npm install -g pnpm@12.30.1
           TC="$RUNNER_TEMP/tc"
-          mkdir -p "$TC/node" "$TC/bin"
+          mkdir -p "$TC/node"
           printf '{"private":true}\n' > "$TC/node/package.json"
           (cd "$TC/node" && pnpm add @sourcegraph/scip-python@0.6.8)
-          curl -fsSL https://github.com/sourcegraph/scip/releases/download/v0.10.0/scip-linux-amd64.tar.gz \
-            -o "$RUNNER_TEMP/scip.tar.gz"
-          echo "eeb28ebbff443c01609fb1691809958f3f0c7a8651af689a5bc8560061cd8ab0  $RUNNER_TEMP/scip.tar.gz" \
-            | sha256sum -c -
-          tar xzf "$RUNNER_TEMP/scip.tar.gz" -C "$TC/bin"
-          "$TC/bin/scip" --version
           pip install --no-cache-dir \
             tree-sitter==0.27.0 \
             tree-sitter-python==0.25.0 \
@@ -69,7 +63,7 @@ jobs:
         run: python3 scripts/self_check.py --quiet
 
   lint:
-    # 开发期静态检查（核心包仍保持零必需依赖）
+    # 开发期静态检查（Python 算法验证台）
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4

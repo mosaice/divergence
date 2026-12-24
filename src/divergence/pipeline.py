@@ -130,7 +130,7 @@ def run_scan(repo, cfg, layout, log, *, index=None, adapter=None, layers=None,
             raise ScanError("索引格式非法：%s" % exc, 2)
         scip_paths = adapters.index_scip_paths(layout.index_dir)
     if not scip_paths:
-        raise ScanError("索引未产出任何 SCIP JSON：%s" % layout.index_dir, 3)
+        raise ScanError("索引未产出任何 .scip 索引：%s" % layout.index_dir, 3)
     timings["index_sec"] = round(time.time() - t0, 2)
     idx_meta = adapters.read_meta(layout.index_dir)
     scip_input = scip_paths[0] if len(scip_paths) == 1 else tuple(scip_paths)
