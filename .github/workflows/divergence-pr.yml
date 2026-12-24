@@ -106,7 +106,7 @@ jobs:
             exit "$rc"
           fi
       - name: Post or update sticky PR comment
-        if: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+        if: ${{ github.event.pull_request.head.repo.full_name == github.repository && steps.report.outcome == 'success' }}
         continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -114,6 +114,10 @@ jobs:
           REPO: ${{ github.repository }}
           MATCHED: ${{ steps.report.outputs.matched }}
         run: |
+          if [ ! -s pr-audit.md ]; then
+            echo "pr-audit.md is empty; skipping comment update."
+            exit 0
+          fi
           marker="<!-- divergence-pr-audit -->"
           existing=$(gh api "repos/${REPO}/issues/${PR_NUMBER}/comments" --paginate \
             --jq ".[] | select(.body | contains(\"${marker}\")) | .id" | head -n 1)

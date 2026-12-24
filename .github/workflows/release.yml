@@ -190,7 +190,7 @@ jobs:
           with open("CHANGELOG.md", encoding="utf-8") as f:
               text = f.read()
           pattern = re.compile(
-              rf"(^## \[{re.escape(tag)}\][^\n]*\n.*?)(?=^## |\Z)",
+              rf"(^## \[{re.escape(tag)}\][^\n]*(?:\n|\Z).*?)(?=^## |\Z)",
               re.MULTILINE | re.DOTALL,
           )
           m = pattern.search(text)

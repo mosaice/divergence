@@ -84,34 +84,44 @@ else
   BASE_URL="https://github.com/${DV_REPO}/releases/download/${TAG}"
 fi
 
-TMPDIR="$(mktemp -d)"
-trap 'rm -rf "$TMPDIR"' EXIT INT TERM
+WORK_DIR="$(mktemp -d)"
+TMP_BIN=""
+cleanup() {
+  rm -rf "$WORK_DIR"
+  if [ -n "$TMP_BIN" ] && [ -e "$TMP_BIN" ]; then
+    rm -f "$TMP_BIN"
+  fi
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 say "downloading ${ASSET} from ${BASE_URL}"
-download "${BASE_URL}/${ASSET}" "${TMPDIR}/${ASSET}"
-download "${BASE_URL}/SHA256SUMS" "${TMPDIR}/SHA256SUMS"
+download "${BASE_URL}/${ASSET}" "${WORK_DIR}/${ASSET}"
+download "${BASE_URL}/SHA256SUMS" "${WORK_DIR}/SHA256SUMS"
 
-EXPECTED="$(awk -v f="$ASSET" '{ name = $2; sub(/^\*/, "", name); if (name == f) { print $1; exit } }' "${TMPDIR}/SHA256SUMS")"
+EXPECTED="$(awk -v f="$ASSET" '{ name = $2; sub(/^\*/, "", name); if (name == f) { print $1; exit } }' "${WORK_DIR}/SHA256SUMS")"
 if [ -z "$EXPECTED" ]; then
   die "checksum entry for ${ASSET} not found in SHA256SUMS"
 fi
 
-ACTUAL="$(sha256_file "${TMPDIR}/${ASSET}")"
+ACTUAL="$(sha256_file "${WORK_DIR}/${ASSET}")"
 if [ "$ACTUAL" != "$EXPECTED" ]; then
   die "SHA256 mismatch for ${ASSET}: expected ${EXPECTED}, got ${ACTUAL}"
 fi
 say "checksum verified (${ACTUAL})"
 
-tar -xzf "${TMPDIR}/${ASSET}" -C "$TMPDIR"
-if [ ! -f "${TMPDIR}/dv" ]; then
+tar -xzf "${WORK_DIR}/${ASSET}" -C "$WORK_DIR"
+if [ ! -f "${WORK_DIR}/dv" ]; then
   die "archive ${ASSET} did not contain dv binary"
 fi
 
 mkdir -p "$DV_INSTALL_DIR"
 TMP_BIN="${DV_INSTALL_DIR}/.dv.tmp.$$"
-cp "${TMPDIR}/dv" "$TMP_BIN"
+cp "${WORK_DIR}/dv" "$TMP_BIN"
 chmod 755 "$TMP_BIN"
 mv -f "$TMP_BIN" "${DV_INSTALL_DIR}/dv"
+TMP_BIN=""
 
 say "installed to ${DV_INSTALL_DIR}/dv"
 "${DV_INSTALL_DIR}/dv" --version || true
