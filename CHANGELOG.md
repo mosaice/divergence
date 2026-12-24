@@ -2,6 +2,28 @@
 
 All notable changes to `divergence` (`dv`) are documented in this file.
 
+## [v0.4.0] — 2026-12-24
+
+Repository architecture, CLI polish, and bilingual product documentation release.
+
+### Added
+
+- **Bilingual CLI (`--lang en|zh`, `DV_LANG`, locale auto-detect)**: English and Simplified Chinese output across usage, all 12 subcommands, `dv doctor`, `dv report`, and error messages.
+- **Bilingual product documentation site**: rebuilt with `mkdocs-material` + `mkdocs-static-i18n` (`/` in English, `/zh/` in Simplified Chinese) featuring real terminal outputs, complete CLI & `divergence.json` references, copy-paste GitHub Actions PR Audit guide, Troubleshooting, and honest Benchmarks & Limitations.
+- **Strict config validation**: `#[serde(deny_unknown_fields)]` across all `divergence.json` structs fails fast on typos (exit code `2`).
+- **Rust architecture guardrails**: added `rust/tests/architecture.rs` enforcing zero reverse dependency on `workbench/`, network isolation, `.divergence` path isolation, and CLI-only stdout/exit; upgraded crate lints to `#![deny(clippy::unwrap_used, clippy::expect_used, clippy::print_stdout, clippy::print_stderr)]`.
+
+### Changed
+
+- **Rust-First repository layout**: promoted `spec/` and `fixtures/` to repo root, isolated the Python algorithm workbench under `workbench/`, and pruned ~17k lines of legacy experiment dumps and obsolete workflows.
+- **Semantic implementation revisions**: replaced raw `.rs` byte hashing with explicit `*_IMPL_REV` constants in `rust/src/settings.rs` so formatting edits no longer break snapshot comparability.
+- **Release & CI decoupling**: `rust/Cargo.toml` is now the sole authoritative version source; `ci.yml` runs Rust unconditionally and Python workbench jobs only when relevant paths change.
+
+### Fixed
+
+- Windows `PATHEXT` executable probing and case-insensitive `PATH` deduplication.
+- `--flag=value` parsing across subcommands, `dv diff` flag ordering (flags before or after positionals), `dv layers` unknown flag rejection, `--quiet`/`-q` wiring in `scan`/`judge`, exit code `4` for `dv judge` failures, and uppercase hex key normalization in `dv verdict`.
+
 ## [v0.3.0] — 2026-12-24
 
 First Rust-First single-binary release.
