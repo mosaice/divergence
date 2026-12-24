@@ -15,7 +15,7 @@
 | 退出码 | 名称 | 含义 |
 |---|---|---|
 | `0` | `OK` | 执行成功，无 `要处理` 项 |
-| `1` | `FINDINGS` | 执行成功，至少存在一条 `要处理` 候选 |
+| `1` | `FINDINGS` | 执行成功，至少存在一条 `要处理` 候选（仅 `report`、`diff`、`judge` 会返回 `1`，`scan` 不会） |
 | `2` | `USAGE` | 参数错误、配置校验失败、未知字段或算法契约违例 |
 | `3` | `MISSING` | 缺少外部工具（例如 SCIP 索引器） |
 | `4` | `JUDGE_FAIL` | 模型端点调用失败或重试后返回仍不合规 |
@@ -82,7 +82,7 @@ dv verdict <cid|key> [--repo <dir>] [--config <file>] [--feedback <path>]
 
 ### `dv snapshot`
 
-将当前工作状态冻结至 `.divergence/snapshots/<YYYYMMDD>-<commit>/`。若扫描提交与 `HEAD` 不一致，默认拒绝（需 `--force`）。
+将当前工作状态冻结至 `.divergence/snapshots/<YYYYMMDD>-<sha10>/`。若扫描提交与 `HEAD` 不一致，默认拒绝（需 `--force`）。
 
 ```sh
 dv snapshot [--repo <dir>] [--config <file>] [--feedback <path>] [--force] [--json]

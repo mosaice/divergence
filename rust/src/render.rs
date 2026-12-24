@@ -227,7 +227,7 @@ fn scan_priority(f: &Fork) -> (usize, usize) {
     (bucket, pc_pen)
 }
 
-fn format_signal_badges(f: &Fork) -> String {
+fn format_signal_badges_lang(f: &Fork, lang: Lang) -> String {
     let mut tags = Vec::new();
     if f.extra.numeric_diff == Some(true) {
         if f.extra.diff_numbers.is_empty() {
@@ -243,7 +243,10 @@ fn format_signal_badges(f: &Fork) -> String {
         tags.push("same_base_impl".to_string());
     }
     if f.extra.producer_consumer == Some(true) {
-        tags.push("写→读(producer_consumer)".to_string());
+        tags.push(
+            lang.pick("producer_consumer", "写→读(producer_consumer)")
+                .to_string(),
+        );
     }
     if tags.is_empty() {
         f.layers.join(", ")
@@ -252,7 +255,7 @@ fn format_signal_badges(f: &Fork) -> String {
     }
 }
 
-fn render_pr_md_scan_only(forks: &[Fork]) -> String {
+fn render_pr_md_scan_only(forks: &[Fork], lang: Lang) -> String {
     let mut ordered: Vec<&Fork> = forks.iter().collect();
     ordered.sort_by(|a, b| {
         scan_priority(a)
@@ -263,12 +266,23 @@ fn render_pr_md_scan_only(forks: &[Fork]) -> String {
 
     let mut lines = vec![
         PR_AUDIT_MARKER.to_string(),
-        "## divergence PR 增量审计（无 judge 线索模式）".to_string(),
+        lang.pick(
+            "## divergence PR audit (scan-only mode)",
+            "## divergence PR 增量审计（无 judge 线索模式）",
+        )
+        .to_string(),
         String::new(),
-        format!(
-            "命中本次改动的跨文件候选 **{}** 组（未配置模型端点，仅输出确定性信号排序）。",
-            forks.len()
-        ),
+        if lang.is_zh() {
+            format!(
+                "命中本次改动的跨文件候选 **{}** 组（未配置模型端点，仅输出确定性信号排序）。",
+                forks.len()
+            )
+        } else {
+            format!(
+                "Matched **{}** cross-file candidate group(s) (no LLM endpoint configured; deterministic signals only).",
+                forks.len()
+            )
+        },
         String::new(),
     ];
     let top: Vec<&&Fork> = ordered.iter().take(PR_SUSPICION_TOP).collect();
@@ -276,7 +290,7 @@ fn render_pr_md_scan_only(forks: &[Fork]) -> String {
         lines.push(format!(
             "### `{}` — {}",
             f.key,
-            escape_md_cell(&format_signal_badges(f))
+            escape_md_cell(&format_signal_badges_lang(f, lang))
         ));
         if let Some(st) = &f.baseline_status {
             lines.push(format!("- baseline: `{st}`"));
@@ -288,11 +302,16 @@ fn render_pr_md_scan_only(forks: &[Fork]) -> String {
         lines.push(String::new());
     }
     if ordered.len() > PR_SUSPICION_TOP {
-        lines.push(format!(
-            "<details><summary>其余 {} 组候选</summary>\n",
-            ordered.len() - PR_SUSPICION_TOP
-        ));
-        lines.push("| key | 信号 | 成员 |".to_string());
+        let rest = ordered.len() - PR_SUSPICION_TOP;
+        lines.push(if lang.is_zh() {
+            format!("<details><summary>其余 {rest} 组候选</summary>\n")
+        } else {
+            format!("<details><summary>Other {rest} candidate(s)</summary>\n")
+        });
+        lines.push(
+            lang.pick("| key | signals | members |", "| key | 信号 | 成员 |")
+                .to_string(),
+        );
         lines.push("|---|---|---|".to_string());
         for f in ordered.iter().skip(PR_SUSPICION_TOP) {
             let mems = f
@@ -305,33 +324,58 @@ fn render_pr_md_scan_only(forks: &[Fork]) -> String {
             lines.push(format!(
                 "| `{}` | {} | {} |",
                 f.key,
-                escape_md_cell(&format_signal_badges(f)),
+                escape_md_cell(&format_signal_badges_lang(f, lang)),
                 mems
             ));
         }
         lines.push("\n</details>\n".to_string());
     }
-    lines.push("<details><summary>人工确认命令</summary>\n".to_string());
+    lines.push(
+        lang.pick(
+            "<details><summary>Human confirmation command</summary>\n",
+            "<details><summary>人工确认命令</summary>\n",
+        )
+        .to_string(),
+    );
     lines.push("```bash".to_string());
-    lines.push("dv verdict <key> --verdict unrelated --note \"原因\"".to_string());
+    lines.push(
+        lang.pick(
+            "dv verdict <key> --verdict unrelated --note \"reason\"",
+            "dv verdict <key> --verdict unrelated --note \"原因\"",
+        )
+        .to_string(),
+    );
     lines.push("```".to_string());
     lines.push("</details>".to_string());
     lines.join("\n") + "\n"
 }
 
-fn render_pr_md_judged(forks: &[Fork]) -> String {
+fn render_pr_md_judged(forks: &[Fork], lang: Lang) -> String {
     let st = &protocol::spec().statuses;
     let sorted = sorted_forks(forks);
     let mut lines = vec![
         PR_AUDIT_MARKER.to_string(),
-        "## divergence PR 增量审计".to_string(),
+        lang.pick("## divergence PR audit", "## divergence PR 增量审计")
+            .to_string(),
         String::new(),
-        format!("命中候选 **{}**：{}", forks.len(), summary_counts(forks)),
+        if lang.is_zh() {
+            format!("命中候选 **{}**：{}", forks.len(), summary_counts(forks))
+        } else {
+            format!(
+                "Matched **{}** candidate(s): {}",
+                forks.len(),
+                summary_counts_lang(forks, lang)
+            )
+        },
         String::new(),
     ];
     let action_items: Vec<&&Fork> = sorted.iter().filter(|f| f.state == st.action).collect();
     if !action_items.is_empty() {
-        lines.push(format!("### 要处理（{}）\n", action_items.len()));
+        lines.push(if lang.is_zh() {
+            format!("### 要处理（{}）\n", action_items.len())
+        } else {
+            format!("### action ({})\n", action_items.len())
+        });
         for f in action_items {
             let title = fork_title(f);
             let label = if title.is_empty() { &f.evidence } else { title };
@@ -348,7 +392,11 @@ fn render_pr_md_judged(forks: &[Fork]) -> String {
             ));
             if let Some(impact) = f.ai.get("impact").and_then(Value::as_str) {
                 if !impact.is_empty() {
-                    lines.push(format!("  - 影响：{}", escape_md_cell(impact)));
+                    lines.push(format!(
+                        "  - {}{}",
+                        lang.pick("impact: ", "影响："),
+                        escape_md_cell(impact)
+                    ));
                 }
             }
             for m in f.members.iter().take(4) {
@@ -359,46 +407,71 @@ fn render_pr_md_judged(forks: &[Fork]) -> String {
     }
     let others: Vec<&&Fork> = sorted.iter().filter(|f| f.state != st.action).collect();
     if !others.is_empty() {
-        lines.push(format!(
-            "<details><summary>其余 {} 组（待复核/一致/非分叉/未判断）</summary>\n",
-            others.len()
-        ));
-        lines.push("| 状态 | key | 摘要 |".to_string());
+        let n = others.len();
+        lines.push(if lang.is_zh() {
+            format!("<details><summary>其余 {n} 组（待复核/一致/非分叉/未判断）</summary>\n")
+        } else {
+            format!("<details><summary>Other {n} group(s) (pending/consistent/not_fork/unjudged)</summary>\n")
+        });
+        lines.push(
+            lang.pick("| state | key | summary |", "| 状态 | key | 摘要 |")
+                .to_string(),
+        );
         lines.push("|---|---|---|".to_string());
         for f in others {
             let title = fork_title(f);
             let label = if title.is_empty() { &f.evidence } else { title };
             lines.push(format!(
                 "| {} | `{}` | {} |",
-                f.state,
+                state_label(&f.state, lang),
                 f.key,
                 escape_md_cell(label)
             ));
         }
         lines.push("\n</details>\n".to_string());
     }
-    lines.push("<details><summary>人工覆盖命令</summary>\n".to_string());
+    lines.push(
+        lang.pick(
+            "<details><summary>Human override command</summary>\n",
+            "<details><summary>人工覆盖命令</summary>\n",
+        )
+        .to_string(),
+    );
     lines.push("```bash".to_string());
-    lines.push("dv verdict <key> --verdict unrelated --note \"原因\"".to_string());
+    lines.push(
+        lang.pick(
+            "dv verdict <key> --verdict unrelated --note \"reason\"",
+            "dv verdict <key> --verdict unrelated --note \"原因\"",
+        )
+        .to_string(),
+    );
     lines.push("```".to_string());
     lines.push("</details>".to_string());
     lines.join("\n") + "\n"
 }
 
 /// 渲染 PR sticky 评论 Markdown（无 judge 自动切线索模式）。
-pub fn render_pr_md(forks: &[Fork]) -> String {
+pub fn render_pr_md_lang(forks: &[Fork], lang: Lang) -> String {
     if forks.is_empty() {
         return format!(
-            "{PR_AUDIT_MARKER}\n## divergence PR 增量审计\n\n本次改动未命中跨文件分叉候选。\n"
+            "{PR_AUDIT_MARKER}\n{}\n",
+            lang.pick(
+                "## divergence PR audit\n\nNo cross-file divergence candidates matched this change.",
+                "## divergence PR 增量审计\n\n本次改动未命中跨文件分叉候选。"
+            )
         );
     }
     let unjudged = protocol::spec().statuses.unjudged.as_str();
     let all_unjudged = forks.iter().all(|f| f.state == unjudged);
     if all_unjudged {
-        render_pr_md_scan_only(forks)
+        render_pr_md_scan_only(forks, lang)
     } else {
-        render_pr_md_judged(forks)
+        render_pr_md_judged(forks, lang)
     }
+}
+
+pub fn render_pr_md(forks: &[Fork]) -> String {
+    render_pr_md_lang(forks, Lang::Zh)
 }
 
 #[cfg(test)]
@@ -453,5 +526,10 @@ mod tests {
         let en_md = render_md_lang(&meta, &forks, Lang::En);
         assert!(en_md.contains("| key | summary | layers | members |"));
         assert!(en_md.contains("US tax rate \\| mismatch"));
+
+        let en_pr = super::render_pr_md_lang(&forks, Lang::En);
+        assert!(en_pr.contains("## divergence PR audit"));
+        assert!(en_pr.contains("### action (1)"));
+        assert!(!en_pr.contains("要处理"));
     }
 }

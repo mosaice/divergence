@@ -9,7 +9,7 @@ Algorithms are pure functions taking `(data, params)` and returning contract-val
 | Layer | `samename@1` | `rust/src/algo/samename.rs` | `workbench/src/divergence/algorithms/samename/v1.py` | Yes |
 | Layer | `fieldset@7` | `rust/src/algo/fieldset/mod.rs` (+ `literals.rs`) | `workbench/src/divergence/algorithms/fieldset/v7.py` | Yes |
 | Layer | `ast_shape@1` | `rust/src/algo/ast_shape.rs` | `workbench/src/divergence/algorithms/ast_shape/v1.py` | Opt-in |
-| Layer | `name_sim@2` | — | `workbench/src/divergence/algorithms/name_sim/v2.py` | Opt-in (workbench) |
+| Layer | `name_sim@2` | — *(Python workbench only; not in `dv layers`)* | `workbench/src/divergence/algorithms/name_sim/v2.py` | Opt-in (workbench) |
 | Merge | `overlap@7` | `rust/src/algo/overlap.rs` | `workbench/src/divergence/algorithms/merge/overlap_v7.py` | Yes |
 
 ## Implementation Revisions

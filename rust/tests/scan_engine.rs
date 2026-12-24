@@ -94,10 +94,14 @@ fn scan_shop_fixture_end_to_end_and_bundle_invariants() {
     .unwrap();
     assert!(bundles_json.get(key).is_some());
 
-    // REVIEW.md generated from compiled-in spec/judge-prompt.md
+    // REVIEW.md generated from compiled-in spec/judge-prompt.md (no JSON-only contradiction)
     let review_md = fs::read_to_string(tmp.path().join("REVIEW.md")).unwrap();
     assert!(review_md.contains(divergence::judge::prompt_sha()));
     assert!(review_md.contains("R-A"));
+    assert!(
+        !review_md.contains("只输出一个 JSON 对象"),
+        "REVIEW.md must not contain contradictory JSON-only API instruction"
+    );
 
     // Restrictive include yielding 0 units must populate ScanSummary.warnings
     let empty_cfg = Config::from_json_value(

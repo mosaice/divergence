@@ -3,6 +3,7 @@ use std::process::ExitCode;
 
 use divergence::bundle::BundleParams;
 use divergence::config::Config;
+use divergence::i18n::Lang;
 use divergence::scan::{run_scan, ScanOptions};
 use divergence::settings;
 
@@ -87,7 +88,7 @@ fn parse_scan_args(args: &[String]) -> Result<ParsedScanArgs, String> {
     })
 }
 
-pub fn cmd_scan(args: &[String]) -> ExitCode {
+pub fn cmd_scan(args: &[String], lang: Lang) -> ExitCode {
     let parsed = match parse_scan_args(args) {
         Ok(p) => p,
         Err(msg) => {
@@ -144,7 +145,14 @@ pub fn cmd_scan(args: &[String]) -> ExitCode {
                     summary.timings.bundles_ms,
                 );
                 for w in &summary.warnings {
-                    eprintln!("dv scan: warning: {w}");
+                    if lang.is_zh() && summary.docs > 0 && summary.units == 0 {
+                        eprintln!(
+                            "dv scan: 警告：已索引 {} 个文档但保留了 0 个单元（请运行 `dv config show` 检查 index.include / index.exclude）",
+                            summary.docs
+                        );
+                    } else {
+                        eprintln!("dv scan: warning: {w}");
+                    }
                 }
             }
             exit_code("ok")
@@ -160,9 +168,15 @@ pub fn cmd_scan(args: &[String]) -> ExitCode {
     }
 }
 
-pub fn cmd_config(args: &[String]) -> ExitCode {
+pub fn cmd_config(args: &[String], lang: Lang) -> ExitCode {
     if args.first().map(String::as_str) != Some("show") {
-        eprintln!("dv config: 仅支持 `dv config show`");
+        eprintln!(
+            "{}",
+            lang.pick(
+                "dv config: only `dv config show` is supported",
+                "dv config: 仅支持 `dv config show`"
+            )
+        );
         return exit_code("usage");
     }
     let mut repo = PathBuf::from(".");
@@ -321,18 +335,24 @@ fn print_config_text(cfg: &Config, bundle: &BundleParams, resolved: &settings::R
     );
 }
 
-pub fn cmd_layers(args: &[String]) -> ExitCode {
+pub fn cmd_layers(args: &[String], lang: Lang) -> ExitCode {
     let mut as_json = false;
     for a in args {
         match a.as_str() {
             "--json" => as_json = true,
             other => {
-                eprintln!("dv layers: 未知参数：{other}");
+                eprintln!(
+                    "{}",
+                    lang.pick(
+                        &format!("dv layers: unknown flag: {other}"),
+                        &format!("dv layers: 未知参数：{other}")
+                    )
+                );
                 return exit_code("usage");
             }
         }
     }
-    let items = settings::describe_layers();
+    let items = settings::describe_layers_lang(lang);
     if as_json {
         match serde_json::to_string_pretty(&items) {
             Ok(s) => println!("{s}"),
@@ -352,7 +372,7 @@ pub fn cmd_layers(args: &[String]) -> ExitCode {
     exit_code("ok")
 }
 
-pub fn cmd_adapters(args: &[String]) -> ExitCode {
+pub fn cmd_adapters(args: &[String], lang: Lang) -> ExitCode {
     let mut repo = PathBuf::from(".");
     let mut config_path = None;
     let mut as_json = false;
@@ -388,7 +408,7 @@ pub fn cmd_adapters(args: &[String]) -> ExitCode {
             return exit_code("usage");
         }
     };
-    let items = settings::describe_adapters(&repo, &cfg);
+    let items = settings::describe_adapters_lang(&repo, &cfg, lang);
     if as_json {
         match serde_json::to_string_pretty(&items) {
             Ok(s) => println!("{s}"),

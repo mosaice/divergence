@@ -5,7 +5,7 @@
 ## 两种运行模式
 
 - **无模型模式（零 API 成本）**：`dv scan` + `dv report --changed origin/<base> --format pr-md`。输出命中候选的紧凑表格、确定性信号（`numeric_diff`、`same_base_impl`、`ast_skel_sim`），并自动折叠生产者-消费者（写→读）配对，方便人工快速初筛。
-- **LLM Judge 模式（建议 `shadow` 观察模式）**：在渲染 `pr-md` 前加上 `dv judge --changed origin/<base>`，仅把 PR 命中的候选发送给模型。
+- **LLM Judge 模式（建议 `shadow` 观察模式）**：在渲染 `pr-md` 前加上 `dv judge --changed origin/<base>`，仅把 PR 命中的候选发送给模型。建议在你的代码库上完成精度校准前始终保持只提示、不拦截。
 
 ## GitHub Actions 工作流模板
 
@@ -45,20 +45,25 @@ jobs:
         run: dv scan --repo .
 
       - name: Judge PR-scoped candidates (optional)
-        if: ${{ env.OPENAI_API_KEY != '' }}
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
         run: |
-          dv judge --repo . \
-            --changed "origin/${{ github.base_ref }}" \
-            --endpoint https://api.openai.com/v1 \
-            --model gpt-4o-mini || true
+          if [ -n "${OPENAI_API_KEY:-}" ]; then
+            rc=0
+            dv judge --repo . \
+              --changed "origin/${{ github.base_ref }}" \
+              --endpoint https://api.openai.com/v1 \
+              --model gpt-4o-mini || rc=$?
+            [ "$rc" -eq 0 ] || [ "$rc" -eq 1 ] || exit "$rc"
+          fi
 
       - name: Render PR Markdown report
         run: |
+          rc=0
           dv report --repo . \
             --changed "origin/${{ github.base_ref }}" \
-            --format pr-md > /tmp/dv-pr.md || true
+            --format pr-md > /tmp/dv-pr.md || rc=$?
+          [ "$rc" -eq 0 ] || [ "$rc" -eq 1 ] || exit "$rc"
 
       - name: Post sticky PR comment
         uses: marocchino/sticky-pull-request-comment@v2
@@ -82,7 +87,7 @@ jobs:
 当 reviewer 确认某组候选并非同一条规则后：
 
 ```sh
-dv verdict <16-hex-key> --verdict unrelated --note "不同的适配器实现"
+dv verdict <16-hex-key> --verdict unrelated --note "不同的 provider 实现"
 git add .divergence-feedback.jsonl
 ```
 

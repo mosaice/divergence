@@ -9,7 +9,7 @@
 | Layer | `samename@1` | `rust/src/algo/samename.rs` | `workbench/src/divergence/algorithms/samename/v1.py` | 是 |
 | Layer | `fieldset@7` | `rust/src/algo/fieldset/mod.rs`（含 `literals.rs`） | `workbench/src/divergence/algorithms/fieldset/v7.py` | 是 |
 | Layer | `ast_shape@1` | `rust/src/algo/ast_shape.rs` | `workbench/src/divergence/algorithms/ast_shape/v1.py` | 可选 |
-| Layer | `name_sim@2` | — | `workbench/src/divergence/algorithms/name_sim/v2.py` | 可选（验证台） |
+| Layer | `name_sim@2` | — *（仅 Python 验证台，不在 `dv layers` 中）* | `workbench/src/divergence/algorithms/name_sim/v2.py` | 可选（验证台） |
 | Merge | `overlap@7` | `rust/src/algo/overlap.rs` | `workbench/src/divergence/algorithms/merge/overlap_v7.py` | 是 |
 
 ## 实现修订号

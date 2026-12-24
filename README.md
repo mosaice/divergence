@@ -38,6 +38,8 @@ curl -fsSL https://raw.githubusercontent.com/mosaice/divergence/main/scripts/ins
 dv --version
 ```
 
+Installs into `~/.local/bin` by default (override with `DV_INSTALL_DIR`). Add it to your `PATH` if needed.
+
 **Windows / Manual download**
 
 Download the latest archive and `SHA256SUMS` from [GitHub Releases](https://github.com/mosaice/divergence/releases/latest):
@@ -81,8 +83,7 @@ dv report --changed origin/main --format pr-md
 ```
 
 Use `--lang en` / `--lang zh` (or `DV_LANG=en|zh`) to override CLI output language.
-No SCIP indexer installed yet? Try the offline fixture in [`examples/shop`](examples/shop) with
-`dv scan --index index.scip && dv report` (no `git init` needed). Run `dv --help` for grouped commands.
+No SCIP indexer installed yet? Try the offline fixture: `cd examples/shop && dv scan --index index.scip && dv report` (no `git init` needed). Run `dv --help` for grouped commands.
 
 ## Limitations
 

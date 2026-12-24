@@ -81,12 +81,17 @@ dv report
 
 默认 `index.include` 为 `[]`（扫描全部非排除源码文件），常见测试/构建/依赖目录已自动排除。
 
+!!! tip "将 `.divergence/` 加入 `.gitignore`"
+    `dv scan` 会在项目根目录生成 `.divergence/work/`（含二进制 `index.scip`）。建议将 `.divergence/` 加入 `.gitignore`，避免本地扫描弄脏 `git status`。
+
 ## 4. 选择评审方式
 
 - **本地配合 Coding Agent（推荐）**：让 Claude Code、Cursor、Codex 或 Antigravity 读取 `.divergence/work/REVIEW.md` 与 `40-bundles/<key>.md`。详见[配合 Coding Agent 使用](guides/coding-agents.md)。
-- **无人值守 CI / 调用 HTTP 接口**：
+- **无人值守 CI / 调用 HTTP 接口**（`--endpoint` 会自动拼接 `/chat/completions`）：
 
 === "本地 Ollama"
+
+    本地 Ollama 无需设置 `OPENAI_API_KEY`：
 
     ```sh
     dv judge \

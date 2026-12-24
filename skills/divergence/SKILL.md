@@ -13,20 +13,20 @@ Use this skill when the user asks to find duplicated, copied, or drifted busines
    ```sh
    dv scan
    ```
-   (If the repo already has a binary SCIP index, pass `dv scan --index path/to/index.scip`. If `units=0` warning appears, inspect `dv config show`.)
+   (If the repo already has a binary SCIP index, pass `dv scan --index path/to/index.scip`. If a `units=0` warning appears, inspect `dv config show`. Add `.divergence/` to `.gitignore` if you want to keep local artifacts untracked.)
 
 2. **List candidates**:
    ```sh
-   dv report                     # local full-repo triage (reads work/ directly)
-   dv report --changed origin/main   # optional: filter to PR/branch touched lines
+   dv report                         # local full-repo triage (reads work/ directly)
+   dv report --changed origin/main   # optional: PR/branch diff (requires Git + origin/main ref)
    ```
 
 3. **Review evidence packs using the generated rubric**:
-   - Read `.divergence/work/REVIEW.md` (auto-generated from the frozen `spec/judge-prompt.md` with R-A / R-B / R-C arbitration rules).
+   - Read `.divergence/work/REVIEW.md` (auto-generated from `spec/judge-prompt.md` with same-input and R-A / R-B / R-C arbitration rules).
    - For the highest-priority candidates (preferring `--changed` hits, `numeric_diff` signals, and top-ranked keys), read `.divergence/work/40-bundles/<key>.md`.
    - Never cite lines outside the bundle window; judge `inconsistent` strictly on the **same input**.
 
 4. **Report back in 3 sections**:
    - **Confirmed Divergence**: input condition, exact `file:line` behavior A vs B, and a concrete fix proposal. Ask before editing unless asked to fix directly.
    - **Consistent Duplicates**: same rule currently producing identical results (maintenance risk only).
-   - **Filtered Noise**: parallel APIs or unrelated shapes. Only if the user wants to permanently mute an item in CI, suggest `dv verdict <key> --verdict unrelated --note "..."`.
+   - **Filtered Noise**: parallel APIs or unrelated shapes. Only if the user wants to permanently mute an item in CI, remind them to set `ledger.feedback_path` in `divergence.json`, run `dv verdict <key> --verdict unrelated --note "..."`, and commit that file.

@@ -83,12 +83,17 @@ dv report
 
 By default, `index.include` is `[]` (all non-excluded source files are scanned) and common test/build/vendor directories are excluded automatically.
 
+!!! tip "Add `.divergence/` to `.gitignore`"
+    `dv scan` creates `.divergence/work/` (including the binary `index.scip`) inside your project directory. Add `.divergence/` to `.gitignore` so local scans never dirty `git status`.
+
 ## 4. Choose How to Review
 
 - **Local with a Coding Agent (recommended)**: Point Claude Code, Cursor, Codex, or Antigravity at `.divergence/work/REVIEW.md` and `40-bundles/<key>.md`. See [Using with Coding Agents](guides/coding-agents.md).
-- **Unattended CI / API judging**:
+- **Unattended CI / API judging** (`/chat/completions` is appended automatically to `--endpoint`):
 
 === "Local Ollama"
+
+    No `OPENAI_API_KEY` is required for local Ollama:
 
     ```sh
     dv judge \

@@ -280,7 +280,7 @@ pub fn cmd_report(args: &[String], lang: Lang) -> ExitCode {
     match parsed.format.as_str() {
         "text" => print!("{}", render::render_text_lang(&meta, &forks, lang)),
         "md" => print!("{}", render::render_md_lang(&meta, &forks, lang)),
-        "pr-md" => print!("{}", render::render_pr_md(&forks)),
+        "pr-md" => print!("{}", render::render_pr_md_lang(&forks, lang)),
         "json" => match render::render_json(&meta, &forks) {
             Ok(s) => print!("{s}"),
             Err(e) => {

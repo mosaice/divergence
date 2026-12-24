@@ -45,20 +45,25 @@ jobs:
         run: dv scan --repo .
 
       - name: Judge PR-scoped candidates (optional)
-        if: ${{ env.OPENAI_API_KEY != '' }}
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
         run: |
-          dv judge --repo . \
-            --changed "origin/${{ github.base_ref }}" \
-            --endpoint https://api.openai.com/v1 \
-            --model gpt-4o-mini || true
+          if [ -n "${OPENAI_API_KEY:-}" ]; then
+            rc=0
+            dv judge --repo . \
+              --changed "origin/${{ github.base_ref }}" \
+              --endpoint https://api.openai.com/v1 \
+              --model gpt-4o-mini || rc=$?
+            [ "$rc" -eq 0 ] || [ "$rc" -eq 1 ] || exit "$rc"
+          fi
 
       - name: Render PR Markdown report
         run: |
+          rc=0
           dv report --repo . \
             --changed "origin/${{ github.base_ref }}" \
-            --format pr-md > /tmp/dv-pr.md || true
+            --format pr-md > /tmp/dv-pr.md || rc=$?
+          [ "$rc" -eq 0 ] || [ "$rc" -eq 1 ] || exit "$rc"
 
       - name: Post sticky PR comment
         uses: marocchino/sticky-pull-request-comment@v2

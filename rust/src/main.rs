@@ -41,13 +41,13 @@ fn main() -> ExitCode {
                 cli::exit_code("usage")
             }
         }
-        Some("scan") => cli::scan::cmd_scan(&args[1..]),
+        Some("scan") => cli::scan::cmd_scan(&args[1..], lang),
         Some("judge") => cli::judge::cmd_judge(&args[1..]),
-        Some("config") => cli::scan::cmd_config(&args[1..]),
-        Some("layers") => cli::scan::cmd_layers(&args[1..]),
-        Some("adapters") => cli::scan::cmd_adapters(&args[1..]),
-        Some("verdict") => cli::ledger::cmd_verdict(&args[1..]),
-        Some("snapshot") => cli::ledger::cmd_snapshot(&args[1..]),
+        Some("config") => cli::scan::cmd_config(&args[1..], lang),
+        Some("layers") => cli::scan::cmd_layers(&args[1..], lang),
+        Some("adapters") => cli::scan::cmd_adapters(&args[1..], lang),
+        Some("verdict") => cli::ledger::cmd_verdict(&args[1..], lang),
+        Some("snapshot") => cli::ledger::cmd_snapshot(&args[1..], lang),
         Some("diff") => cli::report::cmd_diff(&args[1..]),
         Some("report") => cli::report::cmd_report(&args[1..], lang),
         Some("doctor") => cli::tools::cmd_doctor(&args[1..], lang),

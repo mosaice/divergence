@@ -3,6 +3,7 @@ use std::process::ExitCode;
 
 use serde_json::json;
 
+use divergence::i18n::Lang;
 use divergence::protocol;
 use divergence::store;
 use divergence::timefmt;
@@ -108,7 +109,7 @@ fn validate_verdict_fields(p: &ParsedVerdictArgs) -> Result<(), String> {
     Ok(())
 }
 
-pub fn cmd_verdict(args: &[String]) -> ExitCode {
+pub fn cmd_verdict(args: &[String], lang: Lang) -> ExitCode {
     let parsed = match parse_verdict_args(args) {
         Ok(p) => p,
         Err(e) => {
@@ -181,18 +182,28 @@ pub fn cmd_verdict(args: &[String]) -> ExitCode {
             }
         }
     } else if parsed.clear {
-        println!("已清除 {key} 的人工结论");
-    } else {
         println!(
-            "已记录 {key}：verdict={} consistent={}",
-            entry["verdict"].as_str().unwrap_or(""),
-            entry["consistent"].as_str().unwrap_or("unknown")
+            "{}",
+            lang.pick(
+                &format!("Cleared human verdict for {key}"),
+                &format!("已清除 {key} 的人工结论")
+            )
+        );
+    } else {
+        let v = entry["verdict"].as_str().unwrap_or("");
+        let c = entry["consistent"].as_str().unwrap_or("unknown");
+        println!(
+            "{}",
+            lang.pick(
+                &format!("Recorded {key}: verdict={v} consistent={c}"),
+                &format!("已记录 {key}：verdict={v} consistent={c}")
+            )
         );
     }
     exit_code("ok")
 }
 
-pub fn cmd_snapshot(args: &[String]) -> ExitCode {
+pub fn cmd_snapshot(args: &[String], lang: Lang) -> ExitCode {
     let mut repo = PathBuf::from(".");
     let mut config_path = None;
     let mut feedback = None;
@@ -250,12 +261,18 @@ pub fn cmd_snapshot(args: &[String]) -> ExitCode {
                     }
                 }
             } else {
+                let name = meta["name"].as_str().unwrap_or("");
+                let total = meta["total"].as_u64().unwrap_or(0);
+                let stale = meta["stale"].as_u64().unwrap_or(0);
+                let forced = meta["forced"].as_bool().unwrap_or(false);
                 println!(
-                    "已存档快照 {}（候选 {}，stale {}，forced={}）",
-                    meta["name"].as_str().unwrap_or(""),
-                    meta["total"].as_u64().unwrap_or(0),
-                    meta["stale"].as_u64().unwrap_or(0),
-                    meta["forced"].as_bool().unwrap_or(false)
+                    "{}",
+                    lang.pick(
+                        &format!(
+                            "Saved snapshot {name} (candidates {total}, stale {stale}, forced={forced})"
+                        ),
+                        &format!("已存档快照 {name}（候选 {total}，stale {stale}，forced={forced}）")
+                    )
                 );
             }
             exit_code("ok")

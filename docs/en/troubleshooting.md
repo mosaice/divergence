@@ -50,6 +50,18 @@ Snapshots are bound to the commit recorded at scan time. Either re-run `dv scan`
 
 A judgment becomes `stale` when `bundle_sha` or `prompt_sha` changes (e.g., source code changed, bundle parameters changed, or the embedded judge prompt updated). Re-run `dv judge` to refresh only stale and missing items.
 
+## `dv scan` warns `indexed N documents but kept 0 units`
+
+Run `dv config show` to inspect `index.include` and `index.exclude`. If you set a custom `index.include` (or your files match a default exclude regex such as `/build/`, `/vendor/`, or `test_*.py`), adjust `divergence.json` so your source directories are kept.
+
+## `dv judge` exits with code 4 (judge failure)
+
+`dv judge` returns exit code `4` when the HTTP endpoint fails or the model reply still fails schema validation after retries (e.g. non-JSON output, missing `diff_points`, or a `file:line` citation outside the bundle window). Inspect stderr for the exact validation message, check your `--endpoint`/`--model`/`OPENAI_API_KEY`, or increase `judge.timeout_sec`.
+
+## `dv report --changed <ref>` fails in CI or shallow clones
+
+`--changed <ref>` runs `git diff -U0` against `<ref>`. In GitHub Actions, set `fetch-depth: 0` on `actions/checkout@v4` so `origin/<base>` exists locally. In non-git directories, use `--files a,b` instead.
+
 ## `dv diff` reports snapshots are not comparable
 
 Check the mismatch printed by `dv diff`. Snapshots cannot be compared across different protocol versions, algorithm versions, semantic implementation revisions, or configuration fingerprints. Re-scan both commits with the same `dv` version and `divergence.json` if you need a clean comparison.

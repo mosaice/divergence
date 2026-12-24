@@ -16,15 +16,17 @@
     dv scan
     ```
 
+    *（提示：建议将 `.divergence/` 加入 `.gitignore`，避免本地产物弄脏工作区。）*
+
     `dv scan` 会在 `.divergence/work/` 下准备好两份关键材料：
     - `40-bundles/<key>.md`：每条候选的一页自包含案卷（源码切片 ±15 行、类型定义、`numeric_diff` / `ast_skel` 等确定性信号）。
-    - `REVIEW.md`：自动从编译内嵌的 `spec/judge-prompt.md` 派生的裁定口径（附 `prompt_sha` 与 R-A / R-B / R-C 规则）。
+    - `REVIEW.md`：自动从编译内嵌的 `spec/judge-prompt.md` 生成的裁定口径（附 `prompt_sha` 与 R-A / R-B / R-C 规则）。
 
 2. **看清单挑重点**（纯只读）：
 
     ```sh
     dv report                         # 默认直接读最新 work/
-    dv report --changed origin/main   # 可选：只看当前分支改动命中的候选
+    dv report --changed origin/main   # 可选：只看当前分支改动（需 Git 且存在 origin/main）
     ```
 
     只要工作区里存在 `未判断` 候选，`dv report` 就会在末尾附 2 行路径路标，直接指向 `40-bundles/<key>.md` 和 `REVIEW.md`——哪怕 Agent 从未读过文档，也能顺着找到材料和裁定规则。
@@ -32,7 +34,7 @@
 3. **Agent 输出固定 3 段式结论**：
     - **确诊分叉**：明确输入条件、两处 `文件:行` 结果差异与修复建议。
     - **一致重复**：同一规则但目前行为一致（维护风险提示）。
-    - **已过滤误报**：并行接口或无关形状（若想在 CI 中长期静音，可按需运行 `dv verdict <key> --verdict unrelated --note "..."`）。
+    - **已过滤误报**：并行接口或无关形状（若想在 CI 中长期静音，需在 `divergence.json` 配置 `ledger.feedback_path`，执行 `dv verdict <key> --verdict unrelated --note "..."` 并提交该文件）。
 
 ## 可复用 Skill
 

@@ -11,6 +11,7 @@ use sha1::{Digest, Sha1};
 use crate::adapters;
 use crate::bundle::BundleParams;
 use crate::config::Config;
+use crate::i18n::Lang;
 use crate::protocol;
 
 const VALID_PROFILES: &[&str] = &["auto", "ts", "py", "rs"];
@@ -443,13 +444,16 @@ pub fn resolve_settings(
     })
 }
 
-pub fn describe_layers() -> Vec<LayerInfo> {
+pub fn describe_layers_lang(lang: Lang) -> Vec<LayerInfo> {
     vec![
         LayerInfo {
             kind: "layer",
             name: "samename",
             version: 1,
-            title: "同名顶层定义（跨文件）",
+            title: lang.pick(
+                "Same top-level definition name across files",
+                "同名顶层定义（跨文件）",
+            ),
             impl_sha: algo_impl_sha("samename").unwrap_or_default(),
             params: default_layer_params("samename"),
         },
@@ -457,7 +461,10 @@ pub fn describe_layers() -> Vec<LayerInfo> {
             kind: "layer",
             name: "fieldset",
             version: 7,
-            title: "同字段 + 字面量 + AST 规则门控 + SCIP 继承软信号",
+            title: lang.pick(
+                "Shared fields + literals + AST rule gate + SCIP inheritance signal",
+                "同字段 + 字面量 + AST 规则门控 + SCIP 继承软信号",
+            ),
             impl_sha: algo_impl_sha("fieldset").unwrap_or_default(),
             params: default_layer_params("fieldset"),
         },
@@ -465,7 +472,10 @@ pub fn describe_layers() -> Vec<LayerInfo> {
             kind: "layer",
             name: "ast_shape",
             version: 1,
-            title: "归一化 AST 2-gram 结构骨架（opt-in，抗全改名）",
+            title: lang.pick(
+                "Normalized AST 2-gram skeleton (opt-in, rename-resistant)",
+                "归一化 AST 2-gram 结构骨架（opt-in，抗全改名）",
+            ),
             impl_sha: algo_impl_sha("ast_shape").unwrap_or_default(),
             params: default_layer_params("ast_shape"),
         },
@@ -473,34 +483,58 @@ pub fn describe_layers() -> Vec<LayerInfo> {
             kind: "merge",
             name: "overlap",
             version: 7,
-            title: "cluster 级 complete-link 跨层合并（Jaccard）",
+            title: lang.pick(
+                "Cluster-level complete-link cross-layer merge (Jaccard)",
+                "cluster 级 complete-link 跨层合并（Jaccard）",
+            ),
             impl_sha: algo_impl_sha("overlap").unwrap_or_default(),
             params: default_layer_params("overlap"),
         },
     ]
 }
 
-pub fn describe_adapters(repo: &Path, cfg: &Config) -> Vec<AdapterInfo> {
+pub fn describe_layers() -> Vec<LayerInfo> {
+    describe_layers_lang(Lang::Zh)
+}
+
+pub fn describe_adapters_lang(repo: &Path, cfg: &Config, lang: Lang) -> Vec<AdapterInfo> {
     let items: [(&str, &str, &str, &str); 4] = [
         (
             "scip-typescript",
-            "TS/JS 索引器（直接产出 index.scip）",
+            lang.pick(
+                "TS/JS indexer (outputs binary index.scip)",
+                "TS/JS 索引器（直接产出 index.scip）",
+            ),
             "scip-typescript",
             "node/node_modules/.bin/scip-typescript",
         ),
         (
             "scip-python",
-            "Python 索引器（直接产出 index.scip）",
+            lang.pick(
+                "Python indexer (outputs binary index.scip)",
+                "Python 索引器（直接产出 index.scip）",
+            ),
             "scip-python",
             "node/node_modules/.bin/scip-python",
         ),
         (
             "scip-rust",
-            "Rust 索引器（rust-analyzer scip）",
+            lang.pick(
+                "Rust indexer (rust-analyzer scip)",
+                "Rust 索引器（rust-analyzer scip）",
+            ),
             "rust-analyzer",
             "bin/rust-analyzer",
         ),
-        ("prebuilt", "复用现成二进制 index.scip", "", ""),
+        (
+            "prebuilt",
+            lang.pick(
+                "Reuse an existing binary index.scip",
+                "复用现成二进制 index.scip",
+            ),
+            "",
+            "",
+        ),
     ];
     let mut out = Vec::new();
     for (name, help, bin_name, rel) in items {
@@ -509,8 +543,10 @@ pub fn describe_adapters(repo: &Path, cfg: &Config) -> Vec<AdapterInfo> {
             let ok = p.is_file();
             let reason = if ok {
                 String::new()
-            } else {
+            } else if lang.is_zh() {
                 format!("找不到 {}", p.display())
+            } else {
+                format!("not found: {}", p.display())
             };
             out.push(AdapterInfo {
                 name,
@@ -533,10 +569,18 @@ pub fn describe_adapters(repo: &Path, cfg: &Config) -> Vec<AdapterInfo> {
                 name,
                 help,
                 available: false,
-                reason: format!("缺工具：{bin_name}"),
+                reason: if lang.is_zh() {
+                    format!("缺工具：{bin_name}")
+                } else {
+                    format!("missing tool: {bin_name}")
+                },
                 version: "?".to_string(),
             }),
         }
     }
     out
+}
+
+pub fn describe_adapters(repo: &Path, cfg: &Config) -> Vec<AdapterInfo> {
+    describe_adapters_lang(repo, cfg, Lang::Zh)
 }

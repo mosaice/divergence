@@ -71,7 +71,6 @@ After recording a human verdict with `dv verdict 66e3d6b2744b15fd --verdict fork
 ```console
 $ dv --lang en report
 Snapshot work
-Commit 6bd349f36d
 Candidates 1: action 1
 
 ## action (1)

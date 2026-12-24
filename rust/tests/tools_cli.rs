@@ -185,6 +185,28 @@ fn cli_v04_polish_regressions() {
     assert_eq!(rc, 0);
     assert!(doc_en.contains("statically compiled"), "doc_en: {doc_en}");
 
+    let (rc, layers_en, _err) = run_dv(&["layers", "--lang", "en"]);
+    assert_eq!(rc, 0);
+    assert!(
+        layers_en.contains("Same top-level definition name"),
+        "layers_en: {layers_en}"
+    );
+    assert!(
+        !layers_en.contains("同名顶层定义"),
+        "layers_en leaked Chinese: {layers_en}"
+    );
+
+    let (rc, adapters_en, _err) = run_dv(&["adapters", "--lang", "en", "--repo", &repo_s]);
+    assert_eq!(rc, 0);
+    assert!(
+        adapters_en.contains("TS/JS indexer"),
+        "adapters_en: {adapters_en}"
+    );
+    assert!(
+        !adapters_en.contains("索引器"),
+        "adapters_en leaked Chinese: {adapters_en}"
+    );
+
     // `dv config show` prints expanded resolved fields
     let (rc, cfg_out, err) = run_dv(&["config", "show", "--repo", &repo_s]);
     assert_eq!(rc, 0, "stderr: {err}");

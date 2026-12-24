@@ -69,7 +69,6 @@ $ dv --lang zh report
 ```console
 $ dv --lang zh report
 快照 work
-提交 6bd349f36d
 候选 1：要处理 1
 
 ## 要处理（1）
