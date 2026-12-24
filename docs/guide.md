@@ -58,7 +58,7 @@
 
 - **定位**：`divergence` 是一份**候选队列 + 人工复核账本**，不是全自动 bug 发现器。在真实大仓库里，排序和降噪（尤其是区分真正的同规则副本与并行实现）仍是持续演进的难点，因此需要结合真实标注校准效果并保留人工拍板。
 - **不替代现有检查，也不自动修复**：发现分叉与决定改哪一份是两种责任；它只负责让跨文件分叉可见、可追、可比。
-- **已验证语言**：目前已端到端实测支持 TS/JS（`scip-typescript`）、Python（`scip-python`，本仓库自身也用它持续自检）与 Rust（`scip-rust`，已用真实 `rust-analyzer 1.100.1 scip` + `tree-sitter-rust` 在 `tiny_rs` 端到端验证通过）；默认 `adapter.name = "auto"` 与 `index.profile = "auto"` 按口径内源码文件自动探测并支持多语言混合仓多子索引合并。安装可选依赖 `pip install 'divergence[ast]'` 可启用跨语言 Tree-sitter AST 规则门控与可选 `ast_shape` 骨架检测（Python 环境零额外依赖即可通过标准库 `ast` 回退使用）。
+- **交付形态与已验证语言**：主干交付为 **Rust 单二进制 `dv`**（`rust/`，静态编译 `tree-sitter` + 原生流式解码二进制 `index.scip`，无需 Go `scip` 工具）；Python（`src/divergence/`）同仓保留为算法快速验证台（对齐同一二进制 `index.scip` 流水线，可选 `pip install 'divergence[ast]'` 或标准库 `ast` 回退）。目前已端到端实测支持 TS/JS（`scip-typescript`）、Python（`scip-python`，本仓库自身也用它持续自检）与 Rust（`scip-rust`，已用真实 `rust-analyzer 1.100.1 scip` 配合 Rust 零配置 `dv scan` 在 `tiny_rs` 端到端验证通过）；默认 `adapter.name = "auto"` 与 `index.profile = "auto"` 按口径内源码文件自动探测并支持多语言混合仓多子索引合并。
 
 继续阅读：
 

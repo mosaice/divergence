@@ -648,7 +648,7 @@ def build_parser():
     s = sub.add_parser("scan", help="索引 → 候选算法 → merge → 材料包")
     add_common(s)
     s.add_argument("--adapter", help="适配器名（默认配置里的 adapter.name）")
-    s.add_argument("--index", help="直接用一个现成的 SCIP JSON（= prebuilt 适配器）")
+    s.add_argument("--index", help="直接用一个现成的二进制 SCIP 索引 .scip（= prebuilt 适配器）")
     s.add_argument("--layers", help="覆盖 layers：name[@version],…（不带参数的覆盖写法）")
     s.add_argument("--merge", help="覆盖 merge：name[@version]")
     s.add_argument("--bundles", type=int, help="只给前 N 个候选写材料包（0=全部）")
@@ -734,7 +734,7 @@ def build_parser():
 
     bn = sub.add_parser("bench", help="候选算法基准：植入克隆召回 + 标签口径 + 成本")
     add_common(bn)
-    bn.add_argument("--index", required=True, help="SCIP JSON 索引（bench 只读索引）")
+    bn.add_argument("--index", required=True, help="二进制 SCIP 索引 .scip（bench 只读索引）")
     bn.add_argument("--layers", help="要测的算法：name[@version],…（默认用配置里的 layers）")
     bn.add_argument("--clones", type=int, default=24, help="抽多少个定义单元做克隆")
     bn.add_argument("--seed", type=int, default=0)

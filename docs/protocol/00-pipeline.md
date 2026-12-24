@@ -11,7 +11,7 @@
 
 | # | 阶段 | 命令 | 输入 | 输出 |
 |---|---|---|---|---|
-| 1 | 索引 | `dv scan` | 被测仓库 | `10-index/scip.json`（或多适配器 `<name>/scip.json`）+ `meta.json` |
+| 1 | 索引 | `dv scan` | 被测仓库 | `10-index/index.scip`（或多适配器 `<name>/index.scip`）+ `meta.json` |
 | 2 | 候选算法 | `dv scan` | 索引 + 参数 | 各算法诊断/附件进 `20-layers/<name>@<版本>/`；内存里的组 |
 | 3 | merge | `dv scan` | 各算法的组 | `30-candidates/candidates.jsonl` + `.tsv`；`20-layers/merge-<name>@<版本>/diagnostics.json` |
 | 4 | 材料包 | `dv scan` | 候选 + 源码 | `40-bundles/<key>.md` + `bundles.json` |
@@ -24,7 +24,7 @@
 ```
 <repo>/.divergence/
   work/
-    10-index/                    scip.json (或 <adapter>/scip.json)  meta.json
+    10-index/                    index.scip (或 <adapter>/index.scip)  meta.json
     20-layers/<name>@<版本>/      diagnostics.json (+ 可选 artifacts 文本)
     20-layers/merge-<name>@<版本>/ diagnostics.json
     30-candidates/               candidates.jsonl  candidates.tsv
@@ -79,7 +79,7 @@ verdict / 快照 `meta.judge` 并绑定 AI 判断 stale 与 `diff` 的 judge 可
 ```json
 {"cid":"c001","key":"933eaa169efe2ff0",
  "layers":["fieldset","samename"],
- "sources":[{"kind":"layer","name":"fieldset","version":6,"score":1.0,
+ "sources":[{"kind":"layer","name":"fieldset","version":7,"score":1.0,
              "evidence":"fields:heightTwips,heightRule"},
             {"kind":"layer","name":"samename","version":1,"score":0.6667,
              "evidence":"name:rowHeightPx;files:3"}],

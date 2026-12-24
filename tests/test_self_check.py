@@ -34,7 +34,7 @@ class SelfCheckTest(unittest.TestCase):
     def _run(self, *args, env=None):
         return subprocess.run([sys.executable, SCRIPT, "--repo", self.repo,
                                "--config", os.path.join(self.repo, "divergence.json"),
-                               "--index", os.path.join(self.repo, "index.json"),
+                               "--index", os.path.join(self.repo, "index.scip"),
                                "--baseline", self.baseline] + list(args),
                               cwd=ROOT, env=env or _env(), stdout=subprocess.PIPE,
                               stderr=subprocess.PIPE, universal_newlines=True)
@@ -121,7 +121,7 @@ class SelfCheckTest(unittest.TestCase):
             fh.write("{not json")
         p = subprocess.run([sys.executable, SCRIPT, "--repo", self.repo,
                             "--config", bad, "--index",
-                            os.path.join(self.repo, "index.json")],
+                            os.path.join(self.repo, "index.scip")],
                            cwd=ROOT, env=_env(), stdout=subprocess.PIPE,
                            stderr=subprocess.PIPE, universal_newlines=True)
         self.assertEqual(p.returncode, 2)

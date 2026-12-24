@@ -72,7 +72,7 @@ class CliTest(unittest.TestCase):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     def _scan(self, *args):
-        p = dv(self.repo, "scan", "--index", "index.json", "--quiet", *args)
+        p = dv(self.repo, "scan", "--index", "index.scip", "--quiet", *args)
         self.assertEqual(p.returncode, 0, p.stderr)
         return p
 
@@ -177,18 +177,18 @@ class CliTest(unittest.TestCase):
         p = dv(self.repo, "doctor", env=clean)
         self.assertEqual(p.returncode, 3)
         self.assertIn("[FAIL]", p.stdout)
-        self._write_config({"adapter": {"path": "index.json"}})
+        self._write_config({"adapter": {"path": "index.scip"}})
         p = dv(self.repo, "doctor", "--json")
         self.assertEqual(p.returncode, 0, p.stdout)
 
     # ---------- scan ----------
 
     def test_scan_text_json_quiet(self):
-        p = dv(self.repo, "scan", "--index", "index.json", "--quiet")
+        p = dv(self.repo, "scan", "--index", "index.scip", "--quiet")
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertEqual(p.stderr, "")
         self.assertIn("候选 1 组，材料包 1 份", p.stdout)
-        p = dv(self.repo, "scan", "--index", "index.json", "--quiet", "--json")
+        p = dv(self.repo, "scan", "--index", "index.scip", "--quiet", "--json")
         info = json.loads(p.stdout)
         self.assertEqual(info["candidates"], 1)
         self.assertEqual(info["bundles"], 1)
@@ -220,7 +220,7 @@ class CliTest(unittest.TestCase):
         p = self._scan("--skip-index", "--json")
         self.assertEqual(json.loads(p.stdout)["candidates"], 1)
         # 只写一份材料包 / 无类型
-        p = dv(self.repo, "scan", "--index", "index.json", "--bundles", "0",
+        p = dv(self.repo, "scan", "--index", "index.scip", "--bundles", "0",
                "--no-types", "--quiet", "--json")
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertIs(json.loads(p.stdout)["bundle"]["types"], False)
@@ -229,15 +229,15 @@ class CliTest(unittest.TestCase):
         p = dv(self.repo, "scan", "--index", "missing.json")
         self.assertEqual(p.returncode, 3)
         self.assertIn("找不到索引", p.stderr)
-        p = dv(self.repo, "scan", "--index", "index.json", "--layers", "nope@1")
+        p = dv(self.repo, "scan", "--index", "index.scip", "--layers", "nope@1")
         self.assertEqual(p.returncode, 2)
         self.assertIn("未知算法", p.stderr)
-        p = dv(self.repo, "scan", "--index", "index.json", "--layers", "fieldset@9")
+        p = dv(self.repo, "scan", "--index", "index.scip", "--layers", "fieldset@9")
         self.assertEqual(p.returncode, 2)
         self.assertIn("没有版本", p.stderr)
-        p = dv(self.repo, "scan", "--index", "index.json", "--merge", "nope")
+        p = dv(self.repo, "scan", "--index", "index.scip", "--merge", "nope")
         self.assertEqual(p.returncode, 2)
-        p = dv(self.repo, "scan", "--index", "index.json", "--layers", "samename@x")
+        p = dv(self.repo, "scan", "--index", "index.scip", "--layers", "samename@x")
         self.assertEqual(p.returncode, 2)
         self.assertIn("版本号必须是整数", p.stderr)
         self._write_config({"adapter": {"name": "nope"}})
@@ -440,7 +440,7 @@ class CliTest(unittest.TestCase):
         p = dv(self.repo, "config", "show", "--json")
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertEqual(json.loads(p.stdout)["index"]["profile"], "python")
-        p = dv(self.repo, "scan", "--index", "index.json", "--quiet", "--json")
+        p = dv(self.repo, "scan", "--index", "index.scip", "--quiet", "--json")
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertIs(json.loads(p.stdout)["bundle"]["types"], False)
         bdir = os.path.join(self.repo, ".divergence", "work", "40-bundles")
@@ -448,7 +448,7 @@ class CliTest(unittest.TestCase):
         with open(os.path.join(bdir, md), encoding="utf-8") as fh:
             self.assertNotIn("## 类型定义", fh.read())
         self._write_config({"index": {"profile": "python"}})
-        p = dv(self.repo, "scan", "--index", "index.json")
+        p = dv(self.repo, "scan", "--index", "index.scip")
         self.assertEqual(p.returncode, 2)
         self.assertIn("语言档案", p.stderr)
 
@@ -457,7 +457,7 @@ class CliTest(unittest.TestCase):
             "layers": [{"name": "fieldset", "params": {"top": 3}}],
             "merge": {"name": "overlap", "params": {"max_members": 7}},
         })
-        p = dv(self.repo, "scan", "--index", "index.json", "--quiet", "--json",
+        p = dv(self.repo, "scan", "--index", "index.scip", "--quiet", "--json",
                "--layers", "fieldset@7", "--merge", "overlap@7")
         self.assertEqual(p.returncode, 0, p.stderr)
         info = json.loads(p.stdout)
@@ -488,7 +488,7 @@ class CliTest(unittest.TestCase):
                          ["fieldset@7", "merge-overlap@7", "samename@1"])
         with open(os.path.join(ldir, "fieldset@7", "junk.txt"), "w") as fh:
             fh.write("x")
-        p = dv(self.repo, "scan", "--index", "index.json", "--layers", "samename@1",
+        p = dv(self.repo, "scan", "--index", "index.scip", "--layers", "samename@1",
                "--quiet")
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertEqual(sorted(os.listdir(ldir)),
@@ -511,7 +511,7 @@ class CliTest(unittest.TestCase):
             with contextlib.redirect_stderr(buf):
                 with self.assertRaises(SystemExit) as cm:
                     cli.main(["scan", "--repo", self.repo, "--index",
-                              os.path.join(self.repo, "index.json"), "--quiet"])
+                              os.path.join(self.repo, "index.scip"), "--quiet"])
             self.assertEqual(cm.exception.code, 2)
             self.assertIn("输出违反合同", buf.getvalue())
 
@@ -523,7 +523,7 @@ class CliTest(unittest.TestCase):
             with contextlib.redirect_stderr(buf):
                 with self.assertRaises(SystemExit) as cm:
                     cli.main(["scan", "--repo", self.repo, "--index",
-                              os.path.join(self.repo, "index.json"), "--quiet"])
+                              os.path.join(self.repo, "index.scip"), "--quiet"])
             self.assertEqual(cm.exception.code, 2)
             self.assertIn("运行失败", buf.getvalue())
             self.assertIn("boom", buf.getvalue())

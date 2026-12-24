@@ -315,10 +315,6 @@ fn layout_and_pathutil_block_escape_even_for_missing_file() {
         layout.scip_bin(),
         repo.join(".divergence/work/10-index/index.scip")
     );
-    assert_eq!(
-        layout.scip_json(),
-        repo.join(".divergence/work/10-index/scip.json")
-    );
 }
 
 fn encode_varint(mut v: u64, out: &mut Vec<u8>) {
@@ -342,62 +338,23 @@ fn push_ld_field(field_num: u64, payload: &[u8], out: &mut Vec<u8>) {
 }
 
 #[test]
-fn indexfile_reads_json_fixtures_camelcase_and_streaming_protobuf() {
+fn indexfile_reads_binary_fixtures_and_streaming_protobuf() {
     let root = repo_root();
-    let shop = root.join("examples/shop/scip.json");
+    let shop = root.join("examples/shop/index.scip");
     let shop_docs: Vec<ScipDocument> = iter_documents(&shop)
         .unwrap()
         .collect::<Result<_, _>>()
         .unwrap();
-    assert!(!shop_docs.is_empty());
+    assert_eq!(shop_docs.len(), 5);
 
-    let tiny_rs = root.join("tests/fixtures/tiny_rs/index.json");
+    let tiny_rs = root.join("tests/fixtures/tiny_rs/index.scip");
     let rs_docs: Vec<ScipDocument> = iter_documents(&tiny_rs)
         .unwrap()
         .collect::<Result<_, _>>()
         .unwrap();
     assert_eq!(rs_docs.len(), 4);
 
-    // camelCase JSON 兼容测试
     let tmp = tempfile::tempdir().unwrap();
-    let camel_path = tmp.path().join("scip.json");
-    fs::write(
-        &camel_path,
-        r#"{
-          "documents": [{
-            "relativePath": "src/a.rs",
-            "language": "rust",
-            "positionEncoding": 1,
-            "occurrences": [{
-              "range": [0, 0, 2, 1],
-              "symbol": "rust-analyzer cargo x 0.1.0 a/fn().",
-              "symbolRoles": 1,
-              "enclosingRange": [0, 0, 4, 1]
-            }],
-            "symbols": [{
-              "symbol": "rust-analyzer cargo x 0.1.0 a/Foo#",
-              "relationships": [{
-                "symbol": "rust-analyzer cargo x 0.1.0 a/Trait#",
-                "isImplementation": true
-              }]
-            }]
-          }]
-        }"#,
-    )
-    .unwrap();
-    let camel_docs: Vec<ScipDocument> = iter_documents(&camel_path)
-        .unwrap()
-        .collect::<Result<_, _>>()
-        .unwrap();
-    assert_eq!(camel_docs.len(), 1);
-    assert_eq!(camel_docs[0].relative_path, "src/a.rs");
-    assert_eq!(camel_docs[0].position_encoding, 1);
-    assert_eq!(camel_docs[0].occurrences[0].symbol_roles, 1);
-    assert_eq!(
-        camel_docs[0].occurrences[0].enclosing_range,
-        vec![0, 0, 4, 1]
-    );
-    assert!(camel_docs[0].symbols[0].relationships[0].is_implementation);
 
     // 流式 Protobuf：构造含未知 metadata(1)、2 个 Document(2)、未知 external_symbols(3) 与 varint/fixed 字段
     let doc1 = ScipDocument {
@@ -447,17 +404,19 @@ fn indexfile_reads_json_fixtures_camelcase_and_streaming_protobuf() {
     let decoded = decode_scip_binary_bytes(&wire).unwrap();
     assert_eq!(decoded, vec![doc1, doc2]);
 
-    // resolve_scip_paths 优先 index.scip，且拒绝逃逸
+    // resolve_scip_paths 读 index.scip，且拒绝逃逸与损坏 meta.json
     let idx_dir = tmp.path().join("10-index");
     fs::create_dir_all(&idx_dir).unwrap();
     fs::write(idx_dir.join("index.scip"), &wire).unwrap();
-    fs::write(idx_dir.join("scip.json"), r#"{"documents":[]}"#).unwrap();
     let found = resolve_scip_paths(&idx_dir).unwrap();
-    assert_eq!(found, vec![idx_dir.join("index.scip")]);
+    assert_eq!(
+        found,
+        vec![idx_dir.join("index.scip").canonicalize().unwrap()]
+    );
 
     fs::write(
         idx_dir.join("meta.json"),
-        r#"{"scip_files":["../scip.json"]}"#,
+        r#"{"scip_files":["../index.scip"]}"#,
     )
     .unwrap();
     assert!(resolve_scip_paths(&idx_dir).is_err());
@@ -470,24 +429,21 @@ fn indexfile_reads_json_fixtures_camelcase_and_streaming_protobuf() {
     encode_varint((2 << 3) | 2, &mut huge);
     encode_varint(200 * 1024 * 1024, &mut huge);
     assert!(decode_scip_binary_bytes(&huge).is_err());
-}
 
-#[test]
-fn real_rust_analyzer_scip_binary_matches_json() {
-    let (Some(bin_path), Some(json_path)) = (
-        std::env::var_os("DV_TEST_SCIP_BIN"),
-        std::env::var_os("DV_TEST_SCIP_JSON"),
-    ) else {
-        return;
-    };
-    let bin_docs: Vec<ScipDocument> = iter_documents(Path::new(&bin_path))
-        .unwrap()
-        .collect::<Result<_, _>>()
-        .unwrap();
-    let json_docs: Vec<ScipDocument> = iter_documents(Path::new(&json_path))
-        .unwrap()
-        .collect::<Result<_, _>>()
-        .unwrap();
-    assert_eq!(bin_docs.len(), json_docs.len());
-    assert_eq!(bin_docs, json_docs);
+    // 声明 128MB（上限内）但内容截断也必须返回 Err（不预分配 128MB）
+    let mut truncated_max = Vec::new();
+    encode_varint((2 << 3) | 2, &mut truncated_max);
+    encode_varint(128 * 1024 * 1024, &mut truncated_max);
+    assert!(decode_scip_binary_bytes(&truncated_max).is_err());
+
+    // fallback index.scip 软链越界必须被拒绝
+    #[cfg(unix)]
+    {
+        let escape_dir = tmp.path().join("escape");
+        fs::create_dir_all(&escape_dir).unwrap();
+        let outside = tmp.path().join("outside.scip");
+        fs::write(&outside, &wire).unwrap();
+        std::os::unix::fs::symlink(&outside, escape_dir.join("index.scip")).unwrap();
+        assert!(resolve_scip_paths(&escape_dir).is_err());
+    }
 }

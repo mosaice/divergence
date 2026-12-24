@@ -20,7 +20,7 @@ class EvalSampleTest(unittest.TestCase):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     def test_sample_is_stratified_deterministic_and_keeps_top(self):
-        p = dv(self.repo, "scan", "--index", "index.json", "--quiet")
+        p = dv(self.repo, "scan", "--index", "index.scip", "--quiet")
         self.assertEqual(p.returncode, 0, p.stderr)
         p = dv(self.repo, "snapshot", "--json")
         self.assertEqual(p.returncode, 0, p.stderr)

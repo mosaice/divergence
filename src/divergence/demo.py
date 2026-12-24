@@ -62,7 +62,7 @@ def _capabilities(log):
     work = tempfile.mkdtemp(prefix="dv_demo_edge_")
     try:
         shutil.copytree(os.path.join(src, "src"), os.path.join(work, "src"))
-        shutil.copyfile(os.path.join(src, "scip.json"), os.path.join(work, "scip.json"))
+        shutil.copyfile(os.path.join(src, "index.scip"), os.path.join(work, "index.scip"))
         with open(os.path.join(work, ".gitignore"), "w", encoding="utf-8") as fh:
             fh.write(WORKDIR_NAME + "/\n")
         _git_or_fail(work, "init", "-q")
@@ -75,7 +75,7 @@ def _capabilities(log):
             layout = layout_mod.Layout(work)
             shutil.rmtree(layout.base, ignore_errors=True)
             pipeline.run_scan(work, config_mod.Config(), layout, log,
-                              index=os.path.join(work, "scip.json"),
+                              index=os.path.join(work, "index.scip"),
                               layers=layers, merge=merge)
             return store.read_candidates(layout)
 
@@ -123,7 +123,7 @@ def run(workdir=None, log=None):
         os.makedirs(work, exist_ok=True)
     try:
         shutil.copytree(os.path.join(src, "src"), os.path.join(work, "src"))
-        shutil.copyfile(os.path.join(src, "scip.json"), os.path.join(work, "scip.json"))
+        shutil.copyfile(os.path.join(src, "index.scip"), os.path.join(work, "index.scip"))
         with open(os.path.join(work, ".gitignore"), "w", encoding="utf-8") as fh:
             fh.write(WORKDIR_NAME + "/\n")
         _git_or_fail(work, "init", "-q")
@@ -136,10 +136,10 @@ def run(workdir=None, log=None):
         layout = layout_mod.Layout(work)
         log = log or Logger(quiet=True)
         scan = pipeline.run_scan(work, cfg, layout, log,
-                                 index=os.path.join(work, "scip.json"))
+                                 index=os.path.join(work, "index.scip"))
         cands = store.read_candidates(layout)
         if not cands:
-            raise DemoError("demo 索引没有产出候选（examples/shop/scip.json 或算法被改坏了？）")
+            raise DemoError("demo 索引没有产出候选（examples/shop/index.scip 或算法被改坏了？）")
         canned = load_json(os.path.join(src, "judge", "canned.json"))
         if not isinstance(canned, dict):
             raise DemoError("examples/shop/judge/canned.json 不是合法 JSON 对象")

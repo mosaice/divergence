@@ -1,10 +1,8 @@
 # 索引协议与适配器
 
-## 索引 = SCIP JSON
+## 索引 = 原生二进制 SCIP（`index.scip`）
 
-单适配器场景产出 `10-index/scip.json` 与 `meta.json`；多适配器（如默认 `auto` 同时探测到 Python + Rust）按规范排序写入 `10-index/<name>/scip.json`，并在 `10-index/meta.json` 记录 `adapter: "scip-python+scip-rust"`、`scip_files: [...]` 与 `adapters: [...]`（由 `indexfile.resolve_scip_paths()` 统一校验不越界出 `10-index/`）。格式是 **[SCIP](https://github.com/sourcegraph/scip)**
-（`scip print --json` 的输出）。SCIP 是跨语言标准：`scip-typescript`、`scip-python`、
-`rust-analyzer scip`、`scip-java`、`scip-clang` 等产出同一个 schema。所以候选层只需要写一份。
+单适配器场景产出 `10-index/index.scip` 与 `meta.json`；多适配器（如默认 `auto` 同时探测到 Python + Rust）按规范排序写入 `10-index/<name>/index.scip`，并在 `10-index/meta.json` 记录 `adapter: "scip-python+scip-rust"`、`scip_files: [...]` 与 `adapters: [...]`（由 Rust `indexfile::resolve_scip_paths` 与 Python `indexfile.resolve_scip_paths()` 统一校验不越界出 `10-index/`）。格式是 **[SCIP](https://github.com/sourcegraph/scip)** 原生二进制 Protobuf。Rust（`rust/src/indexfile.rs`）与 Python（`src/divergence/indexfile.py`）均直接流式解码 `.scip` 二进制文件——**无需安装外部 Go `scip` 二进制，不再转储 JSON**。SCIP 是跨语言标准：`scip-typescript`、`scip-python`、`rust-analyzer scip`、`scip-java`、`scip-clang` 等产出同一个 schema，所以候选层只需要写一份。
 
 只用到 SCIP 的两样东西：
 
@@ -18,7 +16,7 @@
 `meta.json`（同目录）：谁产出的、版本、耗时：
 
 ```json
-{"adapter": "scip-typescript", "adapter_version": "scip-typescript=0.6.2; scip=v0.10.0", "elapsed_sec": 42.1}
+{"adapter": "scip-typescript", "adapter_version": "scip-typescript=0.6.2", "elapsed_sec": 42.1}
 ```
 
 `adapter_version` 会进快照 meta；两期版本不同时 `diff` 会提示（但不阻断对比）。
@@ -70,28 +68,28 @@ class Adapter:
     def build(repo, out_dir, cfg, log) -> meta dict
 ```
 
-`build()` 必须在 `out_dir` 里写出 `scip.json` 和 `meta.json`，失败抛
+`build()` 必须在 `out_dir` 里写出 `index.scip` 和 `meta.json`，失败抛
 `AdapterError`（CLI 映射成退出码 3）。默认 `adapter.name = "auto"`：仅扫描 `index.include/exclude`
 口径内文件并剪枝大目录（`.git` / `.divergence` / `node_modules` / `target` 等），自动驱动全部命中的适配器；
 混合仓若某个语言缺工具，默认显式报错（退出码 3）并提示 `--adapter <名称>`，绝不静默漏扫。
-注册方式：在 `adapters/__init__.py` 里 `from . import your_adapter`，模块里 `@register`。
+注册方式：Python 侧在 `adapters/__init__.py` 里 `from . import your_adapter`（模块里 `@register`）；Rust 侧在 `rust/src/adapters/` 注册。
 
 ### 内置适配器
 
 | 名字 | 用途 |
 |---|---|
-| `scip-typescript` | TS/JS：`scip-typescript index`（有 `pnpm-workspace.yaml` 自动带 `--pnpm-workspaces`）→ `scip print --json`；工具从 `<toolchain>/node/node_modules/.bin/scip-typescript` 与 `<toolchain>/bin/scip` 取。建索引默认带 `--max-old-space-size=8192`（可用已有 `NODE_OPTIONS` 覆盖） |
-| `scip-python` | Python：`scip-python index --project-name <repo名>` → `scip print --json`；`scip-python` 用 `pnpm add -g @sourcegraph/scip-python` 装，`scip` 用 GitHub release 二进制；查找顺序 `<toolchain>/node/node_modules/.bin/scip-python` 与 `<toolchain>/bin/scip` → 退回 PATH；自检配方见 `docs/self-check.md` |
-| `scip-rust` | Rust：`rust-analyzer scip . --output ...` → `scip print --json`；支持根目录与子目录 `Cargo.toml`（自动归一化子 crate 的 `relative_path`）；查找顺序 `<toolchain>/bin/{rust-analyzer,scip}` → 退回 PATH |
-| `prebuilt` | 直接用一个现成的 SCIP JSON：`adapter.path`，或仓库根 `index.json`。别的语言自己跑完 indexer 从这里喂进来；测试与复现也用它 |
+| `scip-typescript` | TS/JS：`scip-typescript index --output index.scip`（有 `pnpm-workspace.yaml` 自动带 `--pnpm-workspaces`）；工具从 `<toolchain>/node/node_modules/.bin/scip-typescript` 或 PATH 取。建索引默认带 `--max-old-space-size=8192`（可用已有 `NODE_OPTIONS` 覆盖） |
+| `scip-python` | Python：`scip-python index --project-name <repo名> --output index.scip`；`scip-python` 用 `pnpm add -g @sourcegraph/scip-python` 装；查找顺序 `<toolchain>/node/node_modules/.bin/scip-python` → 退回 PATH；自检配方见 `docs/self-check.md` |
+| `scip-rust` | Rust：`rust-analyzer scip . --output index.scip`；支持根目录与子目录 `Cargo.toml`（通过 `merge_scip_files` 原生流式合并并归一化子 crate 的 `relative_path`）；查找顺序 `<toolchain>/bin/rust-analyzer` → 退回 PATH |
+| `prebuilt` | 直接复用现成的二进制 `.scip` 文件：`adapter.path`，或仓库根 `index.scip`。别的语言自己跑完 indexer 从这里喂进来；测试与复现也用它 |
 
 ```bash
-dv scan --index path/to/scip.json          # 等价于 adapter.name=prebuilt + adapter.path=…
+dv scan --index path/to/index.scip         # 等价于 adapter.name=prebuilt + adapter.path=…
 ```
 
 ## 加一门语言
 
-1. 找一个产出 SCIP JSON 的 indexer（没有就自己写一个把 LSP/编译器符号导出成上述 JSON）。
+1. 找一个产出二进制 `.scip` 的 indexer（没有就自己写一个把 LSP/编译器符号导出成上述 Protobuf schema）。
 2. 写一个适配器（或者先手动跑 indexer，用 `prebuilt`）：`build()` 调 indexer、写 `meta.json`。
 3. 在 `divergence.json` 里改 `index.include` / `index.exclude`、`adapter.name` 和
    `index.profile`（没有对应语言档案就先 `bundle: {"types": false}`）。
@@ -110,4 +108,4 @@ dv scan --index path/to/scip.json          # 等价于 adapter.name=prebuilt + a
 - `fieldset` 的稀有度阈值默认按「常见特征」算（`df > min(max_df_abs, max(max_df*units, df_floor))`）；
   小仓库 units 少时阈值落到 `df_floor=8`，此时 `df ≤ 8` 的特征算稀有。
 - 索引只覆盖 indexer 支持的文件类型；其它语言文件不参与候选层。
-- 没有 ijson 时，索引整份加载；超过 256 MB 会报错并提示安装 `ijson`。
+- Rust 与 Python 均直接流式解码原生二进制 `.scip` Protobuf，单个 `Document` 设 `MAX_DOCUMENT_BYTES = 128 MiB` 安全上限以防畸形输入导致内存暴涨。

@@ -7,12 +7,11 @@
 
 ```bash
 pnpm add -g @sourcegraph/scip-python            # 索引器：提供 scip-python（本机验证 0.6.8）
-# scip CLI（把 index.scip 导出成 JSON）：github.com/sourcegraph/scip releases 的二进制
-# 例如 macOS arm64: scip-darwin-arm64.tar.gz，解压出 scip 放到 PATH（或 <toolchain>/bin/scip；本机验证 v0.10.0）
+# 原生流式解码二进制 index.scip，无需再安装外部 Go scip 工具
 ```
 
-也可以把两者放进工具链目录：`adapter.toolchain` 指向 `<tc>`，约定
-`<tc>/node/node_modules/.bin/scip-python` 与 `<tc>/bin/scip`（找不到时退回 PATH）。
+也可以把 `scip-python` 放进工具链目录：`adapter.toolchain` 指向 `<tc>`，约定
+`<tc>/node/node_modules/.bin/scip-python`（找不到时退回 PATH）。
 `dv doctor --config examples/self-check/divergence.json` 会检查工具与配置。
 
 ## 2. 跑自检
@@ -20,8 +19,8 @@ pnpm add -g @sourcegraph/scip-python            # 索引器：提供 scip-python
 ```bash
 python3 scripts/self_check.py                 # 建索引 → scan → 与基线对比
 python3 scripts/self_check.py --json          # 机器可读输出
-python3 scripts/self_check.py --index path/scip.json   # 用现成 SCIP JSON（不建索引/不要求工具）
-python3 scripts/self_check.py --allow-missing # 缺 scip-python/scip 时跳过（exit 0；gate/CI 用）
+python3 scripts/self_check.py --index path/index.scip  # 用现成二进制 SCIP（不建索引/不要求工具）
+python3 scripts/self_check.py --allow-missing # 缺 scip-python 时跳过（exit 0；gate/CI 用）
 python3 scripts/self_check.py --update-baseline        # 把当前候选接受为新基线
 ```
 
@@ -43,7 +42,7 @@ python3 scripts/self_check.py --update-baseline        # 把当前候选接受�
 - **`scripts/gate.py` 的 `deep` 层**：自动跑 `scripts/self_check.py --quiet --allow-missing`
   （本机没装 scip-python/scip 时打印跳过，不影响其它检查）。
 - **GitHub Actions `.github/workflows/ci.yml` 的 `self-check` job**：用 pnpm 安装
-  `@sourcegraph/scip-python@0.6.8` + 下载 `scip` v0.10.0，然后执行
+  `@sourcegraph/scip-python@0.6.8` 与钉死版本的 Tree-sitter 依赖，然后直接执行
   `python3 scripts/self_check.py --quiet`（与 `gate` 矩阵分开，失败即红）。
 - **本地手动**：改到 `src/`、`scripts/` 且本机有工具时，合并前跑一次
   `python3 scripts/self_check.py`（或直接 `python3 scripts/gate.py --force deep`）。
@@ -79,7 +78,7 @@ SCIP 统一的是**符号/引用语法**（描述符、range、roles），不是
 
 | 差异点 | 归属 | 说明 |
 |---|---|---|
-| 索引器 | `adapters/*` | `scip-typescript`（TS/JS）、`scip-python`（Python）、`scip-rust`（Rust）都产出同一 SCIP JSON（默认 `auto` 按口径内文件自动探测并支持多子索引）；`prebuilt` 喂任何现成 JSON |
+| 索引器 | `adapters/*` | `scip-typescript`（TS/JS）、`scip-python`（Python）、`scip-rust`（Rust）都直接产出二进制 `index.scip`（默认 `auto` 按口径内文件自动探测并支持多子索引合并）；`prebuilt` 喂任何现成 `.scip` 文件 |
 | 类型声明识别 + 成员签名扫描 | `profiles.py` | `ts` / `py` / `rs` 与默认 `auto`（按文件扩展名路由）；未知语言可 `bundle.types: false` |
 | 索引内容差异 | 上游 indexer | Python 类型节只在成员签名引用仓库类、或读到的字段能归属到类时出现；本仓库多数函数没有类型注解 → 类型节常为空是正常的（`tests/fixtures/tiny_py` 验证了 `class Row` 会被带入） |
 
@@ -94,7 +93,7 @@ SCIP 统一的是**符号/引用语法**（描述符、range、roles），不是
 - Python 档案只按名字识别 `class`，没有 type alias 特判；签名扫描按行处理单/双引号与 `#`
   注释，签名里的三引号字符串属极端未支持情况。
 - 未安装项目依赖时 scip-python 对外部包的解析可能不全，不影响仓库内代码的候选算法。
-- CI 的 `self-check` job 依赖下载 `scip` release；与 `gate` 矩阵 job 分开，下载失败只红该 job。
+- CI 的 `self-check` job 依赖 `scip-python` 索引本仓库；与 `gate` 矩阵 job 分开，失败只红该 job。
 
 ## 7. 自动化测试覆盖（不依赖真装 scip-python）
 

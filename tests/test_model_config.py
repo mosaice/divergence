@@ -242,7 +242,7 @@ class SettingsTest(unittest.TestCase):
                 settings.resolve(Config(over))
 
     def test_public_adapter_shows_effective_prebuilt(self):
-        cfg = Config({"adapter": {"path": "index.json"}})
+        cfg = Config({"adapter": {"path": "index.scip"}})
         pub = settings.resolve(cfg).public(cfg)
         self.assertEqual(pub["adapter"]["name"], "prebuilt")
         self.assertEqual(pub["adapter"]["configured_name"], "auto")

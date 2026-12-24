@@ -134,7 +134,7 @@ class EvalCliTest(unittest.TestCase):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     def test_eval_cli_reads_snapshot_and_labels(self):
-        p = dv(self.repo, "scan", "--index", "index.json", "--quiet")
+        p = dv(self.repo, "scan", "--index", "index.scip", "--quiet")
         self.assertEqual(p.returncode, 0, p.stderr)
         p = dv(self.repo, "snapshot", "--json")
         self.assertEqual(p.returncode, 0, p.stderr)
@@ -174,7 +174,7 @@ class EvalCliTest(unittest.TestCase):
         p = dv(self.repo, "eval")
         self.assertEqual(p.returncode, 2)
         self.assertFalse(os.path.exists(os.path.join(self.repo, ".divergence")))
-        p = dv(self.repo, "scan", "--index", "index.json", "--quiet")
+        p = dv(self.repo, "scan", "--index", "index.scip", "--quiet")
         self.assertEqual(p.returncode, 0, p.stderr)
         p = dv(self.repo, "snapshot", "--json")
         self.assertEqual(p.returncode, 0, p.stderr)

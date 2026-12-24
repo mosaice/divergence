@@ -26,11 +26,16 @@ return Math.round(base * (region === "CN"    return Math.round(base * (region ==
 
 `subtotal=100, region=US` 时，cart/invoice 算出 **8**，checkout 算出 **13**。没有任何测试会红，但结账页多收 5 块。
 
-## 三条命令
+## 快速开始
 
 ```bash
-pip install -e .        # Python >= 3.9，零必需依赖
-dv demo                 # 全程离线（需在源码仓库目录运行）
+# 主干交付：Rust 单二进制 dv（静态编译 tree-sitter + 原生流式二进制 .scip）
+cargo build --release --manifest-path rust/Cargo.toml --locked
+./rust/target/release/dv scan --repo .     # 自动探测 Rust/Python/TS 索引器，直接产出 index.scip
+
+# Python 算法验证台（与 Rust 对齐同一原生二进制 .scip 流程）
+pip install -e .
+dv demo                     # 全程离线（需在源码仓库目录运行）
 dv demo --keep ./demo-out   # 保留演示仓库：cd demo-out && dv report --format md
 ```
 
@@ -71,7 +76,7 @@ dv judge --endpoint http://localhost:11434/v1 --model qwen2.5-coder:7b
 dv snapshot && dv report --format md     # 按提交冻结；用 dv diff 对比任意两期
 ```
 
-（`dv doctor` 检查工具链；任何 SCIP JSON 都能用 `dv scan --index file.json` 喂进来，非 TS 语言只需换 indexer；`dv bench` 离线度量候选算法召回；`dv eval --labels file.jsonl` 用真实标注度量快照精度。）
+（`dv doctor` 检查工具链；任何二进制 SCIP 索引都能用 `dv scan --index index.scip` 喂进来，非 TS 语言只需换 indexer，无需安装 Go `scip` CLI；`dv bench` 离线度量候选算法召回；`dv eval --labels file.jsonl` 用真实标注度量快照精度。）
 
 ## 为什么这样设计
 
@@ -94,19 +99,20 @@ AI 生成代码的速度已经超过人能逐行审核的速度。它带来的�
 
 ## 局限
 
-- **已实测 TS/JS、Python 与 Rust（默认 `auto` 多语言自动探测）**：默认 `adapter.name = "auto"` 与 `index.profile = "auto"` 会按口径内源码文件自动驱动 `scip-typescript`、`scip-python`（CI 自检已验证）与 `scip-rust`（已用真实 `rust-analyzer 1.100.1 scip` 端到端验证）并支持多子索引合并；其它 SCIP indexer 可通过 `prebuilt`（`--index file.json`）接入。
+- **已实测 TS/JS、Python 与 Rust（默认 `auto` 多语言自动探测）**：默认 `adapter.name = "auto"` 与 `index.profile = "auto"` 会按口径内源码文件自动驱动 `scip-typescript`、`scip-python`（CI 自检已验证）与 `scip-rust`（已用真实 `rust-analyzer 1.100.1 scip` 配合 Rust 零配置 `dv scan` 端到端验证）并支持多子索引二进制 `index.scip` 合并；其它 SCIP indexer 可通过 `prebuilt`（`--index index.scip`）接入。
 - **候选是队列，不是事实**：`samename` 抓不到改名副本；`fieldset` 抓不到不共享字段/字面量信号的规则；阈值（`top`、`max_group`、`cross_layer_overlap_min` 等）会截掉低分候选。6 个开源仓上独立 agent 双标（非 human double-blind）的 top-10 精度为 13/60（21.67%），详见 [`docs/eval.md`](docs/eval.md)。
 - **AI 判断只是建议**：在负样本为主的样本上可能过度判 fork；建议 AI review 保持 `shadow`，高置信 fork 仍须人工复核。
 - **demo 需源码目录运行**：`dv demo` 从仓库目录读取 `examples/shop` 与 `examples/edge`（请用 `pip install -e .`）。
 - **基准还小**：`dv bench` 使用 5 种植入变异族（`copy` / `rename` / `rename_fields` / `const_change` / `rename_fields_const`）做回归基准，不代表真实世界召回。
 - **不自动修复 & 不做旧格式兼容**：格式带版本（`protocol.VERSIONS`），结构或行为变化直接升版本，不迁移旧数据。
 
-## 质量门禁（全部免费、零依赖）
+## 质量门禁
 
-- **pre-commit hook**：暂存 `.py` 编译 + 架构 fitness + 护栏 mutation + 不变量编号校验（约 1 秒）。
+- **pre-commit hook**：暂存 `.py` 编译 + 架构 fitness + 护栏 mutation + 不变量编号校验（约 1 秒）；改动 `rust/` 时自动跑 `cargo fmt --check` 与 `cargo clippy`。
 - **`sh scripts/ci.sh`**：按改动路径自动分级（`fast` / `full` / `deep`）；`deep` 跑全部单测、CLI smoke、bench smoke，工具可用时还会跑 Python 自检。
-- **Python 自检**（`python3 scripts/self_check.py`）：用 `scip-python` 索引本仓库→找候选→与基线对比；由 CI 的 `self-check` job 与 `deep` 层执行，见 [`docs/self-check.md`](docs/self-check.md)。
-- **CI（GitHub Actions）**：Python 3.9 / 3.12 / 3.13 跑同一入口；PR 可选 AI review（shadow）。
+- **Rust 门禁**：`cargo fmt --check`、`cargo clippy --all-targets --locked -- -D warnings`（严格 `rustfmt.toml` / `clippy.toml`、`unsafe_code = "forbid"`）与 `cargo test --locked`。
+- **Python 自检**（`python3 scripts/self_check.py`）：用 `scip-python` 直接产出二进制 `index.scip` 索引本仓库→找候选→与基线对比；由 CI 的 `self-check` job 与 `deep` 层执行，见 [`docs/self-check.md`](docs/self-check.md)。
+- **CI（GitHub Actions）**：Python 3.9 / 3.12 / 3.13 矩阵、`ruff` + `basedpyright` 静态检查、`self-check` 与 `rust` job；PR 可选 AI review（shadow）。
 - **规则唯一来源**：`AGENTS.md` + `docs/architecture.md` + `tests/test_architecture.py`（有 mutation 测试证明每条规则真会红）。
 
 详见 [`docs/workflow.md`](docs/workflow.md)。

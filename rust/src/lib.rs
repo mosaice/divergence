@@ -7,6 +7,7 @@
     clippy::print_stderr
 )]
 
+pub mod adapters;
 pub mod algo;
 pub mod ast_engine;
 pub mod bundle;

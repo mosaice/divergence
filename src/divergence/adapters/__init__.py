@@ -1,4 +1,4 @@
-"""索引适配器：把任意语言的仓库变成一个 SCIP JSON。
+"""索引适配器：把任意语言的仓库变成一个二进制 `index.scip`（Protobuf）。
 
 接口（子类必须实现）：
 
@@ -7,7 +7,7 @@
     available(cfg)        -> (bool, 原因)      工具在不在
     version(cfg)          -> str               工具版本（写进快照 meta，用于可比性）
     build(repo, out_dir, cfg, log)
-                          -> out_dir 里写出 scip.json 和 meta.json
+                          -> out_dir 里写出 index.scip 和 meta.json
 
 换语言 = 换适配器；候选层、材料包、判断、快照、对比一行都不用动。
 """
@@ -60,7 +60,7 @@ class Adapter(object):
         return ""
 
     def build(self, repo, out_dir, cfg, log):
-        """在 out_dir 里写出 scip.json + meta.json；返回 meta dict。"""
+        """在 out_dir 里写出 index.scip + meta.json；返回 meta dict。"""
         raise NotImplementedError
 
 
@@ -131,26 +131,42 @@ def resolve_names(repo, cfg):
 
 
 def index_scip_paths(index_dir):
-    """读取 10-index/ 下的一个或多个 SCIP JSON 路径（委托 L0 indexfile.resolve_scip_paths）。"""
+    """读取 10-index/ 下的一个或多个 `.scip` 路径（委托 L0 indexfile.resolve_scip_paths）。"""
     return indexfile.resolve_scip_paths(index_dir)
 
 
-def _clear_dir(path):
+def _clear_dir(path, keep=None):
     os.makedirs(path, exist_ok=True)
+    keep_real = os.path.realpath(keep) if keep else None
     for name in os.listdir(path):
         full = os.path.join(path, name)
+        if keep_real is not None and os.path.realpath(full) == keep_real:
+            continue
         if os.path.isdir(full) and not os.path.islink(full):
             shutil.rmtree(full)
         else:
             os.remove(full)
 
 
+def _prebuilt_source_in_dir(repo, index_dir, cfg):
+    raw = cfg.get("adapter.path") or ""
+    src = os.path.abspath(os.path.expanduser(raw)) if raw else os.path.abspath(os.path.join(repo, "index.scip"))
+    real_dir = os.path.realpath(index_dir)
+    real_src = os.path.realpath(src)
+    try:
+        inside = os.path.commonpath([real_dir, real_src]) == real_dir
+    except ValueError:
+        inside = False
+    return src if inside else None
+
+
 def build_all(repo, index_dir, adapter_names, cfg, log):
-    """构建一个或多个适配器索引；多适配器按规范排序写入 `10-index/<name>/scip.json`。"""
+    """构建一个或多个适配器索引；多适配器按规范排序写入 `10-index/<name>/index.scip`。"""
     ordered = sorted(dict.fromkeys(adapter_names))
     if not ordered:
         raise AdapterError("没有指定任何适配器")
-    _clear_dir(index_dir)
+    keep = _prebuilt_source_in_dir(repo, index_dir, cfg) if ordered == ["prebuilt"] else None
+    _clear_dir(index_dir, keep=keep)
     if len(ordered) == 1:
         return get(ordered[0]).build(repo, index_dir, cfg, log)
     sub_metas = []
@@ -162,7 +178,7 @@ def build_all(repo, index_dir, adapter_names, cfg, log):
         log.info("  - 构建子索引：%s" % name)
         m = get(name).build(repo, sub_dir, cfg, log)
         sub_metas.append(m)
-        scip_files.append("%s/scip.json" % name)
+        scip_files.append("%s/index.scip" % name)
         total_sec += float(m.get("elapsed_sec") or 0.0)
     merged_meta = {
         "adapter": "+".join(ordered),
@@ -192,13 +208,16 @@ def read_meta(out_dir):
 
 
 def check_scip(path):
-    """产出的 SCIP JSON 至少得是一个带 documents 的合法文件。"""
+    """产出的二进制 `.scip` 索引至少得是一个带 documents 的合法文件。"""
     if not os.path.exists(path) or os.path.getsize(path) == 0:
         raise AdapterError("索引没有产出：%s" % path)
     first = None
-    for doc in indexfile.iter_documents(path):
-        first = doc
-        break
+    try:
+        for doc in indexfile.iter_documents(path):
+            first = doc
+            break
+    except indexfile.IndexError_ as exc:
+        raise AdapterError("索引不合法：%s（%s）" % (path, exc))
     if first is None:
         raise AdapterError("索引里没有任何 documents：%s" % path)
     return first
@@ -215,15 +234,12 @@ def find_tool(cfg, name, rel):
 
 
 def toolchain_bins(cfg, indexer, indexer_rel, indexer_hint):
-    """索引器 + scip 两个可执行文件：(indexer_path, scip_path, missing_list)。"""
+    """查找对应语言索引器可执行文件（不再需要外部 `scip` CLI）：`(indexer_path, "", missing_list)`。"""
     idx = find_tool(cfg, indexer, indexer_rel)
-    scip = find_tool(cfg, "scip", os.path.join("bin", "scip"))
     missing = []
     if not idx:
         missing.append(indexer_hint)
-    if not scip:
-        missing.append("scip（GitHub release 的 scip 二进制；放 <toolchain>/bin/scip 或 PATH）")
-    return idx, scip, missing
+    return idx, "", missing
 
 
 def node_env(cfg):

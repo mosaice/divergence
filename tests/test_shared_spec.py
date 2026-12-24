@@ -100,7 +100,7 @@ class SharedSpecTest(unittest.TestCase):
         empty_cfg = config.Config({})
         self.assertEqual(adapter.available(empty_cfg), (True, ""))
         with tempfile.TemporaryDirectory() as tmp:
-            idx = os.path.join(tmp, "index.json")
+            idx = os.path.join(tmp, "index.scip")
             with open(idx, "w", encoding="utf-8") as fh:
                 fh.write("{}")
             cfg = config.Config({"adapter": {"path": idx}})

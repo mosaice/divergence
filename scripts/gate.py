@@ -144,7 +144,7 @@ def run_deep(py):
     env = _env()
     _run("bench smoke（离线 fixture）",
          [py, "-m", "divergence", "bench", "--index",
-          "tests/fixtures/tiny/index.json", "--quiet", "--json"], env=env,
+          "tests/fixtures/tiny/index.scip", "--quiet", "--json"], env=env,
          quiet_stdout=True)
     # scripts/self_check.py 已通过 _repo 添加 src；注入 PYTHONPATH=src 会改变
     # scip-python (Pyright) 解析 scripts/*.py 的导入符号，与 CI self-check 不一致

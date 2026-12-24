@@ -112,10 +112,6 @@ impl Layout {
         self.index_dir.join("index.scip")
     }
 
-    pub fn scip_json(&self) -> PathBuf {
-        self.index_dir.join("scip.json")
-    }
-
     pub fn index_meta(&self) -> PathBuf {
         self.index_dir.join("meta.json")
     }

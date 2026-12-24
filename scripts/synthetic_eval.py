@@ -143,7 +143,7 @@ def _resolve_members(docs, kept, members):
 def run(repo, index_path=None, samples=10, seed=0, log=None, labels_path=None):
     repo = os.path.abspath(os.path.expanduser(repo))
     index_path = index_path or os.path.join(repo, ".divergence", "work",
-                                            "10-index", "scip.json")
+                                            "10-index", "index.scip")
     if not os.path.isfile(index_path):
         raise RuntimeError("找不到索引：%s（先跑 dv scan）" % index_path)
     cfg = config_mod.load(repo)

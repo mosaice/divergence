@@ -2,8 +2,8 @@
 """仓库自检（dogfood）：用 scip-python 索引本项目 → 跑 dv 候选扫描 → 与基线对比。
 
 用法：
-  python3 scripts/self_check.py                        # 需要 scip-python + scip（PATH 或工具链）
-  python3 scripts/self_check.py --index path/scip.json # 用现成 SCIP JSON（不建索引）
+  python3 scripts/self_check.py                        # 需要 scip-python（PATH 或工具链）
+  python3 scripts/self_check.py --index path/index.scip # 用现成二进制 .scip 索引（不建索引）
   python3 scripts/self_check.py --update-baseline      # 接受当前候选为新基线
   python3 scripts/self_check.py --allow-missing        # 工具缺失时跳过（exit 0；gate deep / CI 用）
   python3 scripts/self_check.py --json
@@ -53,10 +53,10 @@ def main(argv=None):
     ap.add_argument(
         "--config", default="",
         help="配置文件（默认 <repo>/examples/self-check/divergence.json，其次内置默认）")
-    ap.add_argument("--index", default="", help="现成的 SCIP JSON（给了就不建索引）")
+    ap.add_argument("--index", default="", help="现成的二进制 .scip 索引（给了就不建索引）")
     ap.add_argument("--baseline", default="", help="基线文件（默认 <repo>/examples/self-check/baseline.json）")
     ap.add_argument("--update-baseline", action="store_true", help="把当前候选写成新基线并退出 0")
-    ap.add_argument("--allow-missing", action="store_true", help="缺 scip-python/scip 时跳过（exit 0）")
+    ap.add_argument("--allow-missing", action="store_true", help="缺 scip-python 时跳过（exit 0）")
     ap.add_argument("--quiet", action="store_true")
     ap.add_argument("--json", action="store_true")
     args = ap.parse_args(argv)

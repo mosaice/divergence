@@ -9,7 +9,9 @@ use divergence::scan::{run_scan, ScanOptions};
 
 struct ParsedScanArgs {
     repo: PathBuf,
-    index: PathBuf,
+    index: Option<PathBuf>,
+    adapter: Option<String>,
+    skip_index: bool,
     config_path: Option<PathBuf>,
     out_dir: Option<PathBuf>,
     layers_override: Option<Vec<String>>,
@@ -19,11 +21,11 @@ struct ParsedScanArgs {
 
 fn usage() {
     println!(
-        "dv {} (rust) — 核心扫描引擎（内置静态 Tree-sitter + 流式原生 SCIP）
+        "dv {} (rust) — 跨语言业务规则分叉检测（原生二进制 .scip + 内置静态 Tree-sitter）
 
 用法：
-  dv scan --index <path.scip|path.json|dir> [--repo <dir>] [--config <file>]
-          [--out <dir>] [--layers <samename,fieldset,ast_shape>] [--no-types] [--json]
+  dv scan [--repo <dir>] [--index <path.scip|dir>] [--adapter <auto|scip-rust|scip-python|scip-typescript|prebuilt>]
+          [--skip-index] [--config <file>] [--out <dir>] [--layers <samename,fieldset,ast_shape>] [--no-types] [--json]
   dv --version
   dv --help",
         env!("CARGO_PKG_VERSION")
@@ -40,6 +42,8 @@ fn next_arg<'a>(args: &'a [String], i: &mut usize, flag: &str) -> Result<&'a str
 fn parse_scan_args(args: &[String]) -> Result<ParsedScanArgs, String> {
     let mut repo = PathBuf::from(".");
     let mut index = None;
+    let mut adapter = None;
+    let mut skip_index = false;
     let mut config_path = None;
     let mut out_dir = None;
     let mut layers_override = None;
@@ -51,6 +55,8 @@ fn parse_scan_args(args: &[String]) -> Result<ParsedScanArgs, String> {
         match args[i].as_str() {
             "--repo" => repo = PathBuf::from(next_arg(args, &mut i, "--repo")?),
             "--index" => index = Some(PathBuf::from(next_arg(args, &mut i, "--index")?)),
+            "--adapter" => adapter = Some(next_arg(args, &mut i, "--adapter")?.to_string()),
+            "--skip-index" => skip_index = true,
             "--config" => config_path = Some(PathBuf::from(next_arg(args, &mut i, "--config")?)),
             "--out" => out_dir = Some(PathBuf::from(next_arg(args, &mut i, "--out")?)),
             "--layers" => {
@@ -74,11 +80,11 @@ fn parse_scan_args(args: &[String]) -> Result<ParsedScanArgs, String> {
         i += 1;
     }
 
-    let index = index
-        .ok_or_else(|| "Phase 2 需要显式传入 --index <index.scip|scip.json|dir>".to_string())?;
     Ok(ParsedScanArgs {
         repo,
         index,
+        adapter,
+        skip_index,
         config_path,
         out_dir,
         layers_override,
@@ -89,6 +95,7 @@ fn parse_scan_args(args: &[String]) -> Result<ParsedScanArgs, String> {
 
 fn cmd_scan(args: &[String]) -> ExitCode {
     let usage_exit = ExitCode::from(protocol::spec().exit_codes.usage as u8);
+    let missing_exit = ExitCode::from(protocol::spec().exit_codes.missing as u8);
     let parsed = match parse_scan_args(args) {
         Ok(p) => p,
         Err(msg) => {
@@ -109,6 +116,8 @@ fn cmd_scan(args: &[String]) -> ExitCode {
     let opts = ScanOptions {
         repo: parsed.repo,
         index: parsed.index,
+        adapter: parsed.adapter,
+        skip_index: parsed.skip_index,
         out_dir: parsed.out_dir,
         layers,
         bundle: BundleParams {
@@ -128,12 +137,14 @@ fn cmd_scan(args: &[String]) -> ExitCode {
                 }
             } else {
                 println!(
-                    "dv scan: docs={} units={} candidates={} bundles={} total={}ms (dataset={}ms layers={}ms merge={}ms bundles={}ms)",
+                    "dv scan: adapter={} docs={} units={} candidates={} bundles={} total={}ms (index={}ms dataset={}ms layers={}ms merge={}ms bundles={}ms)",
+                    summary.adapter,
                     summary.docs,
                     summary.units,
                     summary.candidates,
                     summary.bundles,
                     summary.timings.total_ms,
+                    summary.timings.index_ms,
                     summary.timings.dataset_ms,
                     summary.timings.layers_ms,
                     summary.timings.merge_ms,
@@ -144,7 +155,11 @@ fn cmd_scan(args: &[String]) -> ExitCode {
         }
         Err(err) => {
             eprintln!("dv scan: {err}");
-            usage_exit
+            if err.missing_tool {
+                missing_exit
+            } else {
+                usage_exit
+            }
         }
     }
 }

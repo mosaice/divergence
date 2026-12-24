@@ -1,25 +1,23 @@
-//! 索引读取器：二进制 `.scip`（流式 Protobuf，一等公民）与 `.json`（离线 fixture / 兼容）。
+//! 二进制 SCIP 索引流式读写器（`.scip` Protobuf，唯一索引格式）。
 //!
 //! 顶层 `Index` 按 Protobuf wire format 逐字段流式读取：仅解码 tag `2`（`documents`）
-//! 的单个 `Document` 字节块，跳过其余字段（如 metadata / external_symbols）不分配大内存，
-//! 因此 GB 级 `index.scip` 内存占用恒定为单个 `Document` 大小。
+//! 的单个 `Document` 字节块，跳过其余字段不分配大内存，GB 级 `index.scip` 内存恒定单文档级别。
 
 use std::fmt;
-use std::fs::File;
-use std::io::{self, BufRead, BufReader, Read};
+use std::fs::{self, File};
+use std::io::{self, BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use prost::Message;
 use serde::Deserialize;
 
 use crate::pathutil::{is_within_root, realpath_like};
 
-/// 没有流式 JSON 解析器时允许整份加载 `scip.json` 的上限（256 MiB）。
-/// 大仓请直接喂给二进制 `index.scip`（流式读取无此上限）。
-pub const LARGE_JSON_INDEX: u64 = 256 * 1024 * 1024;
-
 /// 单个 Protobuf `Document` 允许的最大字节数（128 MiB），防止损坏/恶意 `.scip` 声明超大长度导致 OOM。
 pub const MAX_DOCUMENT_BYTES: u64 = 128 * 1024 * 1024;
+const INITIAL_DOC_RESERVE_BYTES: usize = 64 * 1024;
+static MERGE_TMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Debug)]
 pub struct IndexError(pub String);
@@ -38,86 +36,64 @@ impl From<io::Error> for IndexError {
     }
 }
 
-#[derive(Clone, PartialEq, Eq, Message, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Message)]
 pub struct ScipRelationship {
     #[prost(string, tag = "1")]
-    #[serde(default)]
     pub symbol: String,
 
     #[prost(bool, tag = "2")]
-    #[serde(default, alias = "isReference")]
     pub is_reference: bool,
 
     #[prost(bool, tag = "3")]
-    #[serde(default, alias = "isImplementation")]
     pub is_implementation: bool,
 
     #[prost(bool, tag = "4")]
-    #[serde(default, alias = "isTypeDefinition")]
     pub is_type_definition: bool,
 
     #[prost(bool, tag = "5")]
-    #[serde(default, alias = "isDefinition")]
     pub is_definition: bool,
 }
 
-#[derive(Clone, PartialEq, Eq, Message, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Message)]
 pub struct ScipSymbolInfo {
     #[prost(string, tag = "1")]
-    #[serde(default)]
     pub symbol: String,
 
     #[prost(message, repeated, tag = "4")]
-    #[serde(default)]
     pub relationships: Vec<ScipRelationship>,
 }
 
-#[derive(Clone, PartialEq, Eq, Message, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Message)]
 pub struct ScipOccurrence {
     #[prost(int32, repeated, packed = "true", tag = "1")]
-    #[serde(default)]
     pub range: Vec<i32>,
 
     #[prost(string, tag = "2")]
-    #[serde(default)]
     pub symbol: String,
 
     #[prost(int32, tag = "3")]
-    #[serde(default, alias = "symbolRoles")]
     pub symbol_roles: i32,
 
     #[prost(int32, repeated, packed = "true", tag = "7")]
-    #[serde(default, alias = "enclosingRange")]
     pub enclosing_range: Vec<i32>,
 }
 
-#[derive(Clone, PartialEq, Eq, Message, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Message)]
 pub struct ScipDocument {
     #[prost(string, tag = "1")]
-    #[serde(default, alias = "relativePath")]
     pub relative_path: String,
 
     #[prost(message, repeated, tag = "2")]
-    #[serde(default)]
     pub occurrences: Vec<ScipOccurrence>,
 
     #[prost(message, repeated, tag = "3")]
-    #[serde(default)]
     pub symbols: Vec<ScipSymbolInfo>,
 
     #[prost(string, tag = "4")]
-    #[serde(default)]
     pub language: String,
 
     #[prost(int32, tag = "6")]
-    #[serde(default, alias = "positionEncoding")]
     pub position_encoding: i32,
-}
-
-#[derive(Debug, Default, Deserialize)]
-struct ScipJsonIndex {
-    #[serde(default)]
-    documents: Vec<ScipDocument>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -126,7 +102,6 @@ struct IndexMeta {
     scip_files: Vec<String>,
 }
 
-/// 从 `BufRead` 读取一个 Protobuf varint（EOF 且未读任何字节返回 `Ok(None)`）。
 fn read_varint<R: BufRead>(reader: &mut R) -> Result<Option<u64>, IndexError> {
     let mut result = 0u64;
     let mut shift = 0u32;
@@ -157,6 +132,38 @@ fn read_varint<R: BufRead>(reader: &mut R) -> Result<Option<u64>, IndexError> {
     }
 }
 
+fn read_varint_buf(buf: &[u8], mut pos: usize) -> Result<(u64, usize), IndexError> {
+    let mut result = 0u64;
+    let mut shift = 0u32;
+    while pos < buf.len() {
+        let byte = buf[pos];
+        pos += 1;
+        if shift >= 64 || (shift == 63 && byte > 1) {
+            return Err(IndexError("Protobuf varint 溢出 64 位".to_string()));
+        }
+        result |= ((byte & 0x7f) as u64) << shift;
+        if (byte & 0x80) == 0 {
+            return Ok((result, pos));
+        }
+        shift += 7;
+    }
+    Err(IndexError("Protobuf varint 被意外截断".to_string()))
+}
+
+fn encode_varint(mut val: u64, out: &mut Vec<u8>) {
+    loop {
+        let mut byte = (val & 0x7f) as u8;
+        val >>= 7;
+        if val != 0 {
+            byte |= 0x80;
+        }
+        out.push(byte);
+        if val == 0 {
+            break;
+        }
+    }
+}
+
 fn skip_exact<R: BufRead>(reader: &mut R, mut remaining: u64) -> Result<(), IndexError> {
     while remaining > 0 {
         let avail = reader.fill_buf()?;
@@ -170,7 +177,32 @@ fn skip_exact<R: BufRead>(reader: &mut R, mut remaining: u64) -> Result<(), Inde
     Ok(())
 }
 
-/// 流式二进制 `index.scip`（SCIP Protobuf `Index`）逐 `Document` 迭代器。
+fn skip_buf(buf: &[u8], pos: usize, wire_type: u64, field_num: u64) -> Result<usize, IndexError> {
+    match wire_type {
+        0 => read_varint_buf(buf, pos).map(|(_, next)| next),
+        1 => pos
+            .checked_add(8)
+            .filter(|&n| n <= buf.len())
+            .ok_or_else(|| IndexError("Protobuf fixed64 被截断".to_string())),
+        2 => {
+            let (len, next) = read_varint_buf(buf, pos)?;
+            let len_u = usize::try_from(len)
+                .map_err(|_| IndexError(format!("Protobuf 长度过大：{len}")))?;
+            next.checked_add(len_u)
+                .filter(|&n| n <= buf.len())
+                .ok_or_else(|| IndexError("Protobuf bytes 字段被截断".to_string()))
+        }
+        5 => pos
+            .checked_add(4)
+            .filter(|&n| n <= buf.len())
+            .ok_or_else(|| IndexError("Protobuf fixed32 被截断".to_string())),
+        wt => Err(IndexError(format!(
+            "不支持的 Protobuf wire type {wt}（field {field_num}）"
+        ))),
+    }
+}
+
+/// 流式二进制 `index.scip` 逐 `Document` 迭代器。
 pub struct ScipBinaryDocIter<R: BufRead> {
     reader: R,
     doc_buf: Vec<u8>,
@@ -186,7 +218,7 @@ impl<R: BufRead> ScipBinaryDocIter<R> {
         }
     }
 
-    fn next_doc(&mut self) -> Result<Option<ScipDocument>, IndexError> {
+    fn next_doc_bytes(&mut self) -> Result<Option<&[u8]>, IndexError> {
         loop {
             let Some(key) = read_varint(&mut self.reader)? else {
                 self.finished = true;
@@ -198,7 +230,6 @@ impl<R: BufRead> ScipBinaryDocIter<R> {
                 return Err(IndexError("非法的 Protobuf field number 0".to_string()));
             }
             match (field_num, wire_type) {
-                // Index.documents = 2 (repeated message Document, length-delimited)
                 (2, 2) => {
                     let Some(len) = read_varint(&mut self.reader)? else {
                         return Err(IndexError("Protobuf Document 长度被截断".to_string()));
@@ -212,7 +243,7 @@ impl<R: BufRead> ScipBinaryDocIter<R> {
                         .map_err(|_| IndexError(format!("Document 长度过大：{len}")))?;
                     self.doc_buf.clear();
                     self.doc_buf
-                        .try_reserve_exact(cap)
+                        .try_reserve_exact(cap.min(INITIAL_DOC_RESERVE_BYTES))
                         .map_err(|e| IndexError(format!("Document 缓冲分配失败：{e}")))?;
                     let read_n = (&mut self.reader)
                         .take(len)
@@ -220,14 +251,12 @@ impl<R: BufRead> ScipBinaryDocIter<R> {
                     if (read_n as u64) != len {
                         return Err(IndexError("Protobuf Document 内容被意外截断".to_string()));
                     }
-                    let doc = ScipDocument::decode(self.doc_buf.as_slice())
-                        .map_err(|e| IndexError(format!("Protobuf Document 解码失败：{e}")))?;
-                    return Ok(Some(doc));
+                    return Ok(Some(self.doc_buf.as_slice()));
                 }
                 (_, 0) => {
-                    let Some(_) = read_varint(&mut self.reader)? else {
+                    if read_varint(&mut self.reader)?.is_none() {
                         return Err(IndexError("Protobuf varint 字段被截断".to_string()));
-                    };
+                    }
                 }
                 (_, 1) => skip_exact(&mut self.reader, 8)?,
                 (_, 2) => {
@@ -244,6 +273,15 @@ impl<R: BufRead> ScipBinaryDocIter<R> {
                 }
             }
         }
+    }
+
+    fn next_doc(&mut self) -> Result<Option<ScipDocument>, IndexError> {
+        let Some(bytes) = self.next_doc_bytes()? else {
+            return Ok(None);
+        };
+        let doc = ScipDocument::decode(bytes)
+            .map_err(|e| IndexError(format!("Protobuf Document 解码失败：{e}")))?;
+        Ok(Some(doc))
     }
 }
 
@@ -265,75 +303,125 @@ impl<R: BufRead> Iterator for ScipBinaryDocIter<R> {
     }
 }
 
-/// 从内存二进制字节流逐 `Document` 解析（供测试与小缓冲使用）。
+/// 从内存二进制字节流逐 `Document` 解析。
 pub fn decode_scip_binary_bytes(bytes: &[u8]) -> Result<Vec<ScipDocument>, IndexError> {
     ScipBinaryDocIter::new(BufReader::new(bytes)).collect()
 }
 
-/// 统一 `Document` 迭代器（二进制 `.scip` 流式 / JSON 离线 fixture）。
-pub enum ScipDocIter {
-    Binary(ScipBinaryDocIter<BufReader<File>>),
-    Json(std::vec::IntoIter<ScipDocument>),
-}
-
-impl Iterator for ScipDocIter {
-    type Item = Result<ScipDocument, IndexError>;
-
-    fn next(&mut self) -> Option<Self::Item> {
-        match self {
-            Self::Binary(it) => it.next(),
-            Self::Json(it) => it.next().map(Ok),
-        }
-    }
-}
-
-fn is_json_file(path: &Path) -> Result<bool, IndexError> {
-    if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
-        if ext.eq_ignore_ascii_case("json") {
-            return Ok(true);
-        }
-        if ext.eq_ignore_ascii_case("scip") {
-            return Ok(false);
-        }
-    }
-    let mut f = File::open(path)?;
-    let mut buf = [0u8; 64];
-    let n = f.read(&mut buf)?;
-    let first = buf[..n].iter().copied().find(|b| !b.is_ascii_whitespace());
-    Ok(matches!(first, Some(b'{' | b'[')))
-}
-
-/// 逐个产出单个 `.scip`（流式 Protobuf）或 `.json` 索引中的 `ScipDocument`。
-pub fn iter_documents(path: &Path) -> Result<ScipDocIter, IndexError> {
+/// 逐个产出单个二进制 `.scip` 索引中的 `ScipDocument`。
+pub fn iter_documents(path: &Path) -> Result<ScipBinaryDocIter<BufReader<File>>, IndexError> {
     if !path.is_file() {
         return Err(IndexError(format!("索引不存在：{}", path.display())));
     }
-    if is_json_file(path)? {
-        let size = std::fs::metadata(path)?.len();
-        if size > LARGE_JSON_INDEX {
+    let file = File::open(path)?;
+    Ok(ScipBinaryDocIter::new(BufReader::new(file)))
+}
+
+fn rewrite_doc_relative_path(buf: &[u8], prefix: &str) -> Result<Vec<u8>, IndexError> {
+    let norm = prefix.replace('\\', "/");
+    let norm = norm.trim_matches('/');
+    if norm.is_empty() {
+        return Ok(buf.to_vec());
+    }
+    let mut out = Vec::with_capacity(buf.len() + norm.len() + 4);
+    let mut pos = 0usize;
+    let mut saw_rp = false;
+    while pos < buf.len() {
+        let start = pos;
+        let (key, after_key) = read_varint_buf(buf, pos)?;
+        let field_num = key >> 3;
+        let wire_type = key & 0x07;
+        if field_num == 1 && wire_type == 2 {
+            let (len, content_start) = read_varint_buf(buf, after_key)?;
+            let len_u = usize::try_from(len)
+                .map_err(|_| IndexError(format!("relative_path 长度过大：{len}")))?;
+            let content_end = content_start
+                .checked_add(len_u)
+                .filter(|&n| n <= buf.len())
+                .ok_or_else(|| IndexError("Document.relative_path 被截断".to_string()))?;
+            let rp = std::str::from_utf8(&buf[content_start..content_end])
+                .map_err(|_| IndexError("Document.relative_path 不是合法 UTF-8".to_string()))?
+                .trim_start_matches('/');
+            let new_rp = if rp.is_empty() {
+                norm.to_string()
+            } else {
+                format!("{norm}/{rp}")
+            };
+            encode_varint((1 << 3) | 2, &mut out);
+            encode_varint(new_rp.len() as u64, &mut out);
+            out.extend_from_slice(new_rp.as_bytes());
+            pos = content_end;
+            saw_rp = true;
+        } else {
+            let next = skip_buf(buf, after_key, wire_type, field_num)?;
+            out.extend_from_slice(&buf[start..next]);
+            pos = next;
+        }
+    }
+    if !saw_rp {
+        encode_varint((1 << 3) | 2, &mut out);
+        encode_varint(norm.len() as u64, &mut out);
+        out.extend_from_slice(norm.as_bytes());
+    }
+    Ok(out)
+}
+
+/// 流式合并一个或多个 `(scip_path, rel_prefix)` 到单个二进制 `.scip` 文件（原子写入，拒绝自覆盖）。
+pub fn merge_scip_files(entries: &[(PathBuf, String)], out_path: &Path) -> Result<(), IndexError> {
+    let real_out = realpath_like(out_path)?;
+    for (src_path, _) in entries {
+        if !src_path.is_file() {
+            return Err(IndexError(format!("索引不存在：{}", src_path.display())));
+        }
+        let real_src = realpath_like(src_path)?;
+        if real_src == real_out {
             return Err(IndexError(format!(
-                "JSON 索引 {:.1} MB 超过上限；大仓库请直接传入二进制 index.scip",
-                size as f64 / (1024.0 * 1024.0)
+                "merge_scip_files 拒绝自覆盖输入文件：{}",
+                src_path.display()
             )));
         }
-        let file = File::open(path)?;
-        let parsed: ScipJsonIndex = serde_json::from_reader(BufReader::new(file))
-            .map_err(|e| IndexError(format!("索引不是合法 JSON：{}（{e}）", path.display())))?;
-        Ok(ScipDocIter::Json(parsed.documents.into_iter()))
+    }
+    let parent = match out_path.parent() {
+        Some(p) if !p.as_os_str().is_empty() => p,
+        _ => Path::new("."),
+    };
+    fs::create_dir_all(parent)?;
+    let seq = MERGE_TMP_COUNTER.fetch_add(1, Ordering::Relaxed);
+    let tmp_path = parent.join(format!(".merge-scip-{}-{seq}.tmp", std::process::id()));
+    let res = write_merged_scip(entries, &tmp_path);
+    if res.is_ok() {
+        fs::rename(&tmp_path, out_path)?;
+        Ok(())
     } else {
-        let file = File::open(path)?;
-        Ok(ScipDocIter::Binary(ScipBinaryDocIter::new(BufReader::new(
-            file,
-        ))))
+        let _ = fs::remove_file(&tmp_path);
+        res
     }
 }
 
-/// 解析 `10-index/` 下的一个或多个索引路径：
-/// 优先 `meta.json[scip_files]` -> `index.scip` -> `scip.json`，严格校验不逃逸出 `index_dir`。
+fn write_merged_scip(entries: &[(PathBuf, String)], tmp_path: &Path) -> Result<(), IndexError> {
+    let mut dst = File::create(tmp_path)?;
+    let mut header = Vec::with_capacity(16);
+    for (src_path, prefix) in entries {
+        let mut iter = ScipBinaryDocIter::new(BufReader::new(File::open(src_path)?));
+        while let Some(doc_bytes) = iter.next_doc_bytes()? {
+            let rewritten = rewrite_doc_relative_path(doc_bytes, prefix)?;
+            header.clear();
+            encode_varint((2 << 3) | 2, &mut header);
+            encode_varint(rewritten.len() as u64, &mut header);
+            dst.write_all(&header)?;
+            dst.write_all(&rewritten)?;
+        }
+    }
+    dst.flush()?;
+    Ok(())
+}
+
+/// 解析 `10-index/` 下的一个或多个 `.scip` 路径：
+/// 优先 `meta.json[scip_files]` -> `index.scip`，严格校验不逃逸出 `index_dir`。
 pub fn resolve_scip_paths(index_dir: &Path) -> Result<Vec<PathBuf>, IndexError> {
     let meta_path = index_dir.join("meta.json");
     if meta_path.is_file() {
-        let text = std::fs::read_to_string(&meta_path)
+        let text = fs::read_to_string(&meta_path)
             .map_err(|e| IndexError(format!("读不到 {}：{e}", meta_path.display())))?;
         let meta: IndexMeta = serde_json::from_str(&text).map_err(|e| {
             IndexError(format!(
@@ -363,12 +451,18 @@ pub fn resolve_scip_paths(index_dir: &Path) -> Result<Vec<PathBuf>, IndexError> 
         }
     }
     let bin = index_dir.join("index.scip");
-    if bin.is_file() {
-        return Ok(vec![bin]);
-    }
-    let json = index_dir.join("scip.json");
-    if json.is_file() {
-        return Ok(vec![json]);
+    if bin.exists() || bin.is_symlink() {
+        let real_root = realpath_like(index_dir)?;
+        let real_bin = realpath_like(&bin)?;
+        if !is_within_root(&real_root, &real_bin) {
+            return Err(IndexError(format!(
+                "index.scip 软链越界出索引目录：{}",
+                bin.display()
+            )));
+        }
+        if real_bin.is_file() {
+            return Ok(vec![real_bin]);
+        }
     }
     Ok(Vec::new())
 }

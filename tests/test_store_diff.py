@@ -41,7 +41,7 @@ class StoreDiffTest(unittest.TestCase):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     def _scan(self):
-        p = dv(self.repo, "scan", "--json", "--index", "index.json")
+        p = dv(self.repo, "scan", "--json", "--index", "index.scip")
         self.assertEqual(p.returncode, 0, p.stderr)
         return json.loads(p.stdout)
 
@@ -280,8 +280,10 @@ class StoreDiffTest(unittest.TestCase):
             os.makedirs(os.path.dirname(full), exist_ok=True)
             with open(full, "w", encoding="utf-8") as fh:
                 fh.write(text)
-        with open(os.path.join(self.repo, "index.json"), "w", encoding="utf-8") as fh:
-            json.dump(make_index(files), fh, ensure_ascii=False)
+        from divergence.indexfile import encode_scip_index
+
+        with open(os.path.join(self.repo, "index.scip"), "wb") as fh:
+            fh.write(encode_scip_index(make_index(files)["documents"]))
         commit(self.repo, "add clampWidth in two files")
 
         self._scan()
