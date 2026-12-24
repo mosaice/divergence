@@ -278,13 +278,13 @@ class PolyglotAutoDetectionTest(unittest.TestCase):
         layout = Layout(repo)
         with mock.patch("divergence.adapters.get", side_effect=lambda n: fake_map.get(n) or orig_get(n)):
             res = pipeline.run_scan(repo, cfg, layout, Logger(quiet=True))
-        self.assertGreaterEqual(res["candidates"], 1)
-        meta = adapters.read_meta(layout.index_dir)
-        self.assertEqual(meta["adapter"], "scip-python+scip-rust")
-        self.assertEqual(meta["scip_files"], ["scip-python/scip.json", "scip-rust/scip.json"])
-        # 验证 skip_index 复用多子索引
-        res2 = pipeline.run_scan(repo, cfg, layout, Logger(quiet=True), skip_index=True)
-        self.assertEqual(res2["candidates"], res["candidates"])
+            self.assertGreaterEqual(res["candidates"], 1)
+            meta = adapters.read_meta(layout.index_dir)
+            self.assertEqual(meta["adapter"], "scip-python+scip-rust")
+            self.assertEqual(meta["scip_files"], ["scip-python/scip.json", "scip-rust/scip.json"])
+            # 验证 skip_index 复用多子索引
+            res2 = pipeline.run_scan(repo, cfg, layout, Logger(quiet=True), skip_index=True)
+            self.assertEqual(res2["candidates"], res["candidates"])
         cands = store.read_candidates(layout)
         cross = next(c for c in cands if c["size"] == 2 and "samename" in c["layers"])
         with open(layout.bundle_path(cross["key"]), encoding="utf-8") as fh:
