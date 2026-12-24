@@ -63,7 +63,7 @@ pub fn resolve_feedback_path(
         .map_err(|e| LayoutError(format!("无法解析仓库根路径 {}：{e}", repo.display())))?;
     let candidate = root.join(cfg_path);
     let resolved = realpath_like(&candidate)
-        .map_err(|e| LayoutError(format!("无法解析 feedback 路径 {}：{e}", cfg_path)))?;
+        .map_err(|e| LayoutError(format!("无法解析 feedback 路径 {cfg_path}：{e}")))?;
     if !is_within_root(&root, &resolved) || resolved == root {
         return Err(LayoutError(format!(
             "ledger.feedback_path 不能逃逸出仓库：{cfg_path:?}"

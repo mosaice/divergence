@@ -7,6 +7,16 @@ use divergence::config::Config;
 use divergence::protocol;
 use divergence::scan::{run_scan, ScanOptions};
 
+struct ParsedScanArgs {
+    repo: PathBuf,
+    index: PathBuf,
+    config_path: Option<PathBuf>,
+    out_dir: Option<PathBuf>,
+    layers_override: Option<Vec<String>>,
+    types: bool,
+    as_json: bool,
+}
+
 fn usage() {
     println!(
         "dv {} (rust) — 核心扫描引擎（内置静态 Tree-sitter + 流式原生 SCIP）
@@ -20,113 +30,95 @@ fn usage() {
     );
 }
 
-fn cmd_scan(args: &[String]) -> ExitCode {
-    let usage_exit = ExitCode::from(protocol::spec().exit_codes.usage as u8);
+fn next_arg<'a>(args: &'a [String], i: &mut usize, flag: &str) -> Result<&'a str, String> {
+    *i += 1;
+    args.get(*i)
+        .map(String::as_str)
+        .ok_or_else(|| format!("{flag} 缺少参数"))
+}
+
+fn parse_scan_args(args: &[String]) -> Result<ParsedScanArgs, String> {
     let mut repo = PathBuf::from(".");
-    let mut index: Option<PathBuf> = None;
-    let mut config_path: Option<PathBuf> = None;
-    let mut out_dir: Option<PathBuf> = None;
-    let mut layers_override: Option<Vec<String>> = None;
+    let mut index = None;
+    let mut config_path = None;
+    let mut out_dir = None;
+    let mut layers_override = None;
     let mut types = true;
     let mut as_json = false;
 
     let mut i = 0usize;
     while i < args.len() {
         match args[i].as_str() {
-            "--repo" => {
-                i += 1;
-                let Some(v) = args.get(i) else {
-                    eprintln!("dv scan: --repo 缺少参数");
-                    return usage_exit;
-                };
-                repo = PathBuf::from(v);
-            }
-            "--index" => {
-                i += 1;
-                let Some(v) = args.get(i) else {
-                    eprintln!("dv scan: --index 缺少参数");
-                    return usage_exit;
-                };
-                index = Some(PathBuf::from(v));
-            }
-            "--config" => {
-                i += 1;
-                let Some(v) = args.get(i) else {
-                    eprintln!("dv scan: --config 缺少参数");
-                    return usage_exit;
-                };
-                config_path = Some(PathBuf::from(v));
-            }
-            "--out" => {
-                i += 1;
-                let Some(v) = args.get(i) else {
-                    eprintln!("dv scan: --out 缺少参数");
-                    return usage_exit;
-                };
-                out_dir = Some(PathBuf::from(v));
-            }
+            "--repo" => repo = PathBuf::from(next_arg(args, &mut i, "--repo")?),
+            "--index" => index = Some(PathBuf::from(next_arg(args, &mut i, "--index")?)),
+            "--config" => config_path = Some(PathBuf::from(next_arg(args, &mut i, "--config")?)),
+            "--out" => out_dir = Some(PathBuf::from(next_arg(args, &mut i, "--out")?)),
             "--layers" => {
-                i += 1;
-                let Some(v) = args.get(i) else {
-                    eprintln!("dv scan: --layers 缺少参数");
-                    return usage_exit;
-                };
-                let parsed: Vec<String> = v
+                let raw = next_arg(args, &mut i, "--layers")?;
+                let parsed: Vec<String> = raw
                     .split(',')
                     .map(str::trim)
                     .filter(|s| !s.is_empty())
                     .map(str::to_string)
                     .collect();
                 if parsed.is_empty() {
-                    eprintln!("dv scan: --layers 不能为空");
-                    return usage_exit;
+                    return Err("--layers 不能为空".to_string());
                 }
                 layers_override = Some(parsed);
             }
-            "--no-types" => {
-                types = false;
-            }
-            "--json" => {
-                as_json = true;
-            }
+            "--no-types" => types = false,
+            "--json" => as_json = true,
             "--quiet" | "-q" => {}
-            other => {
-                eprintln!("dv scan: 未知参数：{other}");
-                return usage_exit;
-            }
+            other => return Err(format!("未知参数：{other}")),
         }
         i += 1;
     }
 
-    let Some(index_path) = index else {
-        eprintln!("dv scan: Phase 2 需要显式传入 --index <index.scip|scip.json|dir>");
-        return usage_exit;
-    };
+    let index = index
+        .ok_or_else(|| "Phase 2 需要显式传入 --index <index.scip|scip.json|dir>".to_string())?;
+    Ok(ParsedScanArgs {
+        repo,
+        index,
+        config_path,
+        out_dir,
+        layers_override,
+        types,
+        as_json,
+    })
+}
 
-    let cfg = match Config::load(&repo, config_path.as_deref()) {
+fn cmd_scan(args: &[String]) -> ExitCode {
+    let usage_exit = ExitCode::from(protocol::spec().exit_codes.usage as u8);
+    let parsed = match parse_scan_args(args) {
+        Ok(p) => p,
+        Err(msg) => {
+            eprintln!("dv scan: {msg}");
+            return usage_exit;
+        }
+    };
+    let cfg = match Config::load(&parsed.repo, parsed.config_path.as_deref()) {
         Ok(c) => c,
         Err(err) => {
             eprintln!("dv scan: {err}");
             return usage_exit;
         }
     };
-
-    let layers =
-        layers_override.unwrap_or_else(|| cfg.layers.iter().map(|l| l.name.clone()).collect());
+    let layers = parsed
+        .layers_override
+        .unwrap_or_else(|| cfg.layers.iter().map(|l| l.name.clone()).collect());
     let opts = ScanOptions {
-        repo,
-        index: index_path,
-        out_dir,
+        repo: parsed.repo,
+        index: parsed.index,
+        out_dir: parsed.out_dir,
         layers,
         bundle: BundleParams {
-            types,
+            types: parsed.types,
             ..Default::default()
         },
     };
-
     match run_scan(&cfg, &opts) {
         Ok(summary) => {
-            if as_json {
+            if parsed.as_json {
                 match serde_json::to_string_pretty(&summary) {
                     Ok(s) => println!("{s}"),
                     Err(e) => {
@@ -152,7 +144,7 @@ fn cmd_scan(args: &[String]) -> ExitCode {
         }
         Err(err) => {
             eprintln!("dv scan: {err}");
-            ExitCode::from(protocol::spec().exit_codes.usage as u8)
+            usage_exit
         }
     }
 }

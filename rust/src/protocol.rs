@@ -66,6 +66,7 @@ pub struct ProtocolSpec {
     pub exit_codes: ExitCodes,
 }
 
+#[allow(clippy::expect_used)] // 编译期嵌入的静态 JSON
 static SPEC: LazyLock<ProtocolSpec> = LazyLock::new(|| {
     serde_json::from_str(PROTOCOL_JSON).expect("embedded spec/protocol.json must be valid JSON")
 });

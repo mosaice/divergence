@@ -211,6 +211,12 @@ cli ─┬─ pipeline ─┬─ adapters ── indexfile
   （`indexfile.rs`，无需 `protoc` 与 `scip` CLI，同时兼容 `.json` 离线 fixture）。
 - **后续阶段**：Phase 2（核心扫描引擎 + 静态编译 `tree-sitter`）→ Phase 3（完整 CLI 闭环）→
   Phase 4（GitHub Releases 多平台单二进制分发）。
+- **Rust Lint 与可读性门禁**：`rust/rustfmt.toml`（`max_width = 100`）、`rust/clippy.toml`
+  （`too-many-lines = 120`、`cognitive-complexity = 30`、`too-many-arguments = 7`）、
+  `rust/Cargo.toml` `[lints.rust]`（`unsafe_code = "forbid"`）与 `[lints.clippy]`，
+  以及 `rust/src/lib.rs` 库级禁 `unwrap`/`expect`/`print_stdout`/`print_stderr`；
+  本地检查与 pre-commit / CI 同一套命令：`cargo fmt --manifest-path rust/Cargo.toml --check`
+  与 `cargo clippy --manifest-path rust/Cargo.toml --all-targets --locked -- -D warnings`。
 
 ## 9. 约束如何被执行（`tests/test_architecture.py`）
 
