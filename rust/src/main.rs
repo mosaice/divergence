@@ -4,14 +4,21 @@ use std::env;
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
-    let args: Vec<String> = env::args().skip(1).collect();
+    let raw: Vec<String> = env::args().skip(1).collect();
+    let (lang, args) = match cli::normalize_args(&raw) {
+        Ok(pair) => pair,
+        Err(msg) => {
+            eprintln!("dv: {msg}");
+            return cli::exit_code("usage");
+        }
+    };
     match args.first().map(String::as_str) {
         Some("--version") | Some("-V") => {
             println!("dv {} (rust)", env!("CARGO_PKG_VERSION"));
             ExitCode::SUCCESS
         }
         Some("--help") | Some("-h") | None => {
-            cli::usage();
+            cli::usage(lang);
             ExitCode::SUCCESS
         }
         Some(cmd)
@@ -20,11 +27,17 @@ fn main() -> ExitCode {
                 .take_while(|a| a.as_str() != "--")
                 .any(|a| a == "--help" || a == "-h") =>
         {
-            if let Some(txt) = cli::help::subcommand_help(cmd) {
+            if let Some(txt) = cli::help::subcommand_help(cmd, lang) {
                 println!("{txt}");
                 ExitCode::SUCCESS
             } else {
-                eprintln!("dv: 未知命令：{cmd}（运行 `dv --help` 查看用法）");
+                eprintln!(
+                    "{}",
+                    lang.pick(
+                        &format!("dv: unknown command: {cmd} (run `dv --help` for usage)"),
+                        &format!("dv: 未知命令：{cmd}（运行 `dv --help` 查看用法）")
+                    )
+                );
                 cli::exit_code("usage")
             }
         }
@@ -36,12 +49,18 @@ fn main() -> ExitCode {
         Some("verdict") => cli::ledger::cmd_verdict(&args[1..]),
         Some("snapshot") => cli::ledger::cmd_snapshot(&args[1..]),
         Some("diff") => cli::report::cmd_diff(&args[1..]),
-        Some("report") => cli::report::cmd_report(&args[1..]),
-        Some("doctor") => cli::tools::cmd_doctor(&args[1..]),
+        Some("report") => cli::report::cmd_report(&args[1..], lang),
+        Some("doctor") => cli::tools::cmd_doctor(&args[1..], lang),
         Some("eval") => cli::tools::cmd_eval(&args[1..]),
         Some("bench") => cli::tools::cmd_bench(&args[1..]),
         Some(other) => {
-            eprintln!("dv: 未知命令：{other}（运行 `dv --help` 查看用法）");
+            eprintln!(
+                "{}",
+                lang.pick(
+                    &format!("dv: unknown command: {other} (run `dv --help` for usage)"),
+                    &format!("dv: 未知命令：{other}（运行 `dv --help` 查看用法）")
+                )
+            );
             cli::exit_code("usage")
         }
     }

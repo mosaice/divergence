@@ -135,10 +135,10 @@ pub fn cmd_verdict(args: &[String]) -> ExitCode {
     let cands = store::read_candidates(&layout).unwrap_or_default();
     let matched = cands
         .iter()
-        .find(|c| c.key == parsed.target || c.cid == parsed.target);
+        .find(|c| c.key.eq_ignore_ascii_case(&parsed.target) || c.cid == parsed.target);
     let (cid, key) = match matched {
         Some(c) => (c.cid.clone(), c.key.clone()),
-        None if is_hex_key(&parsed.target) => (String::new(), parsed.target.clone()),
+        None if is_hex_key(&parsed.target) => (String::new(), parsed.target.to_ascii_lowercase()),
         None => {
             eprintln!(
                 "dv verdict: 找不到候选 {}（先跑 dv scan 或传入 16 位 hex key）",
@@ -173,8 +173,12 @@ pub fn cmd_verdict(args: &[String]) -> ExitCode {
         }
     }
     if parsed.as_json {
-        if let Ok(s) = serde_json::to_string_pretty(&entry) {
-            println!("{s}");
+        match serde_json::to_string_pretty(&entry) {
+            Ok(s) => println!("{s}"),
+            Err(e) => {
+                eprintln!("dv verdict: JSON 序列化失败：{e}");
+                return exit_code("usage");
+            }
         }
     } else if parsed.clear {
         println!("已清除 {key} 的人工结论");
@@ -238,8 +242,12 @@ pub fn cmd_snapshot(args: &[String]) -> ExitCode {
     match store::save_snapshot(&repo, &layout, force) {
         Ok(meta) => {
             if as_json {
-                if let Ok(s) = serde_json::to_string_pretty(&meta) {
-                    println!("{s}");
+                match serde_json::to_string_pretty(&meta) {
+                    Ok(s) => println!("{s}"),
+                    Err(e) => {
+                        eprintln!("dv snapshot: JSON 序列化失败：{e}");
+                        return exit_code("usage");
+                    }
                 }
             } else {
                 println!(

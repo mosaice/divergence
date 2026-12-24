@@ -16,7 +16,7 @@ const REL: &str = "node/node_modules/.bin/scip-typescript";
 
 pub fn build(repo: &Path, out_dir: &Path, cfg: &Config) -> Result<AdapterMeta, AdapterError> {
     let bin = find_tool(cfg, INDEXER, REL).ok_or_else(|| {
-        AdapterError::missing("缺工具：scip-typescript（配 adapter.toolchain 或装到 PATH）")
+        AdapterError::missing("缺工具：scip-typescript（安装：pnpm add -g @sourcegraph/scip-typescript 或配 adapter.toolchain）")
     })?;
     let t0 = Instant::now();
     fs::create_dir_all(out_dir)

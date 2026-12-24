@@ -18,6 +18,7 @@ struct ParsedScanArgs {
     layers_override: Option<Vec<String>>,
     types_cli: Option<bool>,
     bundles_limit_cli: Option<usize>,
+    quiet: bool,
     as_json: bool,
 }
 
@@ -31,6 +32,7 @@ fn parse_scan_args(args: &[String]) -> Result<ParsedScanArgs, String> {
     let mut layers_override = None;
     let mut types_cli = None;
     let mut bundles_limit_cli = None;
+    let mut quiet = false;
     let mut as_json = false;
 
     let mut i = 0usize;
@@ -64,7 +66,7 @@ fn parse_scan_args(args: &[String]) -> Result<ParsedScanArgs, String> {
             }
             "--no-types" => types_cli = Some(false),
             "--json" => as_json = true,
-            "--quiet" | "-q" => {}
+            "--quiet" | "-q" => quiet = true,
             other => return Err(format!("未知参数：{other}")),
         }
         i += 1;
@@ -80,6 +82,7 @@ fn parse_scan_args(args: &[String]) -> Result<ParsedScanArgs, String> {
         layers_override,
         types_cli,
         bundles_limit_cli,
+        quiet,
         as_json,
     })
 }
@@ -125,7 +128,7 @@ pub fn cmd_scan(args: &[String]) -> ExitCode {
                         return exit_code("usage");
                     }
                 }
-            } else {
+            } else if !parsed.quiet {
                 println!(
                     "dv scan: adapter={} docs={} units={} candidates={} bundles={} total={}ms (index={}ms dataset={}ms layers={}ms merge={}ms bundles={}ms)",
                     summary.adapter,
@@ -250,16 +253,52 @@ pub fn cmd_config(args: &[String]) -> ExitCode {
             "index.profile: {}",
             resolved.index.profile.as_deref().unwrap_or("null")
         );
+        println!("adapter.name: {}", cfg.adapter.name);
+        println!("index.include: {:?}", resolved.index.include);
+        println!(
+            "judge: endpoint={} model={}",
+            if cfg.judge.endpoint.is_empty() {
+                "-"
+            } else {
+                cfg.judge.endpoint.as_str()
+            },
+            if cfg.judge.model.is_empty() {
+                "-"
+            } else {
+                cfg.judge.model.as_str()
+            }
+        );
+        println!(
+            "ledger.feedback_path: {}",
+            if cfg.ledger.feedback_path.is_empty() {
+                "(default)"
+            } else {
+                cfg.ledger.feedback_path.as_str()
+            }
+        );
     }
     exit_code("ok")
 }
 
 pub fn cmd_layers(args: &[String]) -> ExitCode {
-    let as_json = args.iter().any(|a| a == "--json");
+    let mut as_json = false;
+    for a in args {
+        match a.as_str() {
+            "--json" => as_json = true,
+            other => {
+                eprintln!("dv layers: 未知参数：{other}");
+                return exit_code("usage");
+            }
+        }
+    }
     let items = settings::describe_layers();
     if as_json {
-        if let Ok(s) = serde_json::to_string_pretty(&items) {
-            println!("{s}");
+        match serde_json::to_string_pretty(&items) {
+            Ok(s) => println!("{s}"),
+            Err(e) => {
+                eprintln!("dv layers: JSON 序列化失败：{e}");
+                return exit_code("usage");
+            }
         }
     } else {
         for row in items {
@@ -310,8 +349,12 @@ pub fn cmd_adapters(args: &[String]) -> ExitCode {
     };
     let items = settings::describe_adapters(&repo, &cfg);
     if as_json {
-        if let Ok(s) = serde_json::to_string_pretty(&items) {
-            println!("{s}");
+        match serde_json::to_string_pretty(&items) {
+            Ok(s) => println!("{s}"),
+            Err(e) => {
+                eprintln!("dv adapters: JSON 序列化失败：{e}");
+                return exit_code("usage");
+            }
         }
     } else {
         for row in items {

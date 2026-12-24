@@ -8,6 +8,7 @@ use serde::Serialize;
 use crate::adapters;
 use crate::bundle::BundleParams;
 use crate::config::Config;
+use crate::i18n::Lang;
 use crate::settings;
 use crate::store;
 
@@ -19,19 +20,26 @@ pub struct CheckRow {
     pub detail: String,
 }
 
-pub fn install_hint(adapter_name: &str) -> Option<&'static str> {
+pub fn install_hint_for(adapter_name: &str, lang: Lang) -> Option<&'static str> {
     match adapter_name {
-        "scip-rust" => {
-            Some("安装：rustup component add rust-analyzer（或用 dv scan --index <file.scip> 直接传入已有索引）")
-        }
-        "scip-python" => {
-            Some("安装：pnpm add -g @sourcegraph/scip-python 或 npm i -g @sourcegraph/scip-python（或 --index <file.scip>）")
-        }
-        "scip-typescript" => {
-            Some("安装：pnpm add -g @sourcegraph/scip-typescript 或 npm i -g @sourcegraph/scip-typescript（或 --index <file.scip>）")
-        }
+        "scip-rust" => Some(lang.pick(
+            "install: rustup component add rust-analyzer (or pass --index <file.scip>)",
+            "安装：rustup component add rust-analyzer（或用 dv scan --index <file.scip> 直接传入已有索引）",
+        )),
+        "scip-python" => Some(lang.pick(
+            "install: pnpm add -g @sourcegraph/scip-python or npm i -g @sourcegraph/scip-python (or --index <file.scip>)",
+            "安装：pnpm add -g @sourcegraph/scip-python 或 npm i -g @sourcegraph/scip-python（或 --index <file.scip>）",
+        )),
+        "scip-typescript" => Some(lang.pick(
+            "install: pnpm add -g @sourcegraph/scip-typescript or npm i -g @sourcegraph/scip-typescript (or --index <file.scip>)",
+            "安装：pnpm add -g @sourcegraph/scip-typescript 或 npm i -g @sourcegraph/scip-typescript（或 --index <file.scip>）",
+        )),
         _ => None,
     }
+}
+
+pub fn install_hint(adapter_name: &str) -> Option<&'static str> {
+    install_hint_for(adapter_name, Lang::Zh)
 }
 
 fn check_git() -> CheckRow {
@@ -63,6 +71,10 @@ fn check_git() -> CheckRow {
 }
 
 pub fn run(repo: &Path, cfg: &Config) -> Vec<CheckRow> {
+    run_with_lang(repo, cfg, Lang::Zh)
+}
+
+pub fn run_with_lang(repo: &Path, cfg: &Config, lang: Lang) -> Vec<CheckRow> {
     let mut rows = Vec::new();
     match settings::resolve_bundle_params(cfg, &BundleParams::default())
         .and_then(|b| settings::resolve_settings(cfg, None, None, &b))
@@ -83,7 +95,12 @@ pub fn run(repo: &Path, cfg: &Config) -> Vec<CheckRow> {
     rows.push(CheckRow {
         name: "tree-sitter".into(),
         ok: Some(true),
-        detail: "内置静态编译（py/js/ts/tsx/rs）".into(),
+        detail: lang
+            .pick(
+                "statically compiled (py/js/ts/tsx/rs)",
+                "内置静态编译（py/js/ts/tsx/rs）",
+            )
+            .into(),
     });
 
     if repo.is_dir() {
@@ -121,7 +138,7 @@ pub fn run(repo: &Path, cfg: &Config) -> Vec<CheckRow> {
                     }
                     let detail = if info.available {
                         info.version
-                    } else if let Some(hint) = install_hint(info.name) {
+                    } else if let Some(hint) = install_hint_for(info.name, lang) {
                         format!("{} | {hint}", info.reason)
                     } else {
                         info.reason

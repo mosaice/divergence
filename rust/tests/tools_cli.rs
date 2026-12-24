@@ -147,7 +147,86 @@ fn subcommand_help_and_removed_demo() {
 
     let (rc, _out, err) = run_dv(&["demo"]);
     assert_eq!(rc, 2);
-    assert!(err.contains("未知命令"), "stderr: {err}");
+    assert!(
+        err.contains("未知命令") || err.contains("unknown command"),
+        "stderr: {err}"
+    );
+}
+
+#[test]
+fn cli_v04_polish_regressions() {
+    let tmp = tempfile::tempdir().unwrap();
+    let repo_s = tmp.path().to_string_lossy().to_string();
+
+    // --flag=value syntax works everywhere
+    let (rc, out, err) = run_dv(&["doctor", &format!("--repo={repo_s}"), "--json"]);
+    assert_eq!(rc, 0, "stderr: {err}\nstdout: {out}");
+
+    // Unknown flags on `dv layers` must fail with exit 2
+    let (rc, _out, _err) = run_dv(&["layers", "--bogus"]);
+    assert_eq!(rc, 2);
+
+    // Bilingual --lang en / --lang zh help and doctor hints
+    let (rc, out_en, _err) = run_dv(&["--lang", "en", "--help"]);
+    assert_eq!(rc, 0);
+    assert!(out_en.contains("Usage:"), "out_en: {out_en}");
+
+    let (rc, out_zh, _err) = run_dv(&["--lang=zh", "--help"]);
+    assert_eq!(rc, 0);
+    assert!(out_zh.contains("用法："), "out_zh: {out_zh}");
+
+    let (rc, scan_en, _err) = run_dv(&["scan", "--lang", "en", "--help"]);
+    assert_eq!(rc, 0);
+    assert!(scan_en.contains("Examples:"), "scan_en: {scan_en}");
+
+    let (rc, doc_en, _err) = run_dv(&["doctor", "--lang", "en", "--repo", &repo_s]);
+    assert_eq!(rc, 0);
+    assert!(doc_en.contains("statically compiled"), "doc_en: {doc_en}");
+
+    // `dv config show` prints expanded resolved fields
+    let (rc, cfg_out, err) = run_dv(&["config", "show", "--repo", &repo_s]);
+    assert_eq!(rc, 0, "stderr: {err}");
+    assert!(cfg_out.contains("adapter.name:"), "cfg_out: {cfg_out}");
+    assert!(cfg_out.contains("index.include:"), "cfg_out: {cfg_out}");
+
+    // Unknown field in divergence.json must be rejected (exit 2)
+    fs::write(
+        tmp.path().join("divergence.json"),
+        r#"{"judge":{"endpont":"http://localhost:11434/v1"}}"#,
+    )
+    .unwrap();
+    let (rc, _out, _err) = run_dv(&["config", "show", "--repo", &repo_s]);
+    assert_eq!(rc, 2);
+}
+
+#[test]
+fn diff_accepts_flags_before_positionals() {
+    let root = repo_root();
+    let tmp = tempfile::tempdir().unwrap();
+    let shop = tmp.path().join("shop");
+    copy_dir(&root.join("examples/shop"), &shop);
+    git_init_commit(&shop);
+    let shop_s = shop.to_string_lossy().to_string();
+    let idx_s = shop.join("index.scip").to_string_lossy().to_string();
+
+    let (rc, _out, err) = run_dv(&["scan", "--repo", &shop_s, "--index", &idx_s, "--quiet"]);
+    assert_eq!(rc, 0, "scan stderr: {err}");
+    let (rc, snap_out, err) = run_dv(&["snapshot", "--repo", &shop_s, "--json"]);
+    assert_eq!(rc, 0, "snapshot stderr: {err}");
+    let snap_meta: Value = serde_json::from_str(&snap_out).unwrap();
+    let snap_name = snap_meta["name"].as_str().unwrap();
+
+    let (rc, out, err) = run_dv(&[
+        "diff",
+        "--repo",
+        &shop_s,
+        snap_name,
+        snap_name,
+        "--format=json",
+    ]);
+    assert_eq!(rc, 0, "diff stderr: {err}\nstdout: {out}");
+    let rep: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(rep["comparable"], true);
 }
 
 #[test]
