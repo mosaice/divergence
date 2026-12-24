@@ -285,8 +285,19 @@ fn format_signal_badges_lang(f: &Fork, lang: Lang) -> String {
     }
 }
 
-fn render_pr_md_scan_only(forks: &[Fork], lang: Lang) -> String {
-    let mut ordered: Vec<&Fork> = forks.iter().collect();
+fn muted_note(muted_count: usize, lang: Lang) -> Option<String> {
+    if muted_count == 0 {
+        return None;
+    }
+    Some(if lang.is_zh() {
+        format!("（已按 feedback 静音 {muted_count} 组已确认非分叉候选。）")
+    } else {
+        format!("(Muted {muted_count} confirmed non-fork group(s) via feedback.)")
+    })
+}
+
+fn render_pr_md_scan_only(forks: &[&Fork], muted_count: usize, lang: Lang) -> String {
+    let mut ordered: Vec<&Fork> = forks.to_vec();
     ordered.sort_by(|a, b| {
         scan_priority(a)
             .cmp(&scan_priority(b))
@@ -315,6 +326,10 @@ fn render_pr_md_scan_only(forks: &[Fork], lang: Lang) -> String {
         },
         String::new(),
     ];
+    if let Some(note) = muted_note(muted_count, lang) {
+        lines.push(note);
+        lines.push(String::new());
+    }
     let top: Vec<&&Fork> = ordered.iter().take(PR_SUSPICION_TOP).collect();
     for f in top {
         lines.push(format!(
@@ -388,25 +403,30 @@ fn render_pr_md_scan_only(forks: &[Fork], lang: Lang) -> String {
     lines.join("\n") + "\n"
 }
 
-fn render_pr_md_judged(forks: &[Fork], lang: Lang) -> String {
+fn render_pr_md_judged(forks: &[&Fork], muted_count: usize, lang: Lang) -> String {
     let st = &protocol::spec().statuses;
-    let sorted = sorted_forks(forks);
+    let owned: Vec<Fork> = forks.iter().map(|f| (*f).clone()).collect();
+    let sorted = sorted_forks(&owned);
     let mut lines = vec![
         PR_AUDIT_MARKER.to_string(),
         lang.pick("## divergence PR audit", "## divergence PR 增量审计")
             .to_string(),
         String::new(),
         if lang.is_zh() {
-            format!("命中候选 **{}**：{}", forks.len(), summary_counts(forks))
+            format!("命中候选 **{}**：{}", owned.len(), summary_counts(&owned))
         } else {
             format!(
                 "Matched **{}** candidate(s): {}",
-                forks.len(),
-                summary_counts_lang(forks, lang)
+                owned.len(),
+                summary_counts_lang(&owned, lang)
             )
         },
         String::new(),
     ];
+    if let Some(note) = muted_note(muted_count, lang) {
+        lines.push(note);
+        lines.push(String::new());
+    }
     let action_items: Vec<&&Fork> = sorted.iter().filter(|f| f.state == st.action).collect();
     if !action_items.is_empty() {
         lines.push(if lang.is_zh() {
@@ -447,9 +467,11 @@ fn render_pr_md_judged(forks: &[Fork], lang: Lang) -> String {
     if !others.is_empty() {
         let n = others.len();
         lines.push(if lang.is_zh() {
-            format!("<details><summary>其余 {n} 组（待复核/一致/非分叉/未判断）</summary>\n")
+            format!("<details><summary>其余 {n} 组（待复核/一致/未判断）</summary>\n")
         } else {
-            format!("<details><summary>Other {n} group(s) (pending/consistent/not_fork/unjudged)</summary>\n")
+            format!(
+                "<details><summary>Other {n} group(s) (pending/consistent/unjudged)</summary>\n"
+            )
         });
         lines.push(
             lang.pick("| state | key | summary |", "| 状态 | key | 摘要 |")
@@ -488,7 +510,7 @@ fn render_pr_md_judged(forks: &[Fork], lang: Lang) -> String {
     lines.join("\n") + "\n"
 }
 
-/// 渲染 PR sticky 评论 Markdown（无 judge 自动切线索模式）。
+/// 渲染 PR sticky 评论 Markdown（无 judge 自动切线索模式；自动静音已确认非分叉）。
 pub fn render_pr_md_lang(forks: &[Fork], lang: Lang) -> String {
     if forks.is_empty() {
         return format!(
@@ -499,12 +521,28 @@ pub fn render_pr_md_lang(forks: &[Fork], lang: Lang) -> String {
             )
         );
     }
-    let unjudged = protocol::spec().statuses.unjudged.as_str();
-    let all_unjudged = forks.iter().all(|f| f.state == unjudged);
+    let st = &protocol::spec().statuses;
+    let active: Vec<&Fork> = forks.iter().filter(|f| f.state != st.not_fork).collect();
+    let muted_count = forks.len() - active.len();
+    if active.is_empty() {
+        return format!(
+            "{PR_AUDIT_MARKER}\n{}\n",
+            if lang.is_zh() {
+                format!(
+                    "## divergence PR 增量审计\n\n本次命中的 {muted_count} 组候选均已标记为已确认非分叉（`非分叉`），已静音。"
+                )
+            } else {
+                format!(
+                    "## divergence PR audit\n\nAll {muted_count} matched candidate group(s) are muted as confirmed non-forks (`not-fork`)."
+                )
+            }
+        );
+    }
+    let all_unjudged = active.iter().all(|f| f.state == st.unjudged);
     if all_unjudged {
-        render_pr_md_scan_only(forks, lang)
+        render_pr_md_scan_only(&active, muted_count, lang)
     } else {
-        render_pr_md_judged(forks, lang)
+        render_pr_md_judged(&active, muted_count, lang)
     }
 }
 

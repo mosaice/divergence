@@ -344,6 +344,11 @@ pub fn resolve_settings(
         Some(ls) => ls.to_vec(),
         None => cfg.layers.iter().map(|l| l.name.clone()).collect(),
     };
+    if selected_layers.is_empty() {
+        return Err(SettingsError(
+            "layers 不能为空（至少启用一个算法层）".into(),
+        ));
+    }
     let mut layer_records = Vec::with_capacity(selected_layers.len());
     for raw in &selected_layers {
         let (name, ver) = parse_algo_ref(raw, "算法层")?;

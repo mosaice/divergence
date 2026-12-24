@@ -103,6 +103,21 @@ Python 算法验证台（`workbench/src/divergence/`）：
 - **INV-8** [ci] 算法运行异常/契约违例 → `ScanError`（退出码 2，消息带算法标签），不许直接冒泡。
 - **INV-9** [review] 密钥不落仓库：只从环境变量读（`judge.api_key_env` 是变量名）。
 - **INV-10** [review] 未实际运行的验证必须标 `unverified` 并写明原因；不许把「应该能过」写成「已验证」。
+- **INV-11** [review] 新增或升级对外能力（子命令/选项/状态/适配器/报告格式/配置）必须同步在对应契约矩阵或 L2 E2E 补上正反向用例，禁止只补单点开心路径。
+
+## 能力变更 → 必补测试映射
+
+改到下表任一能力时，同一 PR 必须补齐对应层的**正反向**用例（禁止只补单点开心路径）：
+
+| 能力变更 | 必补测试位置 |
+|---|---|
+| 新增/修改子命令或选项（如 `--only`/`--work`/`--snapshot`） | `rust/tests/contract_matrix.rs`（互斥、边界、大小写、跨 CWD） |
+| 五态流转 / `verdict` / `render` 报告格式（`pr-md` 等） | `rust/tests/contract_matrix.rs`（状态×语言矩阵）+ `scripts/e2e_acceptance.py` S7 |
+| `dv judge` 过滤 / 缓存 / 跳过策略 | `rust/tests/contract_matrix.rs`（本地 mock OpenAI 计数 + 退出码） |
+| 适配器 / 项目发现 / `divergence.json` 配置校验 | `rust/tests/contract_matrix.rs` + `scripts/e2e_acceptance.py` S1–S6 |
+| 损坏文件 / 冲突标记 / 非法输入等故障路径 | `rust/tests/contract_matrix.rs`（断言退出码 `2` 且不破坏原文件） |
+| 裸环境 / 安装脚本 / 发布产物 smoke | `scripts/e2e_acceptance.py` S8 / S9 |
+| `spec/protocol.json` schema 或跨语言不变量 | `rust/tests/architecture.rs` + `workbench/tests/test_{architecture,invariants}.py` |
 
 ## 完成前
 

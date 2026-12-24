@@ -168,7 +168,7 @@ pub fn run_with_lang(repo: &Path, cfg: &Config, lang: Lang) -> Vec<CheckRow> {
             }
             Err(e) => {
                 let is_auto_empty = (cfg.adapter.name.is_empty() || cfg.adapter.name == "auto")
-                    && e.message.contains("未在");
+                    && e.no_supported_files;
                 let detail = if is_auto_empty {
                     lang.pick(
                         "auto detected no supported source files (py/ts/js/rs) under index.include/exclude; check config or pass --index / --adapter",

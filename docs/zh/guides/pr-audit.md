@@ -56,15 +56,15 @@
                 --changed "origin/${{ github.base_ref }}" \
                 --format pr-md > /tmp/dv-pr.md || rc=$?
               [ "$rc" -eq 0 ] || [ "$rc" -eq 1 ] || exit "$rc"
-              matched=$(dv report --repo . --changed "origin/${{ github.base_ref }}" --format json | jq '.forks | length')
+              matched=$(dv report --repo . --changed "origin/${{ github.base_ref }}" --format json | jq '[.forks[] | select(.state != "非分叉")] | length')
               echo "matched=${matched}" >> "$GITHUB_OUTPUT"
 
-          - name: Post sticky PR comment
-            if: ${{ steps.report.outputs.matched != '0' }}
+          - name: Post or update sticky PR comment
             uses: marocchino/sticky-pull-request-comment@v2
             with:
               header: divergence-pr-audit
               path: /tmp/dv-pr.md
+              delete: ${{ steps.report.outputs.matched == '0' }}
     ```
 
 === "叠加可选 LLM Judge"
@@ -77,6 +77,7 @@
 
           - name: Judge PR-scoped candidates (optional)
             if: ${{ vars.DV_JUDGE_ENDPOINT != '' && vars.DV_JUDGE_MODEL != '' }}
+            continue-on-error: true
             env:
               OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
             run: |
@@ -95,15 +96,15 @@
                 --changed "origin/${{ github.base_ref }}" \
                 --format pr-md > /tmp/dv-pr.md || rc=$?
               [ "$rc" -eq 0 ] || [ "$rc" -eq 1 ] || exit "$rc"
-              matched=$(dv report --repo . --changed "origin/${{ github.base_ref }}" --format json | jq '.forks | length')
+              matched=$(dv report --repo . --changed "origin/${{ github.base_ref }}" --format json | jq '[.forks[] | select(.state != "非分叉")] | length')
               echo "matched=${matched}" >> "$GITHUB_OUTPUT"
 
-          - name: Post sticky PR comment
-            if: ${{ steps.report.outputs.matched != '0' }}
+          - name: Post or update sticky PR comment
             uses: marocchino/sticky-pull-request-comment@v2
             with:
               header: divergence-pr-audit
               path: /tmp/dv-pr.md
+              delete: ${{ steps.report.outputs.matched == '0' }}
     ```
 
 ## 静音已确认的非分叉

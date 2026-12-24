@@ -109,6 +109,26 @@ fn validate_verdict_fields(p: &ParsedVerdictArgs) -> Result<(), String> {
     Ok(())
 }
 
+type VerdictContext = (
+    Vec<divergence::algo::Candidate>,
+    std::collections::BTreeMap<String, String>,
+);
+
+fn load_verdict_context(layout: &divergence::layout::Layout) -> Result<VerdictContext, String> {
+    let cands = if layout.candidates_jsonl().is_file() {
+        store::read_candidates(layout).map_err(|e| e.to_string())?
+    } else {
+        Vec::new()
+    };
+    store::read_feedback(layout).map_err(|e| e.to_string())?;
+    let bundles = if cands.is_empty() {
+        std::collections::BTreeMap::new()
+    } else {
+        store::read_bundles_json(layout).map_err(|e| e.to_string())?
+    };
+    Ok((cands, bundles))
+}
+
 pub fn cmd_verdict(args: &[String], lang: Lang) -> ExitCode {
     let parsed = match parse_verdict_args(args) {
         Ok(p) => p,
@@ -132,8 +152,13 @@ pub fn cmd_verdict(args: &[String], lang: Lang) -> ExitCode {
             return exit_code("usage");
         }
     };
-
-    let cands = store::read_candidates(&layout).unwrap_or_default();
+    let (cands, bundles) = match load_verdict_context(&layout) {
+        Ok(ctx) => ctx,
+        Err(e) => {
+            eprintln!("dv verdict: {e}");
+            return exit_code("usage");
+        }
+    };
     let matched = cands
         .iter()
         .find(|c| c.key.eq_ignore_ascii_case(&parsed.target) || c.cid == parsed.target);
@@ -165,8 +190,13 @@ pub fn cmd_verdict(args: &[String], lang: Lang) -> ExitCode {
         return exit_code("usage");
     }
     if !cands.is_empty() {
-        let bundles = store::read_bundles_json(&layout).unwrap_or_default();
-        let feedback = store::read_feedback(&layout).unwrap_or_default();
+        let feedback = match store::read_feedback(&layout) {
+            Ok(fb) => fb,
+            Err(e) => {
+                eprintln!("dv verdict: {e}");
+                return exit_code("usage");
+            }
+        };
         let (forks, _stale) = store::build_forks(&layout, &cands, &bundles, &feedback);
         if let Err(e) = store::collect(&layout, &forks) {
             eprintln!("dv verdict: {e}");

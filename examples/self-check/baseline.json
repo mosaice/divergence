@@ -2,7 +2,7 @@
   "accept": {
     "0242f64a9eea5caf": {
       "members": [
-        "rust/src/cli/ledger.rs:112-204:cmd_verdict",
+        "rust/src/cli/ledger.rs:132-234:cmd_verdict",
         "rust/src/cli/ledger.rs:27-72:parse_verdict_args"
       ]
     },
@@ -16,16 +16,16 @@
     },
     "07973f6d0be83fcb": {
       "members": [
-        "rust/src/adapters/mod.rs:146-176:detect_adapters_with_warnings",
-        "rust/src/adapters/mod.rs:183-226:resolve_adapters",
+        "rust/src/adapters/mod.rs:157-187:detect_adapters_with_warnings",
+        "rust/src/adapters/mod.rs:194-237:resolve_adapters",
         "rust/src/scan.rs:130-187:resolve_input_indexes"
       ]
     },
     "0a3f3d9884240d92": {
       "members": [
-        "scripts/e2e_acceptance.py:161-163:write_file",
-        "scripts/e2e_acceptance.py:190-198:load_candidates",
-        "scripts/e2e_acceptance.py:201-219:check_review_and_bundles",
+        "scripts/e2e_acceptance.py:162-164:write_file",
+        "scripts/e2e_acceptance.py:191-199:load_candidates",
+        "scripts/e2e_acceptance.py:202-220:check_review_and_bundles",
         "scripts/self_check.py:69-75:_read_baseline",
         "scripts/self_check.py:78-82:_write_json"
       ]
@@ -64,8 +64,8 @@
     },
     "11f5333e8c8999b3": {
       "members": [
-        "rust/src/render.rs:288-389:render_pr_md_scan_only",
-        "rust/src/render.rs:391-489:render_pr_md_judged",
+        "rust/src/render.rs:299-404:render_pr_md_scan_only",
+        "rust/src/render.rs:406-511:render_pr_md_judged",
         "rust/src/render.rs:83-153:render_text_lang"
       ]
     },
@@ -77,7 +77,7 @@
     },
     "161624a2c5f1db4a": {
       "members": [
-        "rust/src/render.rs:523-542:sample_fork",
+        "rust/src/render.rs:561-580:sample_fork",
         "rust/src/store.rs:357-393:build_forks",
         "rust/src/store.rs:395-469:collect"
       ]
@@ -104,7 +104,7 @@
       "members": [
         "rust/src/cli/scan.rs:381-438:cmd_adapters",
         "rust/src/doctor.rs:88-190:run_with_lang",
-        "rust/src/settings.rs:500-595:describe_adapters_lang"
+        "rust/src/settings.rs:505-600:describe_adapters_lang"
       ]
     },
     "209dcaf0f99f6e02": {
@@ -128,9 +128,9 @@
     },
     "2b9ac41523d9d120": {
       "members": [
-        "scripts/e2e_acceptance.py:391-408:scenario_6_repo_root_zero_config",
-        "scripts/e2e_acceptance.py:517-570:scenario_8_install_sh",
-        "scripts/e2e_acceptance.py:573-624:main"
+        "scripts/e2e_acceptance.py:392-409:scenario_6_repo_root_zero_config",
+        "scripts/e2e_acceptance.py:559-612:scenario_8_install_sh",
+        "scripts/e2e_acceptance.py:648-700:main"
       ]
     },
     "2bb15dbbdf92d87c": {
@@ -141,6 +141,13 @@
       ],
       "note": "脚本与内核共享形状（自检基线接受，非业务规则分叉）"
     },
+    "2c41a777c46ff72f": {
+      "members": [
+        "rust/src/judge/run.rs:124-168:filter_candidates",
+        "rust/src/judge/run.rs:177-223:plan",
+        "rust/src/judge/run.rs:302-424:run_judge"
+      ]
+    },
     "2dd41d58c91f1bb1": {
       "members": [
         "rust/src/adapters/scip_python.rs:15-15:REL",
@@ -150,10 +157,10 @@
     },
     "3096df17cc5f322f": {
       "members": [
-        "rust/src/adapters/mod.rs:277-330:build_all",
-        "rust/src/adapters/prebuilt.rs:20-45:build",
+        "rust/src/adapters/mod.rs:288-341:build_all",
+        "rust/src/adapters/prebuilt.rs:25-50:build",
         "rust/src/adapters/scip_python.rs:17-50:build",
-        "rust/src/adapters/scip_rust.rs:72-132:build",
+        "rust/src/adapters/scip_rust.rs:89-149:build",
         "rust/src/adapters/scip_typescript.rs:71-115:build"
       ]
     },
@@ -162,7 +169,7 @@
         "rust/src/bundle.rs:96-157:render_header",
         "rust/src/render.rs:232-246:scan_priority",
         "rust/src/render.rs:248-277:signal_only_badges",
-        "rust/src/render.rs:574-637:report_formats_share_priority_ranking_and_signals"
+        "rust/src/render.rs:612-675:report_formats_share_priority_ranking_and_signals"
       ]
     },
     "36020a73113a3780": {
@@ -178,17 +185,17 @@
         "rust/src/judge/mod.rs:186-257:validate"
       ]
     },
-    "466fd1030bf16369": {
-      "members": [
-        "rust/src/judge/run.rs:118-160:filter_candidates",
-        "rust/src/judge/run.rs:168-212:plan"
-      ]
-    },
     "4974a5406778a8e5": {
       "members": [
         "rust/src/algo/fieldset/literals.rs:337-414:literal_tokens",
         "rust/src/ast_engine.rs:92-100:unquote",
         "rust/src/profiles.rs:228-298:scan_py_signature"
+      ]
+    },
+    "4b942a184cafcb70": {
+      "members": [
+        "rust/src/config.rs:14-14:ENV_TOOLCHAIN",
+        "scripts/e2e_acceptance.py:615-645:scenario_9_bare_env_doctor"
       ]
     },
     "515bec7e5ee1e6b2": {
@@ -254,14 +261,7 @@
         "rust/src/cli/scan.rs:268-342:print_config_text",
         "rust/src/settings.rs:146-155:bundle_to_map",
         "rust/src/settings.rs:275-301:resolve_bundle_params",
-        "rust/src/settings.rs:324-445:resolve_settings"
-      ]
-    },
-    "6eec872fd4771c63": {
-      "members": [
-        "rust/src/adapters/scip_rust.rs:31-45:find_cargo_root",
-        "rust/src/adapters/scip_rust.rs:47-70:discover_cargo_roots",
-        "scripts/e2e_acceptance.py:222-230:write_rust_fixture"
+        "rust/src/settings.rs:324-450:resolve_settings"
       ]
     },
     "70c200507460cd4a": {
@@ -292,28 +292,21 @@
         "rust/src/profiles.rs:107-226:scan_ts_signature"
       ]
     },
-    "7e94ebdedfc73061": {
-      "members": [
-        "rust/src/cli/judge.rs:18-83:parse_judge_args",
-        "rust/src/cli/judge.rs:85-177:cmd_judge",
-        "rust/src/judge/run.rs:291-413:run_judge"
-      ]
-    },
     "7f28e4a81ac0dea0": {
       "members": [
         "rust/src/layout.rs:8-8:WORKDIR_NAME",
-        "scripts/e2e_acceptance.py:247-268:scenario_1_standalone_rust",
-        "scripts/e2e_acceptance.py:271-286:scenario_2_standalone_python",
-        "scripts/e2e_acceptance.py:289-312:scenario_3_standalone_ts_nested",
-        "scripts/e2e_acceptance.py:315-340:scenario_4_polyglot_3_lang"
+        "scripts/e2e_acceptance.py:248-269:scenario_1_standalone_rust",
+        "scripts/e2e_acceptance.py:272-287:scenario_2_standalone_python",
+        "scripts/e2e_acceptance.py:290-313:scenario_3_standalone_ts_nested",
+        "scripts/e2e_acceptance.py:316-341:scenario_4_polyglot_3_lang"
       ]
     },
     "89466a3ce73a0813": {
       "members": [
         "rust/src/main.rs:6-67:main",
-        "scripts/e2e_acceptance.py:573-624:main",
+        "scripts/e2e_acceptance.py:648-700:main",
         "scripts/gate.py:147-170:main",
-        "scripts/self_check.py:108-315:main"
+        "scripts/self_check.py:108-312:main"
       ],
       "note": "脚本与内核共享形状（自检基线接受，非业务规则分叉）"
     },
@@ -326,7 +319,7 @@
     },
     "8af0814021ec8708": {
       "members": [
-        "rust/src/adapters/mod.rs:410-427:find_tool",
+        "rust/src/adapters/mod.rs:421-438:find_tool",
         "rust/src/config.rs:356-370:clean_env_has_single_path_entry_with_toolchain_prepended"
       ]
     },
@@ -354,7 +347,7 @@
     "935f4a8ff5756abd": {
       "members": [
         "rust/src/bench.rs:250-301:summarize_labels",
-        "rust/src/judge/run.rs:222-289:judge_one",
+        "rust/src/judge/run.rs:233-300:judge_one",
         "rust/src/judge/run.rs:89-108:is_cached_fresh",
         "rust/src/store.rs:24-24:AI_META_KEYS",
         "rust/src/store.rs:319-345:fresh_ai"
@@ -369,9 +362,17 @@
     "962746ee9e88efd0": {
       "members": [
         "rust/src/cli/report.rs:164-195:parse_report_args",
-        "rust/src/cli/report.rs:197-323:cmd_report",
+        "rust/src/cli/report.rs:216-323:cmd_report",
         "rust/src/cli/report.rs:29-70:parse_diff_args",
         "rust/src/cli/report.rs:72-150:cmd_diff"
+      ]
+    },
+    "99632a5969abef1c": {
+      "members": [
+        "rust/src/adapters/scip_rust.rs:31-45:find_cargo_root",
+        "rust/src/adapters/scip_rust.rs:47-55:is_cargo_workspace",
+        "rust/src/adapters/scip_rust.rs:57-87:discover_cargo_roots",
+        "scripts/e2e_acceptance.py:223-231:write_rust_fixture"
       ]
     },
     "9d05067452d0b35d": {
@@ -399,8 +400,8 @@
     "a8c3a3d8bc7c8a7d": {
       "members": [
         "rust/src/adapters/scip_typescript.rs:21-23:has_ts_config",
-        "scripts/e2e_acceptance.py:240-244:write_ts_nested_fixture",
-        "scripts/e2e_acceptance.py:343-388:scenario_5_failure_paths"
+        "scripts/e2e_acceptance.py:241-245:write_ts_nested_fixture",
+        "scripts/e2e_acceptance.py:344-389:scenario_5_failure_paths"
       ]
     },
     "ab1df6cd9df2b154": {
@@ -447,7 +448,7 @@
     },
     "c9d6fe054e7a334b": {
       "members": [
-        "rust/src/adapters/mod.rs:475-535:format_tool_failure",
+        "rust/src/adapters/mod.rs:486-546:format_tool_failure",
         "rust/src/judge/provider.rs:11-11:MAX_ERROR_SNIPPET",
         "rust/src/judge/provider.rs:220-222:is_retryable_status"
       ]
@@ -479,6 +480,12 @@
         "rust/src/model.rs:22-42:parse_member"
       ]
     },
+    "da8df3031b8e26c7": {
+      "members": [
+        "rust/src/judge/provider.rs:237-334:complete_with_agent",
+        "scripts/e2e_acceptance.py:167-183:run_cmd"
+      ]
+    },
     "db4a4a6c83b188bd": {
       "members": [
         "rust/src/layout.rs:21-32:safe_segment",
@@ -487,18 +494,12 @@
       ],
       "note": "Linux rust-analyzer cfg variance: unrelated helpers sharing path separator literals"
     },
-    "da8df3031b8e26c7": {
-      "members": [
-        "rust/src/judge/provider.rs:237-334:complete_with_agent",
-        "scripts/e2e_acceptance.py:166-182:run_cmd"
-      ]
-    },
     "ddacaca7604cceb7": {
       "members": [
         "rust/src/cli/help.rs:12-157:subcommand_help_en",
         "rust/src/cli/help.rs:159-304:subcommand_help_zh",
         "rust/src/main.rs:6-67:main",
-        "scripts/e2e_acceptance.py:411-514:scenario_7_full_git_workflow"
+        "scripts/e2e_acceptance.py:412-556:scenario_7_full_git_workflow"
       ]
     },
     "df62a42588e87836": {
@@ -551,6 +552,12 @@
         "rust/src/typedecl.rs:60-173:[TypeIndex]build"
       ]
     },
+    "f639bfba7f7f718f": {
+      "members": [
+        "rust/src/cli/judge.rs:18-83:parse_judge_args",
+        "rust/src/cli/judge.rs:85-177:cmd_judge"
+      ]
+    },
     "f75bb88184edf58a": {
       "members": [
         "rust/src/config.rs:135-144:[JudgeConfig][Default]default",
@@ -564,7 +571,7 @@
         "rust/src/judge/mod.rs:259-284:state_of",
         "rust/src/protocol.rs:36-45:[Statuses]by_key",
         "rust/src/render.rs:43-61:state_label",
-        "rust/src/render.rs:491-509:render_pr_md_lang"
+        "rust/src/render.rs:513-547:render_pr_md_lang"
       ]
     },
     "fae6b7200672e6f3": {

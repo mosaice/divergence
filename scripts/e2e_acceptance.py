@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """L2 real-indexer end-to-end acceptance suite for `dv` (NO `--index` bypasses).
 
-Covers 8 mandatory scenarios against REAL `rust-analyzer`, `scip-python`, and
+Covers 9 mandatory scenarios against REAL `rust-analyzer`, `scip-python`, and
 `scip-typescript` indexers:
   1. Standalone Rust (non-git)
   2. Standalone Python (non-git)
@@ -10,8 +10,9 @@ Covers 8 mandatory scenarios against REAL `rust-analyzer`, `scip-python`, and
   5. Real failure paths (TS missing tsconfig, broken Cargo.toml, non-git snapshot/--changed)
   6. Zero-config scan of THIS repository root (no `--config`, no `--index`)
   7. Full Git workflow (doctor -> scan -> report x4 -> REVIEW.md/bundles -> verdict ->
-     snapshot -> diff -> eval -> bench)
+     partial/all mute pr-md -> corrupt feedback exit 2 -> snapshot -> diff -> eval -> bench)
   8. `scripts/install.sh` local HTTP install + tampered SHA256SUMS rejection (when `--dist-dir` set)
+  9. Bare-env `dv doctor` (empty repo exit 0 WARN; Rust repo without indexers exit 3 FAIL)
 
 Stdlib only; exits non-zero on ANY failure.
 """
@@ -472,6 +473,47 @@ def scenario_7_full_git_workflow(dv: str, base: Path) -> str:
     s2 = json.loads(scan2.stdout)
     assert_true(s2["candidates"] >= 2, f"expected >=2 candidates after adding pair, got {s2['candidates']}")
 
+    # Partial mute: key is muted (非分叉), key2 is still unjudged -> pr-md MUST stay scan-only
+    rep2_json = json.loads(
+        run_cmd([dv, "--lang", "en", "report", "--repo", str(repo), "--format", "json"]).stdout
+    )
+    key2 = next(f["key"] for f in rep2_json["forks"] if f["key"] != key)
+    pr_partial = run_cmd([dv, "--lang", "en", "report", "--repo", str(repo), "--format", "pr-md"])
+    assert_true(pr_partial.returncode == 0, f"pr-md partial failed: {pr_partial.stderr}")
+    assert_true("REVIEW.md" in pr_partial.stdout, f"partial mute broke scan-only: {pr_partial.stdout}")
+    assert_true(key2 in pr_partial.stdout, f"active key2 missing in partial pr-md: {pr_partial.stdout}")
+    assert_true(key not in pr_partial.stdout, f"muted key leaked in partial pr-md: {pr_partial.stdout}")
+    assert_true("Muted 1" in pr_partial.stdout, f"muted count missing: {pr_partial.stdout}")
+
+    # Mute key2 as well -> all-muted concise notice
+    ver2 = run_cmd(
+        [dv, "--lang", "en", "verdict", "--repo", str(repo), key2, "--verdict", "unrelated", "--note", "e2e mute 2"]
+    )
+    assert_true(ver2.returncode == 0, f"verdict 2 failed: {ver2.stderr}")
+    pr_all_muted = run_cmd([dv, "--lang", "en", "report", "--repo", str(repo), "--format", "pr-md"])
+    assert_true(pr_all_muted.returncode == 0, f"pr-md all-muted failed: {pr_all_muted.stderr}")
+    assert_true(
+        "muted" in pr_all_muted.stdout.lower() and "REVIEW.md" not in pr_all_muted.stdout,
+        f"unexpected all-muted pr-md: {pr_all_muted.stdout}",
+    )
+    assert_true(key not in pr_all_muted.stdout and key2 not in pr_all_muted.stdout, "muted keys leaked")
+
+    # Corrupt feedback.jsonl -> report & verdict must fail exit 2 without mutating file
+    fb_path = repo / ".divergence" / "work" / "50-judge" / "feedback.jsonl"
+    fb_backup = fb_path.read_bytes()
+    bad_fb = fb_backup + b"<<<<<<< HEAD\nbroken\n"
+    fb_path.write_bytes(bad_fb)
+    try:
+        r_bad = run_cmd([dv, "--lang", "en", "report", "--repo", str(repo)])
+        assert_true(r_bad.returncode == 2, f"corrupt feedback report rc={r_bad.returncode}")
+        v_bad = run_cmd(
+            [dv, "--lang", "en", "verdict", "--repo", str(repo), key, "--verdict", "unrelated", "--note", "x"]
+        )
+        assert_true(v_bad.returncode == 2, f"corrupt feedback verdict rc={v_bad.returncode}")
+        assert_true(fb_path.read_bytes() == bad_fb, "verdict mutated corrupt feedback.jsonl")
+    finally:
+        fb_path.write_bytes(fb_backup)
+
     sn2 = run_cmd([dv, "--lang", "en", "snapshot", "--repo", str(repo), "--json"])
     assert_true(sn2.returncode == 0, f"snapshot 2 failed: {sn2.stderr}")
     snap_b = json.loads(sn2.stdout)["name"]
@@ -570,6 +612,39 @@ def scenario_8_install_sh(dist_dir: Path, base: Path) -> str:
         th.join(timeout=5)
 
 
+def scenario_9_bare_env_doctor(dv: str, base: Path) -> str:
+    empty_dir = base / "s9-empty"
+    empty_dir.mkdir(parents=True, exist_ok=True)
+    tc_empty = base / "s9-tc-empty"
+    tc_empty.mkdir(parents=True, exist_ok=True)
+    s1_repo = base / "s1-rust"
+    assert_true(s1_repo.is_dir(), "scenario 1 must run before S9")
+
+    bare_env = {
+        "PATH": str(tc_empty),
+        "DIVERGENCE_TOOLCHAIN": str(tc_empty),
+    }
+
+    doc_empty = run_cmd([dv, "--lang", "en", "doctor", "--repo", str(empty_dir), "--json"], env=bare_env)
+    assert_true(
+        doc_empty.returncode == 0,
+        f"bare empty doctor expected rc=0, got {doc_empty.returncode}: {doc_empty.stdout} {doc_empty.stderr}",
+    )
+    rows_empty = json.loads(doc_empty.stdout)
+    adapter_row = next((r for r in rows_empty if r["name"] == "adapter"), None)
+    assert_true(adapter_row is not None and adapter_row["ok"] is None, f"expected WARN adapter row: {rows_empty}")
+
+    doc_rs = run_cmd([dv, "--lang", "en", "doctor", "--repo", str(s1_repo), "--json"], env=bare_env)
+    assert_true(
+        doc_rs.returncode == 3,
+        f"bare rust doctor expected rc=3, got {doc_rs.returncode}: {doc_rs.stdout} {doc_rs.stderr}",
+    )
+    rows_rs = json.loads(doc_rs.stdout)
+    rs_row = next((r for r in rows_rs if r["name"] == "adapter.scip-rust"), None)
+    assert_true(rs_row is not None and rs_row["ok"] is False, f"expected FAIL scip-rust row: {rows_rs}")
+    return "empty=0(WARN) rust-without-indexer=3(FAIL)"
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="L2 real-indexer E2E acceptance suite for dv")
     parser.add_argument(
@@ -600,6 +675,7 @@ def main() -> int:
         ("S5 real failure paths", lambda: scenario_5_failure_paths(dv, base)),
         ("S6 repo root zero-config scan", lambda: scenario_6_repo_root_zero_config(dv, base)),
         ("S7 full Git CLI workflow", lambda: scenario_7_full_git_workflow(dv, base)),
+        ("S9 bare-env doctor", lambda: scenario_9_bare_env_doctor(dv, base)),
     ]
     if args.dist_dir:
         dist_path = Path(args.dist_dir).resolve()
