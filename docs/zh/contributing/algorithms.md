@@ -1,8 +1,55 @@
-# 算法、版本与参数
+# 算法工作原理与参数
+
+`dv` 用几条互补的确定性规则找出「可能是同一条业务规则的多处实现」，再把最可疑的排到最前面。无需联网，也不用自己调参即可开箱使用。
+
+## 几条检测规则分别找什么
+
+| 规则层 | 默认开启 | 通俗说明 |
+|---|---|---|
+| `samename` | 是 | **同名函数**：不同文件里出现同名的函数/方法（例如多个模块都叫 `calculate_tax`）。 |
+| `fieldset` | 是 | **共享字段与常量**：即使函数改了名，只要它们操作相同的字段、枚举值或数值常量（例如都引用 `subtotal`/`region` 和 `0.13`），就会被配成一组。同时会过滤纯 getter 和简单 CLI 接线壳。 |
+| `ast_shape` | 可选 | **相似控制流骨架**：即使函数名和变量名全改了，只要 `if/else` 等分支结构高度相似，也能抓出来。 |
+
+## 什么时候开启 `ast_shape`？
+
+如果你怀疑仓库里有**大段复制粘贴后改了所有变量名**的多分支逻辑，可以按需开启 `ast_shape`。
+
+它默认关闭，是因为在大量常规 CRUD 或模板代码里，相似的 `if/else` 骨架容易带来较多误报；默认只开 `samename` + `fieldset` 信噪比更高。
+
+=== "单次运行"
+
+    ```sh
+    dv scan --layers samename,fieldset,ast_shape
+    ```
+
+=== "写入 `divergence.json`"
+
+    ```json
+    {
+      "layers": [
+        { "name": "samename" },
+        { "name": "fieldset" },
+        { "name": "ast_shape" }
+      ]
+    }
+    ```
+
+## 候选是怎么合并和排序的？
+
+合并器（`overlap`）把不同规则层命中的高度重合分组并成一条，并按 3 个直觉原则排序：
+
+1. **强证据优先**：含 `fieldset` 或 `ast_shape` 信号的组排在「仅同名」之前，跨文件组排在同文件之前。
+2. **数值/常量有差异的往上浮**：如果两组代码高度相似，但某个数字或常量不一致（`[numeric_diff]`），最可能是规则写岔了，排得更靠前。
+3. **明显像样板或上下游调用的往下压**：纯 getter、共享基类实现、或者「生产者→消费者」这种正常协作关系会主动降权，减少噪音。
+
+---
+
+<details markdown="1">
+<summary>内部实现、排序公式与默认参数表（供贡献者参考）</summary>
 
 算法是纯函数模块：接收 `(data, params)`，返回经契约校验的分组或候选。仓库内只保留每个算法的当前版本实现。
 
-## 当前实现
+### 当前实现
 
 | 类型 | Name@Version | Rust 路径 | Python 验证台路径 | 默认开启 |
 |---|---|---|---|---|
@@ -12,12 +59,12 @@
 | Layer | `name_sim@2` | — *（仅 Python 验证台，不在 `dv layers` 中）* | `workbench/src/divergence/algorithms/name_sim/v2.py` | 可选（验证台） |
 | Merge | `overlap@7` | `rust/src/algo/overlap.rs` | `workbench/src/divergence/algorithms/merge/overlap_v7.py` | 是 |
 
-## 实现修订号
+### 实现修订号
 
 - **Rust（`rust/src/settings.rs`）**：使用显式语义常量 `*_IMPL_REV`（`samename@1:rev1`、`fieldset@7:rev1`、`ast_shape@1:rev1`、`overlap@7:rev1`）计算修订指纹，避免纯排版/注释修改误触发快照不可比。
 - **Python 验证台**：基于模块源码与 `SOURCES` 计算 `impl_sha`。
 
-## `overlap@7` 排序公式
+### `overlap@7` 排序公式
 
 跨层分组按 cluster 级 **complete-link** Jaccard 重叠度（`>= cross_layer_overlap_min`）合并，排序优先级为：
 
@@ -36,7 +83,7 @@
    ```
 4. 平局决胜：`numeric_diff`、是否含字面量、`literal_diff`、来源内归一化分、`size` 升序、排序后的成员串。
 
-## 默认参数表
+### 默认参数表
 
 | 拥有者 | 参数 | 默认值 | 约束 / 说明 |
 |---|---|---|---|
@@ -54,8 +101,10 @@
 | `bundle` | `context` / `member_lines` / `max_members` / `max_lines` / `types` / `limit` | `15` / `120` / `16` / `900` / `true` / `0` | `limit` 不进入口径指纹 |
 | `diff` | `match_overlap_min` | `0.5` | 0..1 |
 
-## 修改算法流程
+### 修改算法流程
 
 1. 行为变化 → 升 `VERSION` 并替换旧版本（不保留多版本并存）。
 2. Rust 中若语义变化，同步更新 `rust/src/settings.rs` 里对应的 `*_IMPL_REV`。
 3. Schema 变化 → 升 `spec/protocol.json` 中 `versions.*`，并在同一 PR 同步测试与文档。
+
+</details>

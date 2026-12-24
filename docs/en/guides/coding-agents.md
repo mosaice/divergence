@@ -20,7 +20,7 @@ Ask your agent:
 
     `dv scan` writes two things your agent needs into `.divergence/work/`:
     - `40-bundles/<key>.md` — one self-contained Markdown evidence pack per candidate (source slices ±15 lines, type definitions, deterministic signals like `numeric_diff` and `ast_skel`).
-    - `REVIEW.md` — the exact arbitration rubric (R-A / R-B / R-C) derived from the compiled-in `spec/judge-prompt.md` (`prompt_sha` included).
+    - `REVIEW.md` — the exact arbitration rubric ([R-A / R-B / R-C criteria](../reference/protocols.md)) derived from the compiled-in `spec/judge-prompt.md` (`prompt_sha` included).
 
 2. **List & triage** (read-only):
 
