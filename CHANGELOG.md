@@ -1,8 +1,20 @@
 # 变更日志
 
-## 未发布（2026-12-24：多语言混合仓 `auto` 默认探测 + Rust 语言支持）
+## [v0.3.0] — 2026-12-24
 
-- **默认多语言自动探测（`adapter.name = "auto"`、`index.profile = "auto"`）**：各适配器自报 `extensions` 与 `detect()`，扫描 `index.include/exclude` 口径内文件自动驱动一个或多个 SCIP 适配器（支持多子索引 `10-index/<name>/scip.json` 流式合并与 `--skip-index`）；缺工具显式报错不静默漏扫；默认 `index.exclude` 新增 `r"/target/"`；`meta["adapter"]` 规范化排序（如 `scip-python+scip-rust`）。
+首个 Rust-First 单二进制正式分发版本。
+
+### 亮点
+
+- **Rust 单二进制主干交付（`dv`）**：静态编译 `tree-sitter`（Python / JS / TS / TSX / Rust）、原生流式二进制 `.scip` Protobuf 解码（移除 `scip.json` 与 Go `scip` CLI 依赖）、内置多语言 `auto` 索引适配器与 `prebuilt`。
+- **完整纯 Rust CLI 闭环**：`scan`、`judge`（纯 Rust `ureq` + `rustls` 并发 OpenAI 兼容接口调用）、`verdict`、`snapshot`、`diff`、`report`（含 `pr-md`）、`config show`、`layers`、`adapters`、`doctor`（缺失索引器时直接给出安装命令）、`eval`、`bench`；所有子命令支持 `--help` / `-h`；分发版移除 `demo`（Python 算法验证台保留 `src/divergence/`）。
+- **多语言混合仓与 Rust 支持**：默认 `adapter.name = "auto"` 与 `index.profile = "auto"`，自动探测并支持 TS/JS（`scip-typescript`）、Python（`scip-python`）与 Rust（`rust-analyzer scip`）多子索引合并；`fieldset@7` 支持 Rust 词法与常见 trait 排除；`RustProfile` / `AutoProfile` 与跨语言 `tree-sitter-rust` AST IR。
+- **多平台分发与在线文档站**：GitHub Releases 5 平台预编译二进制（macOS ARM64/x86_64、Linux x86_64/ARM64、Windows x86_64）+ `SHA256SUMS` + POSIX `scripts/install.sh` 一键安装脚本；上线 FastAPI 风格在线文档站 <https://mosaice.github.io/divergence/>。
+- **CI 自检升级**：PR 增量审计（`.github/workflows/divergence-pr.yml`）切换为编译后的 Rust `dv` 单二进制并同时覆盖 Python + Rust 源码；新增方案 A 自动发版流水线（`.github/workflows/release.yml`）。
+
+### 历史变更（合并自未发布阶段）
+
+- **默认多语言自动探测（`adapter.name = "auto"`、`index.profile = "auto"`）**：各适配器自报 `extensions` 与 `detect()`，扫描 `index.include/exclude` 口径内文件自动驱动一个或多个 SCIP 适配器（支持多子索引流式合并与 `--skip-index`）；缺工具显式报错不静默漏扫；默认 `index.exclude` 新增 `r"/target/"`；`meta["adapter"]` 规范化排序（如 `scip-python+scip-rust`）。
 - **Rust 语言支持**：新增 `adapters/scip_rust.py`（支持根目录与子目录 `Cargo.toml` 并归一化 `relative_path`）；新增 `RustProfile`（`rs`）与 `AutoProfile`（`auto`，按文件扩展名路由），`typedecl.py` 兼容 Rust `#[derive(...)]` 属性与文档注释。
 - **`scipdesc.py`**：支持无反引号模块前缀的 Rust 符号（`mod_a/fn().`、`mod_a/Struct#`）与 5 段式描述符保留反引号内空格。
 - **`ast_engine.py` + `pyproject.toml`**：可选依赖组 `divergence[ast]` 新增 `tree-sitter-rust`；映射 Rust 节点至同一规范 IR，解锁 Rust `ast_gate` / `producer_consumer` 及 Python ↔ Rust 跨语言 AST 骨架比对。
