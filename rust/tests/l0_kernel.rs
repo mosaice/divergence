@@ -409,9 +409,10 @@ fn indexfile_reads_binary_fixtures_and_streaming_protobuf() {
     fs::create_dir_all(&idx_dir).unwrap();
     fs::write(idx_dir.join("index.scip"), &wire).unwrap();
     let found = resolve_scip_paths(&idx_dir).unwrap();
+    assert_eq!(found.len(), 1);
     assert_eq!(
-        found,
-        vec![idx_dir.join("index.scip").canonicalize().unwrap()]
+        found[0].canonicalize().unwrap(),
+        idx_dir.join("index.scip").canonicalize().unwrap()
     );
 
     fs::write(
