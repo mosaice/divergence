@@ -57,7 +57,7 @@ Snapshot work
 Candidates 1: unjudged 1
 
 ## unjudged (1)
-  - [unjudged] fieldset:fields:Order#region.,Order#subtotal.;literals:num:0.13,str:CN  66e3d6b2744b15fd
+  - [unjudged] fieldset:fields:Order#region.,Order#subtotal.;literals:num:0.13,str:CN  [numeric_diff(0.08) · ast_skel=1.00]  66e3d6b2744b15fd
       src/rules/cart.ts:3-7:cartTax
       src/rules/checkout.ts:3-7:checkoutTax
       src/rules/invoice.ts:3-7:invoiceTax
@@ -74,7 +74,7 @@ Snapshot work
 Candidates 1: action 1
 
 ## action (1)
-  - [action] fieldset:fields:Order#region.,Order#subtotal.;literals:num:0.13,str:CN  66e3d6b2744b15fd
+  - [action] fieldset:fields:Order#region.,Order#subtotal.;literals:num:0.13,str:CN  [numeric_diff(0.08) · ast_skel=1.00]  66e3d6b2744b15fd
       src/rules/cart.ts:3-7:cartTax
       src/rules/checkout.ts:3-7:checkoutTax
       src/rules/invoice.ts:3-7:invoiceTax

@@ -8,7 +8,7 @@
 |---|---|---|
 | `ci.yml` | PR 与推送 `main` | Rust fmt/clippy/test/release 构建无条件执行；Python 验证台任务仅在改动 `workbench/`、`spec/`、`fixtures/`、`scripts/`、文档或 CI 时触发 |
 | `divergence-pr.yml` | PR | 使用编译后的 Rust `dv` 单二进制对本仓执行多语言自检（`examples/self-check/polyglot.json`） |
-| `release.yml` | 推送 `main` 且改到 `rust/Cargo.toml` | 方案 A 自动 5 平台发版（macOS ARM64/x86_64、Linux x86_64/ARM64、Windows x86_64）+ `SHA256SUMS` |
+| `release.yml` | 推送 `main`（及手动 `workflow_dispatch`） | 方案 A 自动 5 平台发版（macOS ARM64/x86_64、Linux x86_64/ARM64、Windows x86_64）+ `SHA256SUMS`（当 `rust/Cargo.toml` 版本与 `CHANGELOG.md` 匹配且远程尚无对应 tag 时触发） |
 | `docs.yml` | 改动 `docs/**` 或 `mkdocs.yml` | 严格构建双语站点（`mkdocs build --strict`）并部署 GitHub Pages |
 
 ## 本地 Hooks
