@@ -76,7 +76,7 @@
 
 - `include`：`[]`（保留全部非排除文件）
 - `exclude`：
-  `\.test\.`、`\.spec\.`、`/__tests__/`、`/e2e/`、`\.generated\.`、`\.d\.ts$`、`/node_modules/`、`/dist/`、`/target/`、`/build/`、`/__pycache__/`、`/\.venv/`、`/venv/`、`/vendor/`、`/site/`、`(^|/)test_[^/]+\.py$`、`_test\.(py|go|rs)$`、`\.test-support\.`
+  `\.test\.`、`\.spec\.`、`/__tests__/`、`/e2e/`、`\.generated\.`、`\.d\.ts$`、`/node_modules/`、`/dist/`、`/target/`、`/build/`、`/__pycache__/`、`/\.venv/`、`/venv/`、`/vendor/`、`/site/`、`^/fixtures/`、`(^|/)test_[^/]+\.py$`、`_test\.(py|go|rs)$`、`\.test-support\.`
 - `profile`：`"auto"`（`"auto"` / `"ts"` / `"py"` / `"rs"`）
 
 ### `adapter`

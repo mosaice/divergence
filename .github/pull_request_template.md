@@ -6,13 +6,12 @@
 
 <!-- 列出受影响的 INV-n（见 AGENTS.md「必须守的不变量」）；没有就写「无」 -->
 
-## 完成前检查（本地与 CI 同一入口）
+## 完成前检查（Rust-First，本地与 CI 同一入口）
 
-- [ ] `sh scripts/ci.sh` 全绿（自动分级：改到高风险路径会跑 deep）
-- [ ] 触发了架构约束：`workbench/tests/test_architecture.py`（改规则时同步改 `docs/zh/contributing/architecture.md` + 本文档，并说明原因）
-- [ ] 协议/算法行为变化：已升 `protocol.VERSIONS` 或算法 `VERSION`，并同步 `docs/zh/contributing/algorithms.md` / `docs/zh/reference/protocols.md`
-- [ ] 新增/修改的规则有反例（`workbench/tests/test_guardrails.py` 的注入用例确实会红）
-- [ ] 规则编号/执行点同步（`AGENTS.md` 的 `INV-n` + `workbench/tests/test_invariants.py`）
+- [ ] Rust 主干：`cargo fmt --manifest-path rust/Cargo.toml --check`、`cargo clippy --manifest-path rust/Cargo.toml --all-targets --locked -- -D warnings`、`cargo test --manifest-path rust/Cargo.toml --locked` 全绿
+- [ ] 若改动涉及 `rust/`、`spec/`、`fixtures/`、`scripts/install.sh` 或 `scripts/e2e_acceptance.py`：L2 真三索引器验收 `python3 scripts/e2e_acceptance.py --bin ./rust/target/release/dv` 与 `python3 scripts/self_check.py --bin ./rust/target/release/dv` 通过
+- [ ] 架构与护栏：Rust 侧 `rust/tests/architecture.rs` 全绿；若同时改到 `workbench/`、`spec/`、`scripts/` 或规则文档，额外确认 `sh scripts/ci.sh` 与 `ruff`/`basedpyright` 通过
+- [ ] 协议/算法行为变化：已升 `protocol.VERSIONS` / 算法版本与 `*_IMPL_REV`，并同步 `docs/zh/contributing/algorithms.md` / `docs/zh/reference/protocols.md`
 - [ ] 已读并核查 `divergence-pr` 增量审计评论（`dv report --format pr-md`，默认 shadow 提示，非拦截门禁）
 - [ ] 没用到 `SKIP_HOOKS=1` / `ALLOW_PUSH_MAIN=1` 绕过门禁；若用过，在下面写明原因
 

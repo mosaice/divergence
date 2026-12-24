@@ -1,513 +1,591 @@
 {
- "accept": {
-  "08314c567485627b": {
-   "members": [
-    "workbench/src/divergence/adapters/__init__.py:23-23:REGISTRY",
-    "workbench/src/divergence/algorithms/__init__.py:38-38:REGISTRY"
-   ]
-  },
-  "0878a455db947fd1": {
-   "members": [
-    "scripts/e2e_acceptance.py:167-183:run_cmd",
-    "workbench/src/divergence/judge/provider.py:69-116:complete_meta"
-   ]
-  },
-  "0881e6a7b701daed": {
-   "members": [
-    "workbench/src/divergence/adapters/scip_rust.py:109-161:build",
-    "workbench/src/divergence/adapters/scip_rust.py:90-97:available",
-    "workbench/src/divergence/adapters/scip_rust.py:99-107:version"
-   ]
-  },
-  "1298c8a9f13d3d90": {
-   "members": [
-    "workbench/src/divergence/algorithms/ast_engine.py:171-189:_make_feat",
-    "workbench/src/divergence/algorithms/ast_engine.py:650-664:pair_ast_metrics"
-   ]
-  },
-  "237ab8399ec66c0d": {
-   "members": [
-    "workbench/src/divergence/judge/provider.py:32-41:_url",
-    "workbench/src/divergence/judge/provider.py:45-61:redirect_request"
-   ]
-  },
-  "260ed8890e23b26f": {
-   "members": [
-    "workbench/src/divergence/langs.py:124-131:strip_num_suffix",
-    "workbench/src/divergence/langs.py:134-146:parse_number"
-   ]
-  },
-  "2875a5314c78f6d5": {
-   "members": [
-    "workbench/src/divergence/bundle.py:123-139:render().assemble",
-    "workbench/src/divergence/bundle.py:58-150:render",
-    "workbench/src/divergence/store.py:33-41:git"
-   ]
-  },
-  "2b0fb9e486b05246": {
-   "members": [
-    "workbench/src/divergence/langs.py:14-18:_load_spec",
-    "workbench/src/divergence/protocol.py:13-17:_load_spec"
-   ]
-  },
-  "2b9ac41523d9d120": {
-   "members": [
-    "scripts/e2e_acceptance.py:392-409:scenario_6_repo_root_zero_config",
-    "scripts/e2e_acceptance.py:518-571:scenario_8_install_sh",
-    "scripts/e2e_acceptance.py:574-625:main"
-   ]
-  },
-  "2d5582bc79c221da": {
-   "members": [
-    "workbench/src/divergence/algorithms/fieldset/core.py:176-434:literal_tokens",
-    "workbench/src/divergence/profiles.py:169-223:scan_signature"
-   ]
-  },
-  "310c2186eaa980b4": {
-   "members": [
-    "workbench/src/divergence/indexfile.py:114-142:_decode_relationship",
-    "workbench/src/divergence/indexfile.py:145-168:_decode_symbol_info",
-    "workbench/src/divergence/indexfile.py:212-257:_decode_document",
-    "workbench/src/divergence/indexfile.py:389-439:encode_scip_index"
-   ]
-  },
-  "32c05d2981e87326": {
-   "members": [
-    "workbench/src/divergence/scipdesc.py:59-66:short_name",
-    "workbench/src/divergence/scipdesc.py:78-95:top_name",
-    "workbench/src/divergence/scipdesc.py:98-111:type_name"
-   ]
-  },
-  "3a6bce7e9e5f69b4": {
-   "members": [
-    "workbench/src/divergence/jsonio.py:7-22:atomic_write_text",
-    "workbench/src/divergence/pipeline.py:56-65:_write_artifacts"
-   ]
-  },
-  "4065d59f28e5b0f1": {
-   "members": [
-    "workbench/src/divergence/algorithms/name_sim/v2.py:40-130:run",
-    "workbench/src/divergence/algorithms/samename/v1.py:24-67:run",
-    "workbench/src/divergence/bench.py:120-159:_make_clone",
-    "workbench/src/divergence/indexfile.py:171-209:_decode_occurrence",
-    "workbench/src/divergence/typedecl.py:120-142:_index_occurrences",
-    "workbench/src/divergence/typedecl.py:82-115:_index_defs"
-   ]
-  },
-  "420f3484e3cf97bf": {
-   "members": [
-    "workbench/src/divergence/adapters/scip_typescript.py:23-30:available",
-    "workbench/src/divergence/adapters/scip_typescript.py:32-40:version",
-    "workbench/src/divergence/adapters/scip_typescript.py:42-61:build"
-   ]
-  },
-  "43ef1c5563f11c66": {
-   "members": [
-    "workbench/src/divergence/config.py:113-129:kept",
-    "workbench/src/divergence/demo.py:28-39:_example_dir",
-    "workbench/src/divergence/langs.py:14-18:_load_spec",
-    "workbench/src/divergence/layout.py:23-27:_safe_segment",
-    "workbench/src/divergence/protocol.py:13-17:_load_spec",
-    "workbench/src/divergence/store.py:44-63:git_diff_u0"
-   ]
-  },
-  "4e45a1a81d71d2b3": {
-   "members": [
-    "workbench/src/divergence/demo.py:115-173:run",
-    "workbench/src/divergence/demo.py:59-112:_capabilities",
-    "workbench/src/divergence/layout.py:131-142:find_repo",
-    "workbench/src/divergence/layout.py:56-68:__init__"
-   ]
-  },
-  "571e731e867f498f": {
-   "members": [
-    "workbench/src/divergence/algorithms/fieldset/core.py:734-749:_group_numeric_diff",
-    "workbench/src/divergence/render.py:142-156:_is_meaningful_literal"
-   ]
-  },
-  "5ab512477600680c": {
-   "members": [
-    "workbench/src/divergence/bench.py:162-214:_labels",
-    "workbench/src/divergence/bench.py:326-342:render_text"
-   ]
-  },
-  "5e6c621f28c31ea6": {
-   "members": [
-    "workbench/src/divergence/indexfile.py:69-73:_read_exact",
-    "workbench/src/divergence/indexfile.py:76-82:_skip_stream"
-   ]
-  },
-  "63c1aa6e74cc0546": {
-   "members": [
-    "workbench/src/divergence/bundle.py:21-21:PARAMS",
-    "workbench/src/divergence/diff.py:22-22:PARAMS"
-   ]
-  },
-  "63c1d3414d5e3a74": {
-   "members": [
-    "workbench/src/divergence/diff.py:41-111:comparability",
-    "workbench/src/divergence/judge/run.py:109-129:run().persist",
-    "workbench/src/divergence/judge/run.py:24-52:plan",
-    "workbench/src/divergence/judge/run.py:91-145:run",
-    "workbench/src/divergence/pipeline.py:68-264:run_scan",
-    "workbench/src/divergence/settings.py:48-90:public",
-    "workbench/src/divergence/store.py:239-330:save_snapshot"
-   ]
-  },
-  "64f7d08175fd647c": {
-   "members": [
-    "scripts/e2e_acceptance.py:241-245:write_ts_nested_fixture",
-    "scripts/e2e_acceptance.py:344-389:scenario_5_failure_paths"
-   ]
-  },
-  "6691ce390003d62e": {
-   "members": [
-    "workbench/src/divergence/diff.py:204-247:render_text",
-    "workbench/src/divergence/eval.py:212-256:evaluate",
-    "workbench/src/divergence/eval.py:278-325:render_text",
-    "workbench/src/divergence/render.py:48-67:snapshot_text",
-    "workbench/src/divergence/render.py:76-116:snapshot_md",
-    "workbench/src/divergence/store.py:333-334:_counts_text"
-   ]
-  },
-  "6b26285fd2e63027": {
-   "members": [
-    "workbench/src/divergence/diff.py:196-201:has_action",
-    "workbench/src/divergence/diff.py:342-402:annotate_baseline",
-    "workbench/src/divergence/judge/__init__.py:170-190:state_of",
-    "workbench/src/divergence/render.py:372-383:_pr_bucket",
-    "workbench/src/divergence/store.py:337-365:collect"
-   ]
-  },
-  "725663f034e4cb21": {
-   "members": [
-    "workbench/src/divergence/algorithms/ast_engine.py:411-446:_ts_parse_functions",
-    "workbench/src/divergence/algorithms/ast_engine.py:581-598:_py_parse_functions",
-    "workbench/src/divergence/algorithms/ast_engine.py:628-647:extract_function",
-    "workbench/src/divergence/typedecl.py:204-215:_block",
-    "workbench/src/divergence/typedecl.py:218-258:render_section"
-   ]
-  },
-  "735437cc240f8281": {
-   "members": [
-    "workbench/src/divergence/algorithms/ast_engine.py:202-211:_ts_canon_tag",
-    "workbench/src/divergence/algorithms/ast_engine.py:232-408:_ts_extract_node"
-   ]
-  },
-  "775db4a2a12360a2": {
-   "members": [
-    "workbench/src/divergence/params.py:63-80:resolve",
-    "workbench/src/divergence/settings.py:121-161:resolve"
-   ]
-  },
-  "79b34d7b14ad88e6": {
-   "members": [
-    "workbench/src/divergence/diff.py:262-266:_unquote_diff_path",
-    "workbench/src/divergence/langs.py:84-104:rs_raw_start"
-   ]
-  },
-  "7f5daa6ca3262808": {
-   "members": [
-    "workbench/src/divergence/params.py:53-60:describe",
-    "workbench/src/divergence/typedecl.py:177-189:signature_refs",
-    "workbench/src/divergence/typedecl.py:192-201:build"
-   ]
-  },
-  "876ffa83060db465": {
-   "members": [
-    "workbench/src/divergence/config.py:151-164:env",
-    "workbench/src/divergence/config.py:166-169:judge_key"
-   ]
-  },
-  "89e968516bd7fc04": {
-   "members": [
-    "workbench/src/divergence/cli.py:201-285:cmd_judge",
-    "workbench/src/divergence/cli.py:341-352:cmd_snapshot",
-    "workbench/src/divergence/cli.py:355-386:cmd_diff",
-    "workbench/src/divergence/cli.py:389-455:cmd_report",
-    "workbench/src/divergence/cli.py:45-47:die",
-    "workbench/src/divergence/cli.py:458-496:cmd_demo",
-    "workbench/src/divergence/cli.py:71-96:_resolve_change_scope",
-    "workbench/src/divergence/cli.py:760-770:main"
-   ]
-  },
-  "8bb094a974449d4d": {
-   "members": [
-    "scripts/gate.py:101-106:_run",
-    "scripts/gate.py:67-83:changed_files",
-    "scripts/self_check.py:49-183:main"
-   ],
-   "note": "脚本与内核共享形状（自检基线接受，非业务规则分叉）"
-  },
-  "8c2ed2f7801d854b": {
-   "members": [
-    "workbench/src/divergence/algorithms/ast_engine.py:32-67:_init_ts",
-    "workbench/src/divergence/algorithms/ast_engine.py:601-620:_get_parsed_functions",
-    "workbench/src/divergence/algorithms/ast_engine.py:70-76:active_backends"
-   ]
-  },
-  "9999c53c4c7320f7": {
-   "members": [
-    "workbench/src/divergence/cli.py:288-336:cmd_verdict",
-    "workbench/src/divergence/diff.py:118-133:_brief",
-    "workbench/src/divergence/judge/__init__.py:85-167:validate",
-    "workbench/src/divergence/render.py:27-45:_entry_lines",
-    "workbench/src/divergence/render.py:407-594:pr_md",
-    "workbench/src/divergence/store.py:123-153:build_forks"
-   ]
-  },
-  "9a87a36cb6c06091": {
-   "members": [
-    "scripts/e2e_acceptance.py:248-269:scenario_1_standalone_rust",
-    "scripts/e2e_acceptance.py:272-287:scenario_2_standalone_python",
-    "scripts/e2e_acceptance.py:290-313:scenario_3_standalone_ts_nested",
-    "scripts/e2e_acceptance.py:316-341:scenario_4_polyglot_3_lang"
-   ]
-  },
-  "9f87bd6335c8984d": {
-   "members": [
-    "workbench/src/divergence/algorithms/fieldset/core.py:752-892:run",
-    "workbench/src/divergence/bench.py:229-323:run",
-    "workbench/src/divergence/demo.py:115-173:run",
-    "workbench/src/divergence/judge/run.py:91-145:run"
-   ]
-  },
-  "a00105a72627b149": {
-   "members": [
-    "scripts/e2e_acceptance.py:223-231:write_rust_fixture",
-    "workbench/src/divergence/adapters/scip_rust.py:35-49:_find_cargo_root"
-   ]
-  },
-  "a41696710ee766b7": {
-   "members": [
-    "scripts/e2e_acceptance.py:202-220:check_review_and_bundles",
-    "workbench/src/divergence/store.py:109-120:_fresh_ai"
-   ]
-  },
-  "a59638e7af2951ac": {
-   "members": [
-    "workbench/src/divergence/eval.py:113-126:_bucket_precision",
-    "workbench/src/divergence/eval.py:129-142:_precision",
-    "workbench/src/divergence/eval.py:195-209:_by_origin",
-    "workbench/src/divergence/eval.py:259-275:agreement",
-    "workbench/src/divergence/eval.py:30-59:load_labels"
-   ]
-  },
-  "a69906d07646c5e2": {
-   "members": [
-    "workbench/src/divergence/bench.py:326-342:render_text",
-    "workbench/src/divergence/diff.py:204-247:render_text",
-    "workbench/src/divergence/eval.py:278-325:render_text"
-   ]
-  },
-  "a7afd902759a7d93": {
-   "members": [
-    "workbench/src/divergence/scipdesc.py:114-127:field_owners",
-    "workbench/src/divergence/scipdesc.py:41-51:is_unit_desc",
-    "workbench/src/divergence/scipdesc.py:54-56:is_feature_desc"
-   ]
-  },
-  "abbeedef38e1a8e2": {
-   "members": [
-    "workbench/src/divergence/adapters/__init__.py:245-253:node_env",
-    "workbench/src/divergence/adapters/__init__.py:256-289:run_tool",
-    "workbench/src/divergence/demo.py:52-56:_git_or_fail",
-    "workbench/src/divergence/render.py:70-73:_esc",
-    "workbench/src/divergence/scipdesc.py:19-28:desc_of",
-    "workbench/src/divergence/scipdesc.py:31-38:split_sym"
-   ]
-  },
-  "ade9629278f6cc0f": {
-   "members": [
-    "workbench/src/divergence/indexfile.py:260-296:_iter_raw_documents",
-    "workbench/src/divergence/indexfile.py:85-102:_skip_buf",
-    "workbench/src/divergence/typedecl.py:66-79:_match_decl"
-   ]
-  },
-  "ae0e83da80a1f63b": {
-   "members": [
-    "workbench/src/divergence/diff.py:136-193:diff_forks",
-    "workbench/src/divergence/render.py:386-398:_pr_badge"
-   ]
-  },
-  "b6c82c5b9a892e01": {
-   "members": [
-    "workbench/src/divergence/algorithms/merge/overlap_v7.py:51-306:run",
-    "workbench/src/divergence/render.py:159-223:_parse_clue",
-    "workbench/src/divergence/render.py:226-248:_suspicion_rank",
-    "workbench/src/divergence/render.py:258-280:_suspicion_reason",
-    "workbench/src/divergence/render.py:283-296:_suspicion_check",
-    "workbench/src/divergence/render.py:332-369:_unjudged_table"
-   ]
-  },
-  "b757393af320c510": {
-   "members": [
-    "workbench/src/divergence/bench.py:217-226:_resolve_index_paths",
-    "workbench/src/divergence/indexfile.py:475-500:merge_scip_files"
-   ]
-  },
-  "bb827a4eedd7d9f9": {
-   "members": [
-    "workbench/src/divergence/algorithms/__init__.py:100-114:get",
-    "workbench/src/divergence/params.py:63-80:resolve"
-   ]
-  },
-  "bd02b9a43b5237dc": {
-   "members": [
-    "workbench/src/divergence/indexfile.py:27-45:_read_varint_stream",
-    "workbench/src/divergence/indexfile.py:358-369:_enc_varint",
-    "workbench/src/divergence/indexfile.py:48-61:_read_varint_buf"
-   ]
-  },
-  "bd141e8fe7f0e3ea": {
-   "members": [
-    "workbench/src/divergence/algorithms/ast_shape/v1.py:74-236:run",
-    "workbench/src/divergence/algorithms/fieldset/core.py:509-635:score_pairs",
-    "workbench/src/divergence/algorithms/fieldset/core.py:638-721:cluster",
-    "workbench/src/divergence/algorithms/fieldset/core.py:752-892:run"
-   ]
-  },
-  "c49014afb51a8b3d": {
-   "members": [
-    "workbench/src/divergence/layout.py:103-105:states_json",
-    "workbench/src/divergence/layout.py:111-113:verdict_path",
-    "workbench/src/divergence/layout.py:95-97:judged_jsonl",
-    "workbench/src/divergence/layout.py:99-101:feedback_jsonl"
-   ]
-  },
-  "c737da15a3ad028e": {
-   "members": [
-    "workbench/src/divergence/render.py:251-255:_fmt_sample",
-    "workbench/src/divergence/render.py:305-319:_suspicion_heading",
-    "workbench/src/divergence/render.py:322-329:_compact_members"
-   ]
-  },
-  "ca8254f2304d76d0": {
-   "members": [
-    "workbench/src/divergence/algorithms/__init__.py:163-177:describe",
-    "workbench/src/divergence/algorithms/__init__.py:59-61:meta",
-    "workbench/src/divergence/cli.py:501-512:cmd_layers",
-    "workbench/src/divergence/cli.py:525-557:cmd_config",
-    "workbench/src/divergence/diff.py:28-38:_algo_list",
-    "workbench/src/divergence/settings.py:121-161:resolve"
-   ]
-  },
-  "cc71ecc1ed0fb0e8": {
-   "members": [
-    "workbench/src/divergence/cli.py:173-196:cmd_scan",
-    "workbench/src/divergence/layout.py:107-109:bundle_path",
-    "workbench/src/divergence/layout.py:87-89:bundles_json"
-   ]
-  },
-  "cd09f55fd2a06c01": {
-   "members": [
-    "workbench/src/divergence/algorithms/__init__.py:138-152:_resolve_entry",
-    "workbench/src/divergence/algorithms/contract.py:102-144:validate_candidate",
-    "workbench/src/divergence/algorithms/contract.py:32-69:normalize_group",
-    "workbench/src/divergence/algorithms/contract.py:80-99:validate_source"
-   ]
-  },
-  "d0d5554b6f1bc46e": {
-   "members": [
-    "workbench/src/divergence/cli.py:586-614:cmd_eval",
-    "workbench/src/divergence/store.py:185-198:resolve_snapshot"
-   ]
-  },
-  "d4edae91959c1303": {
-   "members": [
-    "workbench/src/divergence/algorithms/ast_engine.py:163-168:_unquote",
-    "workbench/src/divergence/langs.py:107-121:rs_char_end"
-   ]
-  },
-  "da0bad83fd6d59e1": {
-   "members": [
-    "workbench/src/divergence/profiles.py:365-370:get",
-    "workbench/src/divergence/typedecl.py:150-156:__init__"
-   ]
-  },
-  "dea02bd14f2353f0": {
-   "members": [
-    "workbench/src/divergence/adapters/__init__.py:35-38:get",
-    "workbench/src/divergence/algorithms/__init__.py:100-114:get",
-    "workbench/src/divergence/profiles.py:365-370:get"
-   ]
-  },
-  "e280523b92b819ad": {
-   "members": [
-    "workbench/src/divergence/adapters/__init__.py:110-130:resolve_names",
-    "workbench/src/divergence/adapters/__init__.py:151-160:_prebuilt_source_in_dir",
-    "workbench/src/divergence/adapters/prebuilt.py:19-28:_resolve_path",
-    "workbench/src/divergence/doctor.py:14-76:check",
-    "workbench/src/divergence/settings.py:106-115:validate_ops"
-   ]
-  },
-  "e31d374c048ece3d": {
-   "members": [
-    "workbench/src/divergence/algorithms/fieldset/core.py:40-132:extract",
-    "workbench/src/divergence/algorithms/fieldset/core.py:437-463:extract_literals",
-    "workbench/src/divergence/algorithms/fieldset/core.py:468-506:build_features"
-   ]
-  },
-  "e540683c4556f519": {
-   "members": [
-    "workbench/src/divergence/indexfile.py:321-353:resolve_scip_paths",
-    "workbench/src/divergence/store.py:158-159:work_meta_path",
-    "workbench/src/divergence/store.py:201-209:load_snapshot",
-    "workbench/src/divergence/store.py:212-236:load_baseline"
-   ]
-  },
-  "e6f5ec02cdf6a364": {
-   "members": [
-    "workbench/src/divergence/adapters/scip_python.py:26-34:available",
-    "workbench/src/divergence/adapters/scip_python.py:36-44:version",
-    "workbench/src/divergence/adapters/scip_python.py:46-64:build"
-   ]
-  },
-  "e755f8fd86e9b84b": {
-   "members": [
-    "workbench/src/divergence/eval.py:62-69:_score_bucket",
-    "workbench/src/divergence/eval.py:72-74:_layers_label"
-   ]
-  },
-  "e9b99fc83e8a70ee": {
-   "members": [
-    "workbench/src/divergence/adapters/scip_rust.py:52-76:_discover_cargo_roots",
-    "workbench/src/divergence/adapters/scip_rust.py:85-88:detect"
-   ]
-  },
-  "e9bb7317088745e1": {
-   "members": [
-    "workbench/src/divergence/algorithms/__init__.py:163-177:describe",
-    "workbench/src/divergence/params.py:89-90:describe"
-   ]
-  },
-  "eb11bd7644ce64a5": {
-   "members": [
-    "workbench/src/divergence/adapters/__init__.py:31-32:names",
-    "workbench/src/divergence/algorithms/__init__.py:96-97:names",
-    "workbench/src/divergence/profiles.py:361-362:names"
-   ]
-  },
-  "f22121bff9cb25e5": {
-   "members": [
-    "workbench/src/divergence/bench.py:64-82:_rename_symbol",
-    "workbench/src/divergence/scipdesc.py:130-143:method_owners"
-   ]
-  },
-  "f6cbabb2e5e0dfe2": {
-   "members": [
-    "workbench/src/divergence/algorithms/ast_engine.py:119-119:_CACHE_MAX",
-    "workbench/src/divergence/dataset.py:7-7:_CACHE_MAX"
-   ]
-  },
-  "fb57a4c41ec92e53": {
-   "members": [
-    "scripts/e2e_acceptance.py:574-625:main",
-    "scripts/gate.py:141-164:main",
-    "scripts/self_check.py:49-183:main",
-    "workbench/src/divergence/cli.py:760-770:main"
-   ],
-   "note": "脚本与内核共享形状（自检基线接受，非业务规则分叉）"
+  "accept": {
+    "0242f64a9eea5caf": {
+      "members": [
+        "rust/src/cli/ledger.rs:112-204:cmd_verdict",
+        "rust/src/cli/ledger.rs:27-72:parse_verdict_args"
+      ]
+    },
+    "063290b0cb9ccc00": {
+      "members": [
+        "rust/src/algo/ast_shape.rs:13-13:NAME",
+        "rust/src/algo/fieldset/mod.rs:18-18:NAME",
+        "rust/src/algo/overlap.rs:9-9:NAME",
+        "rust/src/algo/samename.rs:9-9:NAME"
+      ]
+    },
+    "07973f6d0be83fcb": {
+      "members": [
+        "rust/src/adapters/mod.rs:146-176:detect_adapters_with_warnings",
+        "rust/src/adapters/mod.rs:183-226:resolve_adapters",
+        "rust/src/scan.rs:130-187:resolve_input_indexes"
+      ]
+    },
+    "0a3f3d9884240d92": {
+      "members": [
+        "scripts/e2e_acceptance.py:161-163:write_file",
+        "scripts/e2e_acceptance.py:190-198:load_candidates",
+        "scripts/e2e_acceptance.py:201-219:check_review_and_bundles",
+        "scripts/self_check.py:69-75:_read_baseline",
+        "scripts/self_check.py:78-82:_write_json"
+      ]
+    },
+    "0b5f4611114c721e": {
+      "members": [
+        "rust/src/ast_engine.rs:389-430:parse_functions",
+        "rust/src/ast_engine.rs:456-487:[AstCache]extract_function"
+      ]
+    },
+    "0b6c57d1c6fd6018": {
+      "members": [
+        "rust/src/indexfile.rs:17-18:MAX_DOCUMENT_BYTES",
+        "rust/src/indexfile.rs:19-19:INITIAL_DOC_RESERVE_BYTES",
+        "rust/src/judge/provider.rs:9-9:MAX_RESPONSE_BYTES"
+      ]
+    },
+    "0c472fe3e626b710": {
+      "members": [
+        "rust/src/cli/tools.rs:188-239:parse_bench_args",
+        "rust/src/cli/tools.rs:241-301:cmd_bench"
+      ]
+    },
+    "0cdabf8678f31dab": {
+      "members": [
+        "rust/src/ast_engine.rs:162-190:extract_key_name",
+        "rust/src/ast_engine.rs:237-305:record_node_metrics",
+        "rust/src/langs.rs:117-133:AST_IR"
+      ]
+    },
+    "11c8e0bce1a4ae49": {
+      "members": [
+        "rust/src/langs.rs:290-318:parse_number_i64",
+        "rust/src/langs.rs:320-343:parse_number_f64"
+      ]
+    },
+    "11f5333e8c8999b3": {
+      "members": [
+        "rust/src/render.rs:288-389:render_pr_md_scan_only",
+        "rust/src/render.rs:391-489:render_pr_md_judged",
+        "rust/src/render.rs:83-153:render_text_lang"
+      ]
+    },
+    "13ac13940ee59be9": {
+      "members": [
+        "scripts/_repo.py:6-6:ROOT",
+        "scripts/self_check.py:32-32:ROOT"
+      ]
+    },
+    "161624a2c5f1db4a": {
+      "members": [
+        "rust/src/render.rs:523-542:sample_fork",
+        "rust/src/store.rs:357-393:build_forks",
+        "rust/src/store.rs:395-469:collect"
+      ]
+    },
+    "1a536bce356ebcf6": {
+      "members": [
+        "rust/src/algo/ast_shape.rs:258-308:run",
+        "rust/src/algo/fieldset/mod.rs:715-787:run",
+        "rust/src/algo/overlap.rs:341-375:run",
+        "rust/src/algo/samename.rs:12-62:run",
+        "rust/src/bench.rs:303-383:run",
+        "rust/src/doctor.rs:84-86:run"
+      ]
+    },
+    "1ad65dcb8169da3e": {
+      "members": [
+        "rust/src/algo/ast_shape.rs:14-14:VERSION",
+        "rust/src/algo/fieldset/mod.rs:19-19:VERSION",
+        "rust/src/algo/overlap.rs:10-10:VERSION",
+        "rust/src/algo/samename.rs:10-10:VERSION"
+      ]
+    },
+    "1bca4216cb5018d6": {
+      "members": [
+        "rust/src/cli/scan.rs:381-438:cmd_adapters",
+        "rust/src/doctor.rs:88-190:run_with_lang",
+        "rust/src/settings.rs:500-595:describe_adapters_lang"
+      ]
+    },
+    "209dcaf0f99f6e02": {
+      "members": [
+        "rust/src/bench.rs:385-422:render_text_lang",
+        "rust/src/eval.rs:300-349:render_text_lang",
+        "rust/src/render.rs:83-153:render_text_lang"
+      ]
+    },
+    "21f6fad236695fdc": {
+      "members": [
+        "rust/src/bench.rs:303-383:run",
+        "rust/src/bench.rs:385-422:render_text_lang"
+      ]
+    },
+    "23ac212c54996a72": {
+      "members": [
+        "rust/src/timefmt.rs:5-17:civil_from_days",
+        "rust/src/typedecl.rs:16-16:MAX_SECTION_LINES"
+      ]
+    },
+    "2b9ac41523d9d120": {
+      "members": [
+        "scripts/e2e_acceptance.py:391-408:scenario_6_repo_root_zero_config",
+        "scripts/e2e_acceptance.py:517-570:scenario_8_install_sh",
+        "scripts/e2e_acceptance.py:573-624:main"
+      ]
+    },
+    "2bb15dbbdf92d87c": {
+      "members": [
+        "scripts/gate.py:106-111:_run",
+        "scripts/gate.py:72-88:changed_files",
+        "scripts/self_check.py:54-66:_find_dv_bin"
+      ],
+      "note": "脚本与内核共享形状（自检基线接受，非业务规则分叉）"
+    },
+    "2dd41d58c91f1bb1": {
+      "members": [
+        "rust/src/adapters/scip_python.rs:15-15:REL",
+        "rust/src/adapters/scip_rust.rs:29-29:REL",
+        "rust/src/adapters/scip_typescript.rs:19-19:REL"
+      ]
+    },
+    "3096df17cc5f322f": {
+      "members": [
+        "rust/src/adapters/mod.rs:277-330:build_all",
+        "rust/src/adapters/prebuilt.rs:20-45:build",
+        "rust/src/adapters/scip_python.rs:17-50:build",
+        "rust/src/adapters/scip_rust.rs:72-132:build",
+        "rust/src/adapters/scip_typescript.rs:71-115:build"
+      ]
+    },
+    "34566d07d20adb8f": {
+      "members": [
+        "rust/src/bundle.rs:96-157:render_header",
+        "rust/src/render.rs:232-246:scan_priority",
+        "rust/src/render.rs:248-277:signal_only_badges",
+        "rust/src/render.rs:574-637:report_formats_share_priority_ranking_and_signals"
+      ]
+    },
+    "36020a73113a3780": {
+      "members": [
+        "rust/src/indexfile.rs:105-133:read_varint",
+        "rust/src/indexfile.rs:135-151:read_varint_buf",
+        "rust/src/indexfile.rs:153-165:encode_varint"
+      ]
+    },
+    "39f1ebea39279987": {
+      "members": [
+        "rust/src/cli/ledger.rs:78-110:validate_verdict_fields",
+        "rust/src/judge/mod.rs:186-257:validate"
+      ]
+    },
+    "466fd1030bf16369": {
+      "members": [
+        "rust/src/judge/run.rs:118-160:filter_candidates",
+        "rust/src/judge/run.rs:168-212:plan"
+      ]
+    },
+    "4974a5406778a8e5": {
+      "members": [
+        "rust/src/algo/fieldset/literals.rs:337-414:literal_tokens",
+        "rust/src/ast_engine.rs:92-100:unquote",
+        "rust/src/profiles.rs:228-298:scan_py_signature"
+      ]
+    },
+    "515bec7e5ee1e6b2": {
+      "members": [
+        "rust/src/doctor.rs:196-207:render_text",
+        "rust/src/doctor.rs:223-231:warn_git_does_not_fail_doctor",
+        "rust/src/doctor.rs:45-82:check_git"
+      ]
+    },
+    "54b3932f9774029c": {
+      "members": [
+        "rust/src/scan.rs:387-422:run_layers",
+        "rust/src/settings.rs:113-144:default_layer_params",
+        "rust/src/settings.rs:203-236:validate_algo_param"
+      ]
+    },
+    "5a7a634d553d4c52": {
+      "members": [
+        "rust/src/render.rs:159-220:render_md_lang",
+        "rust/src/render.rs:279-286:format_signal_badges_lang",
+        "rust/src/store.rs:639-667:resolve_snapshot"
+      ]
+    },
+    "5da2e05e13564189": {
+      "members": [
+        "rust/src/algo/overlap.rs:153-225:merge_cluster",
+        "rust/src/algo/overlap.rs:302-339:dedup_and_rank",
+        "rust/src/scan.rs:189-220:write_candidates"
+      ]
+    },
+    "5f23d6dea3c84a2a": {
+      "members": [
+        "rust/src/algo/ast_shape.rs:258-308:run",
+        "rust/src/algo/fieldset/mod.rs:715-787:run",
+        "rust/src/bench.rs:217-234:run_layer",
+        "rust/src/scan.rs:222-266:write_layer_diagnostics"
+      ]
+    },
+    "61be57023d00298a": {
+      "members": [
+        "rust/src/bench.rs:424-426:render_text",
+        "rust/src/doctor.rs:196-207:render_text",
+        "rust/src/eval.rs:351-353:render_text",
+        "rust/src/render.rs:79-81:render_text"
+      ]
+    },
+    "61c37ca09ad1d0ea": {
+      "members": [
+        "rust/src/indexfile.rs:311-318:iter_documents",
+        "rust/src/indexfile.rs:369-399:merge_scip_files"
+      ]
+    },
+    "64effed5e54cae8d": {
+      "members": [
+        "rust/src/algo/mod.rs:75-82:round4",
+        "rust/src/bench.rs:92-94:round4"
+      ]
+    },
+    "6b795ab6e5dd12b9": {
+      "members": [
+        "rust/src/bundle.rs:215-262:render",
+        "rust/src/bundle.rs:29-38:[BundleParams][Default]default",
+        "rust/src/cli/scan.rs:268-342:print_config_text",
+        "rust/src/settings.rs:146-155:bundle_to_map",
+        "rust/src/settings.rs:275-301:resolve_bundle_params",
+        "rust/src/settings.rs:324-445:resolve_settings"
+      ]
+    },
+    "6eec872fd4771c63": {
+      "members": [
+        "rust/src/adapters/scip_rust.rs:31-45:find_cargo_root",
+        "rust/src/adapters/scip_rust.rs:47-70:discover_cargo_roots",
+        "scripts/e2e_acceptance.py:222-230:write_rust_fixture"
+      ]
+    },
+    "70c200507460cd4a": {
+      "members": [
+        "rust/src/dataset.rs:198-235:[DatasetBuilder]ingest_document",
+        "rust/src/dataset.rs:237-261:[DatasetBuilder]collect_samename",
+        "rust/src/dataset.rs:263-292:[DatasetBuilder]collect_local_units",
+        "rust/src/dataset.rs:294-344:[DatasetBuilder]assign_feature_refs"
+      ]
+    },
+    "71f66cb1d13a81c2": {
+      "members": [
+        "rust/src/ast_engine.rs:192-220:collect_decision",
+        "rust/src/ast_engine.rs:307-364:extract_node",
+        "rust/src/ast_engine.rs:490-519:pair_ast_metrics"
+      ]
+    },
+    "794cd9327f2f96ff": {
+      "members": [
+        "rust/src/settings.rs:176-185:to_usize",
+        "rust/src/settings.rs:187-201:to_f64"
+      ]
+    },
+    "7ba22bccf577c944": {
+      "members": [
+        "rust/src/algo/fieldset/literals.rs:232-299:scan_number",
+        "rust/src/langs.rs:80-115:LANG_SPEC",
+        "rust/src/profiles.rs:107-226:scan_ts_signature"
+      ]
+    },
+    "7e94ebdedfc73061": {
+      "members": [
+        "rust/src/cli/judge.rs:18-83:parse_judge_args",
+        "rust/src/cli/judge.rs:85-177:cmd_judge",
+        "rust/src/judge/run.rs:291-413:run_judge"
+      ]
+    },
+    "7f28e4a81ac0dea0": {
+      "members": [
+        "rust/src/layout.rs:8-8:WORKDIR_NAME",
+        "scripts/e2e_acceptance.py:247-268:scenario_1_standalone_rust",
+        "scripts/e2e_acceptance.py:271-286:scenario_2_standalone_python",
+        "scripts/e2e_acceptance.py:289-312:scenario_3_standalone_ts_nested",
+        "scripts/e2e_acceptance.py:315-340:scenario_4_polyglot_3_lang"
+      ]
+    },
+    "89466a3ce73a0813": {
+      "members": [
+        "rust/src/main.rs:6-67:main",
+        "scripts/e2e_acceptance.py:573-624:main",
+        "scripts/gate.py:147-170:main",
+        "scripts/self_check.py:108-315:main"
+      ],
+      "note": "脚本与内核共享形状（自检基线接受，非业务规则分叉）"
+    },
+    "8ab4de09d4d686f3": {
+      "members": [
+        "rust/src/algo/ast_shape.rs:162-173:find_root",
+        "rust/src/algo/fieldset/mod.rs:370-381:find_root",
+        "rust/src/algo/overlap.rs:49-60:find_root"
+      ]
+    },
+    "8af0814021ec8708": {
+      "members": [
+        "rust/src/adapters/mod.rs:410-427:find_tool",
+        "rust/src/config.rs:356-370:clean_env_has_single_path_entry_with_toolchain_prepended"
+      ]
+    },
+    "8ed0f2fdfda9b8ab": {
+      "members": [
+        "rust/src/judge/provider.rs:187-196:sanitize_snippet",
+        "rust/src/render.rs:35-41:escape_md_cell",
+        "rust/src/store.rs:95-119:git"
+      ]
+    },
+    "8ed8ae343e1b5306": {
+      "members": [
+        "rust/src/cli/scan.rs:177-266:cmd_config",
+        "rust/src/scan.rs:268-314:write_work_meta",
+        "rust/src/store.rs:121-142:commit_info",
+        "rust/src/store.rs:531-632:save_snapshot"
+      ]
+    },
+    "90819039257c2d64": {
+      "members": [
+        "rust/src/cli/scan.rs:26-89:parse_scan_args",
+        "rust/src/cli/scan.rs:91-175:cmd_scan"
+      ]
+    },
+    "935f4a8ff5756abd": {
+      "members": [
+        "rust/src/bench.rs:250-301:summarize_labels",
+        "rust/src/judge/run.rs:222-289:judge_one",
+        "rust/src/judge/run.rs:89-108:is_cached_fresh",
+        "rust/src/store.rs:24-24:AI_META_KEYS",
+        "rust/src/store.rs:319-345:fresh_ai"
+      ]
+    },
+    "95c389a1264f6341": {
+      "members": [
+        "rust/src/algo/fieldset/literals.rs:12-17:RE",
+        "rust/src/profiles.rs:52-58:RE"
+      ]
+    },
+    "962746ee9e88efd0": {
+      "members": [
+        "rust/src/cli/report.rs:164-195:parse_report_args",
+        "rust/src/cli/report.rs:197-323:cmd_report",
+        "rust/src/cli/report.rs:29-70:parse_diff_args",
+        "rust/src/cli/report.rs:72-150:cmd_diff"
+      ]
+    },
+    "9d05067452d0b35d": {
+      "members": [
+        "rust/src/scipdesc.rs:119-140:top_name",
+        "rust/src/scipdesc.rs:164-183:field_owners",
+        "rust/src/scipdesc.rs:185-204:method_owners",
+        "rust/src/scipdesc.rs:25-40:split_sym",
+        "rust/src/scipdesc.rs:3-23:desc_of"
+      ]
+    },
+    "a2f58ffd6121c0fd": {
+      "members": [
+        "scripts/gate.py:114-123:run_fast",
+        "scripts/gate.py:126-133:run_full",
+        "scripts/gate.py:136-144:run_deep"
+      ]
+    },
+    "a42cdd0b94f48ce9": {
+      "members": [
+        "rust/src/diff.rs:16-16:DEFAULT_MATCH_OVERLAP_MIN",
+        "rust/src/eval.rs:132-140:score_bucket"
+      ]
+    },
+    "a8c3a3d8bc7c8a7d": {
+      "members": [
+        "rust/src/adapters/scip_typescript.rs:21-23:has_ts_config",
+        "scripts/e2e_acceptance.py:240-244:write_ts_nested_fixture",
+        "scripts/e2e_acceptance.py:343-388:scenario_5_failure_paths"
+      ]
+    },
+    "ab1df6cd9df2b154": {
+      "members": [
+        "rust/src/algo/fieldset/literals.rs:301-335:scan_rust_prefix",
+        "rust/src/algo/fieldset/literals.rs:68-100:[LexState]resume_multiline",
+        "rust/src/profiles.rs:300-390:scan_rs_signature"
+      ]
+    },
+    "baa4d850569d525e": {
+      "members": [
+        "rust/src/cli/mod.rs:16-26:exit_code",
+        "rust/src/cli/tools.rs:15-68:cmd_doctor"
+      ]
+    },
+    "c075b64ae2c013c4": {
+      "members": [
+        "rust/src/algo/fieldset/mod.rs:144-196:build_features",
+        "rust/src/algo/fieldset/mod.rs:198-256:compute_idf_and_postings",
+        "rust/src/algo/fieldset/mod.rs:531-564:group_numeric_diff",
+        "rust/src/algo/fieldset/mod.rs:566-593:build_evidence"
+      ]
+    },
+    "c21e40f928f7e570": {
+      "members": [
+        "rust/src/layout.rs:21-32:safe_segment",
+        "rust/src/pathutil.rs:40-52:push_tail_components",
+        "rust/src/pathutil.rs:54-113:realpath_like",
+        "rust/src/store.rs:151-208:git_diff_u0"
+      ]
+    },
+    "c2c16cb6f0d0408a": {
+      "members": [
+        "rust/src/adapters/scip_python.rs:14-14:INDEXER",
+        "rust/src/adapters/scip_rust.rs:28-28:INDEXER",
+        "rust/src/adapters/scip_typescript.rs:18-18:INDEXER"
+      ]
+    },
+    "c947a4583865a4f6": {
+      "members": [
+        "rust/src/diff.rs:111-128:check_judge_warnings",
+        "rust/src/store.rs:506-529:judge_audit_block"
+      ]
+    },
+    "c9d6fe054e7a334b": {
+      "members": [
+        "rust/src/adapters/mod.rs:475-535:format_tool_failure",
+        "rust/src/judge/provider.rs:11-11:MAX_ERROR_SNIPPET",
+        "rust/src/judge/provider.rs:220-222:is_retryable_status"
+      ]
+    },
+    "cc2ce5d30f5b8313": {
+      "members": [
+        "rust/src/eval.rs:64-77:parse_label_field",
+        "rust/src/eval.rs:79-109:load_labels"
+      ]
+    },
+    "d567793f66cc3821": {
+      "members": [
+        "rust/src/eval.rs:152-197:compute_agreement",
+        "rust/src/eval.rs:199-298:evaluate",
+        "rust/src/eval.rs:300-349:render_text_lang"
+      ]
+    },
+    "d5dbdc1fd0833815": {
+      "members": [
+        "rust/src/scipdesc.rs:42-51:is_unit_desc",
+        "rust/src/scipdesc.rs:53-56:is_feature_desc"
+      ]
+    },
+    "d93deac4ec2ffb96": {
+      "members": [
+        "rust/src/bundle.rs:159-213:render_member_block",
+        "rust/src/diff.rs:399-418:filter_by_changes",
+        "rust/src/judge/mod.rs:69-78:member_windows",
+        "rust/src/model.rs:22-42:parse_member"
+      ]
+    },
+    "da8df3031b8e26c7": {
+      "members": [
+        "rust/src/judge/provider.rs:237-334:complete_with_agent",
+        "scripts/e2e_acceptance.py:166-182:run_cmd"
+      ]
+    },
+    "ddacaca7604cceb7": {
+      "members": [
+        "rust/src/cli/help.rs:12-157:subcommand_help_en",
+        "rust/src/cli/help.rs:159-304:subcommand_help_zh",
+        "rust/src/main.rs:6-67:main",
+        "scripts/e2e_acceptance.py:411-514:scenario_7_full_git_workflow"
+      ]
+    },
+    "df62a42588e87836": {
+      "members": [
+        "rust/src/algo/fieldset/mod.rs:258-296:score_candidate_pairs",
+        "rust/src/algo/fieldset/mod.rs:298-368:score_one_pair",
+        "rust/src/algo/fieldset/mod.rs:383-490:cluster_complete_link"
+      ]
+    },
+    "e1f4374c8213d629": {
+      "members": [
+        "rust/src/diff.rs:188-193:fork_title",
+        "rust/src/render.rs:75-77:fork_title"
+      ]
+    },
+    "e2d705d8d29b469d": {
+      "members": [
+        "rust/src/adapters/scip_typescript.rs:41-69:discover_ts_roots",
+        "rust/src/ast_engine.rs:27-40:[LangKind]from_path",
+        "rust/src/profiles.rs:20-28:[ProfileKind]from_name",
+        "rust/src/profiles.rs:30-47:[ProfileKind]for_path",
+        "rust/src/settings.rs:17-17:VALID_PROFILES"
+      ]
+    },
+    "e3e6cc46ee75a18e": {
+      "members": [
+        "rust/src/judge/provider.rs:121-131:is_absolute_url",
+        "rust/src/judge/provider.rs:133-163:resolve_redirect",
+        "rust/src/judge/provider.rs:56-91:validate_endpoint",
+        "rust/src/judge/provider.rs:93-119:origin_of"
+      ]
+    },
+    "e56248c383713818": {
+      "members": [
+        "rust/src/diff.rs:217-308:diff_forks",
+        "rust/src/diff.rs:310-318:has_action",
+        "rust/src/diff.rs:473-557:render_diff_text_lang",
+        "rust/src/diff.rs:563-607:render_diff_md_lang"
+      ]
+    },
+    "e590871459200f3d": {
+      "members": [
+        "rust/src/timefmt.rs:19-27:unix_secs_to_parts",
+        "rust/src/typedecl.rs:15-15:MAX_DEF_LINES"
+      ]
+    },
+    "e6ed517ca9007ba1": {
+      "members": [
+        "rust/src/typedecl.rs:175-236:[TypeIndex]section_for",
+        "rust/src/typedecl.rs:60-173:[TypeIndex]build"
+      ]
+    },
+    "f75bb88184edf58a": {
+      "members": [
+        "rust/src/config.rs:135-144:[JudgeConfig][Default]default",
+        "rust/src/config.rs:286-326:[Config]clean_env",
+        "rust/src/config.rs:328-336:[Config]judge_key",
+        "rust/src/settings.rs:157-168:validate_ops"
+      ]
+    },
+    "f77187647ce3d2ae": {
+      "members": [
+        "rust/src/judge/mod.rs:259-284:state_of",
+        "rust/src/protocol.rs:36-45:[Statuses]by_key",
+        "rust/src/render.rs:43-61:state_label",
+        "rust/src/render.rs:491-509:render_pr_md_lang"
+      ]
+    },
+    "fae6b7200672e6f3": {
+      "members": [
+        "rust/src/i18n.rs:10-17:[Lang]parse",
+        "rust/src/i18n.rs:19-42:[Lang]detect",
+        "rust/src/i18n.rs:61-69:parse_accepts_en_and_zh_variants"
+      ]
+    },
+    "fe8b1cb37ad14378": {
+      "members": [
+        "rust/src/adapters/scip_rust.rs:28-28:INDEXER",
+        "rust/src/doctor.rs:213-221:install_hint_covers_known_adapters"
+      ]
+    },
+    "ffdf6e4022f49600": {
+      "members": [
+        "rust/src/algo/ast_shape.rs:215-256:build_group",
+        "rust/src/algo/fieldset/mod.rs:595-713:enrich_group_with_ast",
+        "rust/src/algo/overlap.rs:227-300:summarize_signals",
+        "rust/src/algo/overlap.rs:341-375:run",
+        "rust/src/algo/samename.rs:12-62:run"
+      ]
+    },
+    "ffe67f5eaa1fc8e8": {
+      "members": [
+        "rust/src/bundle.rs:64-72:sha1_hex",
+        "rust/src/pathutil.rs:7-7:MAX_SYMLINK_DEPTH"
+      ]
+    }
   }
- }
 }

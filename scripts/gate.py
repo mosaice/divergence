@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""风险分级门禁（L1 入口，本地与 CI 同一份）：按改动范围决定跑多深。
+"""风险分级门禁（L1 入口，本地与 CI 同一份）：Rust-First 优先执行主干检查，Python 验证台按需。
 
 tier:
-  fast  compileall + 架构 fitness + 护栏自测 + 规则编号一致性（Rust 改动另跑 fmt/clippy）
-  full  fast + 全部 Python 验证台单测 + cli smoke（默认：判断不了改动时）
-  deep  full + Rust cargo test + dv bench smoke + self_check.py
+  fast  （Rust 可用时）rust fmt/clippy + compileall + 架构 fitness / 护栏自测 / 规则编号一致性
+  full  fast + rust cargo test + 全部 Python 验证台单测 + cli smoke（默认：判断不了改动时）
+  deep  full + Rust self_check.py（自动跳过缺工具）+ bench smoke
 
 规则（docs/zh/contributing/quality-gates.md「风险分级」）：
   * 改到 HIGH_RISK 路径        → deep
@@ -50,6 +50,7 @@ HIGH_RISK = (
     "scripts/self_check.py",
     "scripts/_repo.py",
     "scripts/install.sh",
+    "scripts/e2e_acceptance.py",
 )
 DOC_ONLY = re.compile(r"^(?:docs/|.*\.md$)")
 TIERS = ("fast", "full", "deep")
@@ -62,6 +63,10 @@ def _env():
     parts = [WORKBENCH, SRC] + ([old] if old else [])
     env["PYTHONPATH"] = os.pathsep.join(parts)
     return env
+
+
+def _cargo_enabled():
+    return bool(shutil.which("cargo")) and os.environ.get("DV_SKIP_CARGO") != "1"
 
 
 def changed_files(base):
@@ -107,6 +112,10 @@ def _run(title, cmd, env=None, quiet_stdout=False):
 
 
 def run_fast(py):
+    if _cargo_enabled():
+        _run("rust fmt", ["cargo", "fmt", "--manifest-path", "rust/Cargo.toml", "--check"])
+        _run("rust clippy", ["cargo", "clippy", "--manifest-path", "rust/Cargo.toml",
+                             "--all-targets", "--locked", "--", "-D", "warnings"])
     env = _env()
     _run("compile", [py, "-m", "compileall", "-q", "workbench/src", "workbench/tests", "scripts"])
     _run("fast checks（架构 fitness + 护栏自测 + 规则编号）",
@@ -115,6 +124,8 @@ def run_fast(py):
 
 
 def run_full(py):
+    if _cargo_enabled():
+        _run("rust test", ["cargo", "test", "--manifest-path", "rust/Cargo.toml", "--locked"])
     env = _env()
     _run("tests（workbench 全部）",
          [py, "-m", "unittest", "discover", "-s", "workbench/tests", "-t", "workbench"],
@@ -123,23 +134,18 @@ def run_full(py):
 
 
 def run_deep(py):
+    # scripts/self_check.py 已切 Rust dv 二进制（纯标准库，不依赖 workbench/）
+    _run("self-check（Rust dv polyglot 自检；缺二进制/工具时跳过）",
+         [py, "scripts/self_check.py", "--quiet", "--allow-missing"])
     env = _env()
     _run("bench smoke（离线 fixture）",
          [py, "-m", "divergence", "bench", "--index",
           "fixtures/tiny/index.scip", "--quiet", "--json"], env=env,
          quiet_stdout=True)
-    # scripts/self_check.py 已通过 _repo 添加 workbench/src；注入 PYTHONPATH 会干扰 scip-python 解析
-    _run("self-check（scip-python 自检；工具缺失时跳过）",
-         [py, "scripts/self_check.py", "--quiet", "--allow-missing"])
-    if shutil.which("cargo") and os.environ.get("DV_SKIP_CARGO") != "1":
-        _run("rust fmt", ["cargo", "fmt", "--manifest-path", "rust/Cargo.toml", "--check"])
-        _run("rust clippy", ["cargo", "clippy", "--manifest-path", "rust/Cargo.toml",
-                             "--all-targets", "--locked", "--", "-D", "warnings"])
-        _run("rust test", ["cargo", "test", "--manifest-path", "rust/Cargo.toml", "--locked"])
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(prog="gate.py", description="风险分级门禁")
+    ap = argparse.ArgumentParser(prog="gate.py", description="风险分级门禁（Rust-First）")
     ap.add_argument("--changed-from", default="HEAD",
                     help="对比基线（默认 HEAD；CI PR 传 origin/<base>）")
     ap.add_argument("--force", choices=TIERS, default="",

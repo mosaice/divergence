@@ -45,21 +45,20 @@ Python 算法验证台（`workbench/src/divergence/`）：
 
 ## 入口速查（只改这里）
 
-| 要加的东西 | 只改这里 |
+| 要加的东西 | 只改这里（Rust 主干优先；`workbench/` 仅作算法实验台） |
 |---|---|
-| 算法新版本（行为变了） | `algorithms/<name>/v<N>.py`（`@register_layer`/`@register_merge`：`NAME/VERSION/TITLE/PARAMS`，可 `SOURCES`）+ `algorithms/__init__.py` 末尾 import + `docs/zh/contributing/algorithms.md` 参数表 |
-| 新算法（新层 / 新 merge） | `algorithms/<name>/v1.py` + 注册 import；`pipeline/settings/contract` 不用改 |
-| 调/加参数 | 拥有者的 `PARAMS`（`Spec(type, default, min, max, choices, doc)`）；配置里只写覆盖 |
-| 新语言 / 索引器 | `adapters/<名>.py`（`@register`）+ `spec/languages.json` + 配置 `index.include/exclude` + 必要时 `profiles.py` 加档案 |
-| 跨语言语言/词法/AST IR 规则 | `spec/*.json` + L0 `langs.py`（共享给 `profiles`/`adapters`/`algorithms`） |
-| 新模型服务 | 兼容 OpenAI `/chat/completions` 只改配置；否则改 `judge/provider.complete()` |
-| 新报告格式 | `render.py` + `cli.cmd_report` 的 `--format` |
-| 新配置项 | 选择/口径/运营 → `config.DEFAULTS`；算法参数 → 算法 `PARAMS` |
-| 新命令 | `cli.build_parser()` + 薄 `cmd_*`；编排进 `pipeline.py` / `judge/run.py` |
-| 改判断字段/状态 | `protocol.py` + `judge/__init__.py` + 协议文档 + 测试 + 升 `VERSIONS["judge"]` |
-| 改候选/快照结构 | `protocol.VERSIONS` + `algorithms/contract.py` / `store.py` + 协议文档 + 测试 |
-| 基准口径 | `bench.py`（固定 seed、离线、只读索引） |
-| 门禁/评审规则 | 规则写 `AGENTS.md` + `docs/zh/contributing/architecture.md` + `workbench/tests/test_architecture.py`（并在 `workbench/tests/test_guardrails.py` 补注入用例）；规则编号/执行点改 `AGENTS.md` + `workbench/tests/test_invariants.py`；`scripts/` 只调用测试，不自带规则 |
+| 算法新版本 / 新算法 | Rust：`rust/src/algo/*` + `rust/src/settings.rs` `*_IMPL_REV`；实验台：`workbench/src/divergence/algorithms/<name>/v<N>.py` + 同步 `docs/zh/contributing/algorithms.md` |
+| 调/加参数 | Rust：`rust/src/config.rs` / `rust/src/settings.rs` / 算法默认结构体；实验台：拥有者 `PARAMS`（`Spec(type, default, min, max, choices, doc)`） |
+| 新语言 / 索引器 | Rust：`rust/src/adapters/<名>.rs` + `spec/languages.json`；实验台：`workbench/src/divergence/adapters/<名>.py` |
+| 跨语言语言/词法/AST IR 规则 | `spec/*.json` + `rust/src/langs.rs`（同步 `workbench/src/divergence/langs.py`） |
+| 新模型服务 | 兼容 OpenAI `/chat/completions` 只改配置；否则改 `rust/src/judge/provider.rs` |
+| 新报告格式 | `rust/src/render.rs` + `rust/src/cli/report.rs` `--format` |
+| 新配置项 | `rust/src/config.rs`（`#[serde(deny_unknown_fields)]`）；实验台同步 `config.DEFAULTS` |
+| 新命令 | `rust/src/cli/*` + `rust/src/cli/help.rs`（薄命令层，编排放核心模块） |
+| 改判断字段/状态 | `spec/protocol.json` + `rust/src/protocol.rs` + `rust/src/judge/mod.rs` + 协议文档 + 测试 |
+| 改候选/快照结构 | `spec/protocol.json` + `rust/src/store.rs` + 协议文档 + 测试 |
+| 基准口径 | `rust/src/bench.rs`（固定 seed、离线、只读索引） |
+| 门禁/评审规则 | `AGENTS.md` + `docs/zh/contributing/quality-gates.md` + `rust/tests/architecture.rs`；Python 侧同步 `workbench/tests/test_{architecture,guardrails,invariants}.py` |
 | Rust 单二进制代码与 lint | `rust/src/*`、`rust/tests/*`、`rust/rustfmt.toml`、`rust/clippy.toml`、`rust/Cargo.toml`（禁 `unsafe`，`lib.rs` 禁 `unwrap`/`expect`/`print_stdout`/`print_stderr`） |
 
 ## 不许做（测试会红）
@@ -108,16 +107,19 @@ Python 算法验证台（`workbench/src/divergence/`）：
 ## 完成前
 
 ```bash
-sh scripts/ci.sh                    # 自动分级（fast/full/deep），本地与 CI 同一入口
-python3 scripts/gate.py --force deep  # 改到高风险路径/发版前手动跑满（含 bench smoke、自检）
-python3 scripts/self_check.py       # 改到被扫描路径时：基线外的新候选要么修代码，
-                                    # 要么确认后在提交里说明并 --update-baseline
-# 若改动涉及 rust/、spec/、scripts/install.sh、scripts/e2e_acceptance.py 或离线 .scip 夹具：
+# 1) Rust 主干（必跑，第一优先级）
 cargo fmt --manifest-path rust/Cargo.toml --check
 cargo clippy --manifest-path rust/Cargo.toml --all-targets --locked -- -D warnings
 cargo test --manifest-path rust/Cargo.toml --locked
 cargo build --release --manifest-path rust/Cargo.toml --locked
+
+# 2) 若改动涉及 rust/、spec/、fixtures/、scripts/install.sh、scripts/e2e_acceptance.py 或 scripts/self_check.py：
 python3 scripts/e2e_acceptance.py --bin ./rust/target/release/dv   # L2 真三索引器 8 场景验收（禁 --index 绕过）
+python3 scripts/self_check.py --bin ./rust/target/release/dv       # Rust dv 自检（polyglot.json）
+
+# 3) 若改动涉及 workbench/、spec/、scripts/ 或规则文档：
+sh scripts/ci.sh                    # 自动分级（fast/full/deep），Rust-First
+python3 scripts/gate.py --force deep  # 改到高风险路径/发版前手动跑满
 ```
 
 本地启用 hook：`git config core.hooksPath .githooks`（pre-commit 拦截 + pre-push 禁推 main；
