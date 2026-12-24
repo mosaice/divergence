@@ -49,6 +49,7 @@ impl ProfileKind {
     pub fn type_decl(self, path: &str, text: &str) -> Option<(String, String)> {
         match self.for_path(path) {
             Self::Ts => {
+                #[allow(clippy::expect_used)] // 静态常量正则
                 static RE: LazyLock<Regex> = LazyLock::new(|| {
                     Regex::new(
                         r"^\s*(?:export\s+)?(?:declare\s+)?(?:default\s+)?(?:const\s+)?(?:abstract\s+)?(interface|type|enum|class)\s+([A-Za-z_$][\w$]*)",
@@ -59,6 +60,7 @@ impl ProfileKind {
                 Some((caps[1].to_string(), caps[2].to_string()))
             }
             Self::Py => {
+                #[allow(clippy::expect_used)] // 静态常量正则
                 static RE: LazyLock<Regex> = LazyLock::new(|| {
                     Regex::new(r"^\s*class\s+([A-Za-z_]\w*)").expect("valid py regex")
                 });
@@ -66,6 +68,7 @@ impl ProfileKind {
                 Some(("class".to_string(), caps[1].to_string()))
             }
             Self::Rs => {
+                #[allow(clippy::expect_used)] // 静态常量正则
                 static RE: LazyLock<Regex> = LazyLock::new(|| {
                     Regex::new(
                         r"^\s*(?:pub(?:\s*\([^)]*\))?\s+)?(?:(?:unsafe|auto)\s+)*(struct|enum|trait|union|type)\s+(?:r#)?([A-Za-z_]\w*)",

@@ -219,6 +219,91 @@ fn collect_decision(expr: Node<'_>, data: &[u8], feat: &mut AstFeat) {
     }
 }
 
+fn record_branch(cur: Node<'_>, data: &[u8], feat: &mut AstFeat) {
+    let kind = cur.kind();
+    feat.branches += 1;
+    if let Some(cond) = cur.child_by_field_name("condition") {
+        collect_decision(cond, data, feat);
+    } else if kind == "match_statement" || kind == "match_expression" {
+        if let Some(subj) = cur
+            .child_by_field_name("subject")
+            .or_else(|| cur.child_by_field_name("value"))
+        {
+            collect_decision(subj, data, feat);
+        }
+    }
+}
+
+fn record_node_metrics(
+    cur: Node<'_>,
+    data: &[u8],
+    lang: LangKind,
+    write_lhs_ids: &mut HashSet<usize>,
+    feat: &mut AstFeat,
+) {
+    let ir = ast_ir();
+    let kind = cur.kind();
+    match kind {
+        "comparison_operator" | "boolean_operator" => feat.compares += 1,
+        "binary_operator" => feat.binops += 1,
+        "binary_expression" => {
+            if let Some(op) = cur.child_by_field_name("operator") {
+                let txt = node_text(op, data).trim();
+                if ir.ts_js_cmp_ops.contains(txt) {
+                    feat.compares += 1;
+                } else if ir.ts_js_arith_ops.contains(txt) {
+                    feat.binops += 1;
+                }
+            }
+        }
+        "call" | "call_expression" => {
+            if let Some(fn_node) = cur.child_by_field_name("function") {
+                let fn_name = match fn_node.kind() {
+                    "attribute" | "member_expression" | "field_expression" => {
+                        let mut c = fn_node.walk();
+                        fn_node
+                            .children(&mut c)
+                            .filter(|ch| ir.ts_ident_nodes.contains(ch.kind()))
+                            .last()
+                            .map_or("", |n| node_text(n, data))
+                    }
+                    _ => node_text(fn_node, data),
+                };
+                if ir.non_rule_calls.contains(fn_name) {
+                    feat.cli_calls += 1;
+                }
+            }
+        }
+        "assignment"
+        | "augmented_assignment"
+        | "assignment_expression"
+        | "compound_assignment_expr" => {
+            if let Some(left) = cur.child_by_field_name("left") {
+                if let Some(k) = extract_key_name(left, data, lang) {
+                    feat.write_keys.insert(k);
+                }
+                // 非复合赋值的 LHS 是纯写入，避免主 DFS 访问子节点时污染 read_keys
+                if matches!(kind, "assignment" | "assignment_expression") {
+                    write_lhs_ids.insert(left.id());
+                }
+            }
+        }
+        "attribute"
+        | "member_expression"
+        | "field_expression"
+        | "subscript"
+        | "subscript_expression"
+        | "index_expression"
+            if !write_lhs_ids.contains(&cur.id()) =>
+        {
+            if let Some(k) = extract_key_name(cur, data, lang) {
+                feat.read_keys.insert(k);
+            }
+        }
+        _ => {}
+    }
+}
+
 fn extract_node(func_node: Node<'_>, data: &[u8], lang: LangKind) -> AstFeat {
     let ir = ast_ir();
     let mut feat = AstFeat {
@@ -253,90 +338,15 @@ fn extract_node(func_node: Node<'_>, data: &[u8], lang: LangKind) -> AstFeat {
         if cur.id() != func_node.id() && ir.ts_func_nodes.contains(kind) {
             continue;
         }
-        if kind != "comment" && kind != "line_comment" && kind != "block_comment" {
+        if !matches!(kind, "comment" | "line_comment" | "block_comment") {
             if let Some(tag) = canon_tag(cur, data) {
                 tokens.push(tag);
             }
         }
-
         if ir.ts_branch_nodes.contains(kind) {
-            feat.branches += 1;
-            if let Some(cond) = cur.child_by_field_name("condition") {
-                collect_decision(cond, data, &mut feat);
-            } else if kind == "match_statement" || kind == "match_expression" {
-                if let Some(subj) = cur
-                    .child_by_field_name("subject")
-                    .or_else(|| cur.child_by_field_name("value"))
-                {
-                    collect_decision(subj, data, &mut feat);
-                }
-            }
+            record_branch(cur, data, &mut feat);
         }
-
-        match kind {
-            "comparison_operator" | "boolean_operator" => {
-                feat.compares += 1;
-            }
-            "binary_operator" => {
-                feat.binops += 1;
-            }
-            "binary_expression" => {
-                if let Some(op) = cur.child_by_field_name("operator") {
-                    let txt = node_text(op, data).trim();
-                    if ir.ts_js_cmp_ops.contains(txt) {
-                        feat.compares += 1;
-                    } else if ir.ts_js_arith_ops.contains(txt) {
-                        feat.binops += 1;
-                    }
-                }
-            }
-            "call" | "call_expression" => {
-                if let Some(fn_node) = cur.child_by_field_name("function") {
-                    let fn_name = match fn_node.kind() {
-                        "attribute" | "member_expression" | "field_expression" => {
-                            let mut c = fn_node.walk();
-                            fn_node
-                                .children(&mut c)
-                                .filter(|ch| ir.ts_ident_nodes.contains(ch.kind()))
-                                .last()
-                                .map(|n| node_text(n, data))
-                                .unwrap_or("")
-                        }
-                        _ => node_text(fn_node, data),
-                    };
-                    if ir.non_rule_calls.contains(fn_name) {
-                        feat.cli_calls += 1;
-                    }
-                }
-            }
-            "assignment"
-            | "augmented_assignment"
-            | "assignment_expression"
-            | "compound_assignment_expr" => {
-                if let Some(left) = cur.child_by_field_name("left") {
-                    if let Some(k) = extract_key_name(left, data, lang) {
-                        feat.write_keys.insert(k);
-                    }
-                    // 非复合赋值的 LHS 是纯写入，避免主 DFS 访问子节点时污染 read_keys
-                    if matches!(kind, "assignment" | "assignment_expression") {
-                        write_lhs_ids.insert(left.id());
-                    }
-                }
-            }
-            "attribute"
-            | "member_expression"
-            | "field_expression"
-            | "subscript"
-            | "subscript_expression"
-            | "index_expression"
-                if !write_lhs_ids.contains(&cur.id()) =>
-            {
-                if let Some(k) = extract_key_name(cur, data, lang) {
-                    feat.read_keys.insert(k);
-                }
-            }
-            _ => {}
-        }
+        record_node_metrics(cur, data, lang, &mut write_lhs_ids, &mut feat);
 
         let mut cursor = cur.walk();
         let children: Vec<Node<'_>> = cur.children(&mut cursor).collect();
@@ -497,7 +507,7 @@ pub fn pair_ast_metrics(f1: &AstFeat, f2: &AstFeat) -> PairAstMetrics {
             .copied()
             .collect();
         let mut vals: Vec<f64> = sym_diff.into_iter().map(f64::from_bits).collect();
-        vals.sort_by(|a, b| a.total_cmp(b));
+        vals.sort_by(f64::total_cmp);
         diff_nums = vals.into_iter().take(6).collect();
     }
     PairAstMetrics {

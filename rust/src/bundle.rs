@@ -93,12 +93,7 @@ pub fn atomic_write_text(path: &Path, text: &str) -> io::Result<()> {
     Ok(())
 }
 
-pub fn render(
-    cand: &Candidate,
-    params: &BundleParams,
-    sources: &SourceCache,
-    type_index: Option<&TypeIndex>,
-) -> String {
+fn render_header(cand: &Candidate, params: &BundleParams) -> Vec<String> {
     let layer_labels = if !cand.sources.is_empty() {
         cand.sources
             .iter()
@@ -134,7 +129,7 @@ pub fn render(
         sig_parts.push("producer_consumer(可能为写方→读方)".to_string());
     }
 
-    let mut out = vec![
+    let mut head = vec![
         format!("# 分叉候选 {}", cand.key),
         String::new(),
         format!("- key: {}", cand.key),
@@ -151,69 +146,92 @@ pub fn render(
         ),
     ];
     if !sig_parts.is_empty() {
-        out.push(format!("- signals: {}", sig_parts.join(" · ")));
+        head.push(format!("- signals: {}", sig_parts.join(" · ")));
     }
-    out.push(format!(
+    head.push(format!(
         "- 片段行号：> 成员本体（标题 文件:起-止），| 本体前后各 {} 行上下文",
         params.context
     ));
-    out.push(String::new());
+    head.push(String::new());
+    head
+}
 
+fn render_member_block(
+    idx: usize,
+    total: usize,
+    member: &str,
+    params: &BundleParams,
+    sources: &SourceCache,
+) -> (Vec<String>, usize) {
+    let m = parse_member(member);
+    let mut block = vec![format!(
+        "## {}/{total} `{}:{}-{}`:{}",
+        idx + 1,
+        m.path,
+        m.start,
+        m.end,
+        m.name
+    )];
+    let Some(lines) = sources.lines(&m.path) else {
+        block.push("（读不到源码）".to_string());
+        block.push(String::new());
+        return (block, 0);
+    };
+    let n = lines.len();
+    if n == 0 {
+        block.push("（空文件）".to_string());
+        block.push(String::new());
+        return (block, 0);
+    }
+    let (body_lo, body_hi) = body_range(m.start as usize, m.end as usize, n);
+    let shown_hi = body_hi.min(body_lo + params.member_lines.max(1) - 1);
+    let lo = body_lo.saturating_sub(params.context).max(1);
+    let hi = (shown_hi + params.context).min(n);
+
+    let mut snippet = Vec::with_capacity(hi - lo + 1);
+    for line_no in lo..=hi {
+        let mark = if line_no >= body_lo && line_no <= shown_hi {
+            ">"
+        } else {
+            "|"
+        };
+        snippet.push(format!("{line_no:5}{mark}{}", lines[line_no - 1]));
+    }
+    let snippet_len = snippet.len();
+    let fence = "`".repeat(3.max(longest_backtick_run(&snippet) + 1));
+    block.push(format!("{fence}{}", fence_lang(&m.path)));
+    block.extend(snippet);
+    block.push(fence);
+    if body_hi > shown_hi {
+        block.push(format!(
+            "…（片段截断，本体原行 {body_lo}-{body_hi}，名字 {}）",
+            m.name
+        ));
+    }
+    block.push(String::new());
+    (block, snippet_len)
+}
+
+pub fn render(
+    cand: &Candidate,
+    params: &BundleParams,
+    sources: &SourceCache,
+    type_index: Option<&TypeIndex>,
+) -> String {
+    let mut out = render_header(cand, params);
     let shown_count = cand.members.len().min(params.max_members);
     let mut body_lines = 0usize;
     for (i, member) in cand.members.iter().take(shown_count).enumerate() {
-        let m = parse_member(member);
-        out.push(format!(
-            "## {}/{} `{}:{}-{}`:{}",
-            i + 1,
-            cand.members.len(),
-            m.path,
-            m.start,
-            m.end,
-            m.name
-        ));
-        let Some(lines) = sources.lines(&m.path) else {
-            out.push("（读不到源码）".to_string());
-            out.push(String::new());
-            continue;
-        };
-        let n = lines.len();
-        if n == 0 {
-            out.push("（空文件）".to_string());
-            out.push(String::new());
-            continue;
-        }
-        let (body_lo, body_hi) = body_range(m.start as usize, m.end as usize, n);
-        let shown_hi = body_hi.min(body_lo + params.member_lines.max(1) - 1);
-        let lo = body_lo.saturating_sub(params.context).max(1);
-        let hi = (shown_hi + params.context).min(n);
-
-        let mut snippet = Vec::with_capacity(hi - lo + 1);
-        for line_no in lo..=hi {
-            let mark = if line_no >= body_lo && line_no <= shown_hi {
-                ">"
-            } else {
-                "|"
-            };
-            snippet.push(format!("{line_no:5}{mark}{}", lines[line_no - 1]));
-        }
-        if body_lines + snippet.len() > params.max_lines && i > 0 {
+        let (block, snippet_len) =
+            render_member_block(i, cand.members.len(), member, params, sources);
+        if body_lines + snippet_len > params.max_lines && i > 0 {
+            out.push(block[0].clone());
             out.push("…（整包行数达到上限，后续成员省略）".to_string());
             out.push(String::new());
             break;
         }
-        let fence = "`".repeat(3.max(longest_backtick_run(&snippet) + 1));
-        out.push(format!("{fence}{}", fence_lang(&m.path)));
-        body_lines += snippet.len();
-        out.extend(snippet);
-        out.push(fence);
-        if body_hi > shown_hi {
-            out.push(format!(
-                "…（片段截断，本体原行 {body_lo}-{body_hi}，名字 {}）",
-                m.name
-            ));
-        }
-        out.push(String::new());
+        body_lines += snippet_len;
+        out.extend(block);
     }
 
     if cand.members.len() > shown_count || !cand.omitted.is_empty() {

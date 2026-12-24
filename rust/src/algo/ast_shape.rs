@@ -60,11 +60,11 @@ impl PartialOrd for HeapItem {
     }
 }
 
-pub fn run(
+fn collect_shingled_units(
     data: &Dataset,
-    params: &AstShapeParams,
+    min_shingles: usize,
     ast_cache: &AstCache,
-) -> (Vec<Group>, LayerDiagnostics) {
+) -> Vec<(String, AstFeat)> {
     let by_file = data.units_by_file();
     let per_file: Vec<Vec<(String, AstFeat)>> = by_file
         .par_iter()
@@ -79,40 +79,34 @@ pub fn run(
                 let start1 = u.start0 + 1;
                 let end1 = u.end0 + 1;
                 if let Some(feat) = ast_cache.extract_function(rel, &bytes, start1, end1, &u.name) {
-                    if feat.has_rule_logic && feat.skel.len() >= params.min_shingles {
-                        let member = format!("{rel}:{start1}-{end1}:{}", u.name);
-                        out.push((member, feat));
+                    if feat.has_rule_logic && feat.skel.len() >= min_shingles {
+                        out.push((format!("{rel}:{start1}-{end1}:{}", u.name), feat));
                     }
                 }
             }
             out
         })
         .collect();
-
     let mut units: Vec<(String, AstFeat)> = per_file.into_iter().flatten().collect();
     units.sort_by(|a, b| a.0.cmp(&b.0));
-    let n = units.len();
-    if n < 2 {
-        return (
-            Vec::new(),
-            LayerDiagnostics {
-                name: NAME.to_string(),
-                version: VERSION,
-                units: n,
-                ..Default::default()
-            },
-        );
-    }
+    units
+}
 
+type TopPairs = Vec<(f64, usize, usize)>;
+type EdgeMap = BTreeMap<(usize, usize), f64>;
+
+fn find_top_pairs(units: &[(String, AstFeat)], params: &AstShapeParams) -> (TopPairs, EdgeMap) {
     let mut postings: HashMap<&(String, String), Vec<usize>> = HashMap::new();
     for (u_idx, (_, feat)) in units.iter().enumerate() {
         for sh in &feat.skel {
             postings.entry(sh).or_default().push(u_idx);
         }
     }
-    let df_cut = params
-        .df_floor
-        .max(params.max_df_abs.min((params.max_df * n as f64) as usize));
+    let df_cut = params.df_floor.max(
+        params
+            .max_df_abs
+            .min((params.max_df * units.len() as f64) as usize),
+    );
     let mut pairs: HashSet<(usize, usize)> = HashSet::new();
     for list in postings.values() {
         if list.len() < 2 || list.len() > df_cut {
@@ -162,33 +156,41 @@ pub fn run(
             .then_with(|| x.1.cmp(&y.1))
             .then_with(|| x.2.cmp(&y.2))
     });
+    (top_pairs, edges)
+}
 
-    // complete-link 并查集
+fn find_root(parent: &mut [usize], mut x: usize) -> usize {
+    let mut r = x;
+    while parent[r] != r {
+        r = parent[r];
+    }
+    while parent[x] != r {
+        let nxt = parent[x];
+        parent[x] = r;
+        x = nxt;
+    }
+    r
+}
+
+fn cluster_pairs(
+    n: usize,
+    top_pairs: &[(f64, usize, usize)],
+    edges: &BTreeMap<(usize, usize), f64>,
+    max_group: usize,
+) -> BTreeMap<usize, Vec<usize>> {
     let mut parent: Vec<usize> = (0..n).collect();
     let mut comps: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
-    let find = |parent: &mut [usize], mut x: usize| -> usize {
-        let mut r = x;
-        while parent[r] != r {
-            r = parent[r];
-        }
-        while parent[x] != r {
-            let nxt = parent[x];
-            parent[x] = r;
-            x = nxt;
-        }
-        r
-    };
-    for &(_, a, b) in &top_pairs {
+    for &(_, a, b) in top_pairs {
         comps.entry(a).or_insert_with(|| vec![a]);
         comps.entry(b).or_insert_with(|| vec![b]);
-        let ra = find(&mut parent, a);
-        let rb = find(&mut parent, b);
+        let ra = find_root(&mut parent, a);
+        let rb = find_root(&mut parent, b);
         if ra == rb {
             continue;
         }
         let ma = &comps[&ra];
         let mb = &comps[&rb];
-        if ma.len() + mb.len() > params.max_group {
+        if ma.len() + mb.len() > max_group {
             continue;
         }
         let coherent = ma.iter().all(|&x| {
@@ -207,57 +209,85 @@ pub fn run(
         }
         parent[rb] = ra;
     }
+    comps
+}
 
+fn build_group(mem: &[usize], units: &[(String, AstFeat)]) -> (Group, bool) {
+    let mut best_sim = 0.0f64;
+    let mut best_dec = 0usize;
+    let mut num_diff = false;
+    let mut diff_nums = Vec::new();
+    for i in 0..mem.len() {
+        for j in (i + 1)..mem.len() {
+            let m = pair_ast_metrics(&units[mem[i]].1, &units[mem[j]].1);
+            if m.skel_sim > best_sim {
+                best_sim = m.skel_sim;
+                best_dec = m.dec_shared;
+            }
+            if m.num_diff && !num_diff {
+                num_diff = true;
+                diff_nums = m.diff_nums.into_iter().map(|v| format!("{v}")).collect();
+            }
+        }
+    }
+    let refs: Vec<&AstFeat> = mem.iter().map(|&idx| &units[idx].1).collect();
+    let pc = group_producer_consumer(&refs);
+    let mut members: Vec<String> = mem.iter().map(|&idx| units[idx].0.clone()).collect();
+    members.sort();
+    let group = Group {
+        source: LayerSource {
+            name: NAME.to_string(),
+            version: VERSION,
+        },
+        members,
+        score: round4(best_sim.min(1.0)),
+        evidence: format!("ast_skel:{best_sim:.2}"),
+        extra: GroupExtra {
+            numeric_diff: Some(num_diff),
+            diff_numbers: diff_nums,
+            ast_skel_sim: Some(round4(best_sim)),
+            ast_dec_shared: Some(best_dec),
+            ast_num_diff: Some(num_diff),
+            producer_consumer: Some(pc),
+            ..Default::default()
+        },
+    };
+    (group, pc)
+}
+
+pub fn run(
+    data: &Dataset,
+    params: &AstShapeParams,
+    ast_cache: &AstCache,
+) -> (Vec<Group>, LayerDiagnostics) {
+    let units = collect_shingled_units(data, params.min_shingles, ast_cache);
+    let n = units.len();
+    if n < 2 {
+        return (
+            Vec::new(),
+            LayerDiagnostics {
+                name: NAME.to_string(),
+                version: VERSION,
+                units: n,
+                ..Default::default()
+            },
+        );
+    }
+
+    let (top_pairs, edges) = find_top_pairs(&units, params);
+    let comps = cluster_pairs(n, &top_pairs, &edges, params.max_group);
     let mut groups = Vec::new();
     let mut pc_groups = 0usize;
     for mem in comps.into_values() {
         if mem.len() < 2 {
             continue;
         }
-        let mut best_sim = 0.0f64;
-        let mut best_dec = 0usize;
-        let mut num_diff = false;
-        let mut diff_nums = Vec::new();
-        for i in 0..mem.len() {
-            for j in (i + 1)..mem.len() {
-                let m = pair_ast_metrics(&units[mem[i]].1, &units[mem[j]].1);
-                if m.skel_sim > best_sim {
-                    best_sim = m.skel_sim;
-                    best_dec = m.dec_shared;
-                }
-                if m.num_diff && !num_diff {
-                    num_diff = true;
-                    diff_nums = m.diff_nums.into_iter().map(|v| format!("{v}")).collect();
-                }
-            }
-        }
-        let refs: Vec<&AstFeat> = mem.iter().map(|&idx| &units[idx].1).collect();
-        let pc = group_producer_consumer(&refs);
+        let (group, pc) = build_group(&mem, &units);
         if pc {
             pc_groups += 1;
         }
-        let mut members: Vec<String> = mem.iter().map(|&idx| units[idx].0.clone()).collect();
-        members.sort();
-        groups.push(Group {
-            source: LayerSource {
-                name: NAME.to_string(),
-                version: VERSION,
-            },
-            members,
-            score: round4(best_sim.min(1.0)),
-            evidence: format!("ast_skel:{best_sim:.2}"),
-            extra: GroupExtra {
-                numeric_diff: Some(num_diff),
-                diff_numbers: diff_nums,
-                ast_skel_sim: Some(round4(best_sim)),
-                ast_dec_shared: Some(best_dec),
-                ast_num_diff: Some(num_diff),
-                producer_consumer: Some(pc),
-                ..Default::default()
-            },
-        });
+        groups.push(group);
     }
-
     groups.sort_by(|a, b| {
         b.score
             .total_cmp(&a.score)

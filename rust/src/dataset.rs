@@ -131,212 +131,241 @@ fn is_def(symbol_roles: i32) -> bool {
     (symbol_roles & 1) != 0
 }
 
-impl Dataset {
-    /// 单趟流式读取一个或多个 `.scip` / `.json` 索引构建数据集（供 `samename` + `fieldset` + `ast_shape` 共用）。
-    pub fn build(index_paths: &[PathBuf], repo: &Path, cfg: &Config) -> Result<Self, IndexError> {
-        let mut files: Vec<String> = Vec::new();
-        let mut file_ids: HashMap<String, FileId> = HashMap::new();
-        let mut units: Vec<Unit> = Vec::new();
-        let mut sym_desc: Vec<String> = Vec::new();
-        let mut sym_full: Vec<String> = Vec::new();
-        let mut sym_ids: HashMap<String, SymId> = HashMap::new();
-        let mut ref_u: Vec<UnitId> = Vec::new();
-        let mut ref_s: Vec<SymId> = Vec::new();
-        let mut defined: HashSet<String> = HashSet::new();
-        let mut impl_bases: HashMap<String, BTreeSet<String>> = HashMap::new();
-        let mut samename_seen: HashSet<(FileId, String)> = HashSet::new();
-        let mut samename_entries: Vec<SamenameEntry> = Vec::new();
-        let mut ndocs = 0usize;
+struct DatasetBuilder {
+    files: Vec<String>,
+    file_ids: HashMap<String, FileId>,
+    units: Vec<Unit>,
+    sym_desc: Vec<String>,
+    sym_full: Vec<String>,
+    sym_ids: HashMap<String, SymId>,
+    ref_u: Vec<UnitId>,
+    ref_s: Vec<SymId>,
+    defined: HashSet<String>,
+    impl_bases: HashMap<String, BTreeSet<String>>,
+    samename_seen: HashSet<(FileId, String)>,
+    samename_entries: Vec<SamenameEntry>,
+    ndocs: usize,
+}
 
-        for idx_path in index_paths {
-            for doc_res in iter_documents(idx_path)? {
-                let doc = doc_res?;
-                ndocs += 1;
-                let path_rel = doc.relative_path.as_str();
+impl DatasetBuilder {
+    fn new() -> Self {
+        Self {
+            files: Vec::new(),
+            file_ids: HashMap::new(),
+            units: Vec::new(),
+            sym_desc: Vec::new(),
+            sym_full: Vec::new(),
+            sym_ids: HashMap::new(),
+            ref_u: Vec::new(),
+            ref_s: Vec::new(),
+            defined: HashSet::new(),
+            impl_bases: HashMap::new(),
+            samename_seen: HashSet::new(),
+            samename_entries: Vec::new(),
+            ndocs: 0,
+        }
+    }
 
-                for sym_info in &doc.symbols {
-                    if sym_info.symbol.is_empty() {
-                        continue;
-                    }
-                    for rel in &sym_info.relationships {
-                        if rel.is_implementation
-                            && !rel.symbol.is_empty()
-                            && !langs::is_common_impl_base(&rel.symbol)
-                        {
-                            impl_bases
-                                .entry(sym_info.symbol.clone())
-                                .or_default()
-                                .insert(rel.symbol.clone());
-                        }
-                    }
-                }
+    fn intern_file(&mut self, path_rel: &str) -> FileId {
+        if let Some(&id) = self.file_ids.get(path_rel) {
+            return id;
+        }
+        let id = FileId(self.files.len() as u32);
+        self.files.push(path_rel.to_string());
+        self.file_ids.insert(path_rel.to_string(), id);
+        id
+    }
 
-                for occ in &doc.occurrences {
-                    if is_def(occ.symbol_roles)
-                        && !occ.symbol.is_empty()
-                        && !occ.symbol.starts_with("local ")
-                    {
-                        defined.insert(occ.symbol.clone());
-                    }
-                }
+    fn intern_sym(&mut self, symbol: &str, desc: &str) -> SymId {
+        if let Some(&id) = self.sym_ids.get(symbol) {
+            return id;
+        }
+        let id = SymId(self.sym_desc.len() as u32);
+        self.sym_desc.push(desc.to_string());
+        self.sym_full.push(symbol.to_string());
+        self.sym_ids.insert(symbol.to_string(), id);
+        id
+    }
 
-                if !cfg.kept(path_rel) || doc.occurrences.is_empty() {
-                    continue;
-                }
-
-                let fid = match file_ids.get(path_rel).copied() {
-                    Some(id) => id,
-                    None => {
-                        let id = FileId(files.len() as u32);
-                        files.push(path_rel.to_string());
-                        file_ids.insert(path_rel.to_string(), id);
-                        id
-                    }
-                };
-
-                // samename 顶层定义收集（按 (file, name) 去重）
-                for occ in &doc.occurrences {
-                    if !is_def(occ.symbol_roles) {
-                        continue;
-                    }
-                    let Some(tname) = top_name(&occ.symbol) else {
-                        continue;
-                    };
-                    if !samename_seen.insert((fid, tname.to_string())) {
-                        continue;
-                    }
-                    let rng = if !occ.enclosing_range.is_empty() {
-                        &occ.enclosing_range
-                    } else {
-                        &occ.range
-                    };
-                    let (s0, e0) = range_lines(rng);
-                    let start1 = (s0.max(0) as u32) + 1;
-                    let end1 = (e0.max(s0).max(0) as u32) + 1;
-                    samename_entries.push(SamenameEntry {
-                        file: fid,
-                        start1,
-                        end1,
-                        name: tname.to_string(),
-                    });
-                }
-
-                // fieldset 定义单元收集
-                let mut local_units: Vec<(i32, i32, UnitId)> = Vec::new();
-                for occ in &doc.occurrences {
-                    if !is_def(occ.symbol_roles) {
-                        continue;
-                    }
-                    let Some(desc) = split_sym(&occ.symbol) else {
-                        continue;
-                    };
-                    if !is_unit_desc(desc) || occ.enclosing_range.is_empty() {
-                        continue;
-                    }
-                    let (s0, e0) = range_lines(&occ.enclosing_range);
-                    let uid = UnitId(units.len() as u32);
-                    local_units.push((s0, e0, uid));
-                    units.push(Unit {
-                        file: fid,
-                        start0: s0.max(0) as u32,
-                        end0: e0.max(s0).max(0) as u32,
-                        name: short_name(desc).to_string(),
-                        desc: desc.to_string(),
-                        full_sym: occ.symbol.clone(),
-                    });
-                }
-
-                if local_units.is_empty() {
-                    continue;
-                }
-
-                // 嵌套栈把非定义特征引用归属到最内层定义单元
-                local_units.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| b.1.cmp(&a.1)));
-                let mut order: Vec<usize> = doc
-                    .occurrences
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, o)| !o.range.is_empty())
-                    .map(|(i, _)| i)
-                    .collect();
-                order.sort_by_key(|&i| {
-                    let r = &doc.occurrences[i].range;
-                    (r[0], r.get(1).copied().unwrap_or(0))
-                });
-
-                let mut stack: Vec<(i32, i32, UnitId)> = Vec::new();
-                let mut ui = 0usize;
-                for i in order {
-                    let occ = &doc.occurrences[i];
-                    let line = occ.range[0];
-                    while ui < local_units.len() && local_units[ui].0 <= line {
-                        let u = local_units[ui];
-                        while let Some(top) = stack.last() {
-                            if top.1 < u.0 {
-                                stack.pop();
-                            } else {
-                                break;
-                            }
-                        }
-                        stack.push(u);
-                        ui += 1;
-                    }
-                    while let Some(top) = stack.last() {
-                        if top.1 < line {
-                            stack.pop();
-                        } else {
-                            break;
-                        }
-                    }
-                    let Some(&(_, _, owner_u)) = stack.last() else {
-                        continue;
-                    };
-                    if is_def(occ.symbol_roles) {
-                        continue;
-                    }
-                    let Some(desc) = split_sym(&occ.symbol) else {
-                        continue;
-                    };
-                    if !is_feature_desc(desc) {
-                        continue;
-                    }
-                    let sid = match sym_ids.get(&occ.symbol).copied() {
-                        Some(id) => id,
-                        None => {
-                            let id = SymId(sym_desc.len() as u32);
-                            sym_desc.push(desc.to_string());
-                            sym_full.push(occ.symbol.clone());
-                            sym_ids.insert(occ.symbol.clone(), id);
-                            id
-                        }
-                    };
-                    ref_u.push(owner_u);
-                    ref_s.push(sid);
+    fn ingest_document(&mut self, doc: &crate::indexfile::ScipDocument, cfg: &Config) {
+        self.ndocs += 1;
+        for sym_info in &doc.symbols {
+            if sym_info.symbol.is_empty() {
+                continue;
+            }
+            for rel in &sym_info.relationships {
+                if rel.is_implementation
+                    && !rel.symbol.is_empty()
+                    && !langs::is_common_impl_base(&rel.symbol)
+                {
+                    self.impl_bases
+                        .entry(sym_info.symbol.clone())
+                        .or_default()
+                        .insert(rel.symbol.clone());
                 }
             }
         }
+        for occ in &doc.occurrences {
+            if is_def(occ.symbol_roles)
+                && !occ.symbol.is_empty()
+                && !occ.symbol.starts_with("local ")
+            {
+                self.defined.insert(occ.symbol.clone());
+            }
+        }
+        let path_rel = doc.relative_path.as_str();
+        if !cfg.kept(path_rel) || doc.occurrences.is_empty() {
+            return;
+        }
 
-        // 确定性排序 samename 条目
-        samename_entries.sort_by(|a, b| {
-            a.name
-                .cmp(&b.name)
-                .then_with(|| files[a.file.0 as usize].cmp(&files[b.file.0 as usize]))
-                .then_with(|| a.start1.cmp(&b.start1))
+        let fid = self.intern_file(path_rel);
+        self.collect_samename(fid, doc);
+        let local_units = self.collect_local_units(fid, doc);
+        if !local_units.is_empty() {
+            self.assign_feature_refs(doc, local_units);
+        }
+    }
+
+    fn collect_samename(&mut self, fid: FileId, doc: &crate::indexfile::ScipDocument) {
+        for occ in &doc.occurrences {
+            if !is_def(occ.symbol_roles) {
+                continue;
+            }
+            let Some(tname) = top_name(&occ.symbol) else {
+                continue;
+            };
+            if !self.samename_seen.insert((fid, tname.to_string())) {
+                continue;
+            }
+            let rng = if !occ.enclosing_range.is_empty() {
+                &occ.enclosing_range
+            } else {
+                &occ.range
+            };
+            let (s0, e0) = range_lines(rng);
+            self.samename_entries.push(SamenameEntry {
+                file: fid,
+                start1: (s0.max(0) as u32) + 1,
+                end1: (e0.max(s0).max(0) as u32) + 1,
+                name: tname.to_string(),
+            });
+        }
+    }
+
+    fn collect_local_units(
+        &mut self,
+        fid: FileId,
+        doc: &crate::indexfile::ScipDocument,
+    ) -> Vec<(i32, i32, UnitId)> {
+        let mut local_units = Vec::new();
+        for occ in &doc.occurrences {
+            if !is_def(occ.symbol_roles) {
+                continue;
+            }
+            let Some(desc) = split_sym(&occ.symbol) else {
+                continue;
+            };
+            if !is_unit_desc(desc) || occ.enclosing_range.is_empty() {
+                continue;
+            }
+            let (s0, e0) = range_lines(&occ.enclosing_range);
+            let uid = UnitId(self.units.len() as u32);
+            local_units.push((s0, e0, uid));
+            self.units.push(Unit {
+                file: fid,
+                start0: s0.max(0) as u32,
+                end0: e0.max(s0).max(0) as u32,
+                name: short_name(desc).to_string(),
+                desc: desc.to_string(),
+                full_sym: occ.symbol.clone(),
+            });
+        }
+        local_units
+    }
+
+    fn assign_feature_refs(
+        &mut self,
+        doc: &crate::indexfile::ScipDocument,
+        mut local_units: Vec<(i32, i32, UnitId)>,
+    ) {
+        local_units.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| b.1.cmp(&a.1)));
+        let mut order: Vec<usize> = doc
+            .occurrences
+            .iter()
+            .enumerate()
+            .filter(|(_, o)| !o.range.is_empty())
+            .map(|(i, _)| i)
+            .collect();
+        order.sort_by_key(|&i| {
+            let r = &doc.occurrences[i].range;
+            (r[0], r.get(1).copied().unwrap_or(0))
+        });
+
+        let mut stack: Vec<(i32, i32, UnitId)> = Vec::new();
+        let mut ui = 0usize;
+        for i in order {
+            let occ = &doc.occurrences[i];
+            let line = occ.range[0];
+            while ui < local_units.len() && local_units[ui].0 <= line {
+                let u = local_units[ui];
+                while stack.last().is_some_and(|top| top.1 < u.0) {
+                    stack.pop();
+                }
+                stack.push(u);
+                ui += 1;
+            }
+            while stack.last().is_some_and(|top| top.1 < line) {
+                stack.pop();
+            }
+            let Some(&(_, _, owner_u)) = stack.last() else {
+                continue;
+            };
+            if is_def(occ.symbol_roles) {
+                continue;
+            }
+            let Some(desc) = split_sym(&occ.symbol) else {
+                continue;
+            };
+            if !is_feature_desc(desc) {
+                continue;
+            }
+            let sid = self.intern_sym(&occ.symbol, desc);
+            self.ref_u.push(owner_u);
+            self.ref_s.push(sid);
+        }
+    }
+}
+
+impl Dataset {
+    /// 单趟流式读取一个或多个 `.scip` / `.json` 索引构建数据集（供 `samename` + `fieldset` + `ast_shape` 共用）。
+    pub fn build(index_paths: &[PathBuf], repo: &Path, cfg: &Config) -> Result<Self, IndexError> {
+        let mut b = DatasetBuilder::new();
+        for idx_path in index_paths {
+            for doc_res in iter_documents(idx_path)? {
+                let doc = doc_res?;
+                b.ingest_document(&doc, cfg);
+            }
+        }
+        b.samename_entries.sort_by(|x, y| {
+            x.name
+                .cmp(&y.name)
+                .then_with(|| b.files[x.file.0 as usize].cmp(&b.files[y.file.0 as usize]))
+                .then_with(|| x.start1.cmp(&y.start1))
         });
 
         Ok(Self {
-            files,
-            file_ids,
-            units,
-            sym_desc,
-            sym_full,
-            sym_ids,
-            ref_u,
-            ref_s,
-            defined,
-            impl_bases,
-            samename_entries,
-            ndocs,
+            files: b.files,
+            file_ids: b.file_ids,
+            units: b.units,
+            sym_desc: b.sym_desc,
+            sym_full: b.sym_full,
+            sym_ids: b.sym_ids,
+            ref_u: b.ref_u,
+            ref_s: b.ref_s,
+            defined: b.defined,
+            impl_bases: b.impl_bases,
+            samename_entries: b.samename_entries,
+            ndocs: b.ndocs,
             sources: SourceCache::new(repo),
         })
     }

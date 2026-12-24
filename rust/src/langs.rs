@@ -77,6 +77,7 @@ pub struct AstIrSpec {
     pub ts_js_arith_ops: BTreeSet<String>,
 }
 
+#[allow(clippy::expect_used)] // 编译期嵌入的静态 JSON
 static LANG_SPEC: LazyLock<LanguagesSpec> = LazyLock::new(|| {
     let raw: RawLanguagesSpec = serde_json::from_str(LANGUAGES_JSON)
         .expect("embedded spec/languages.json must be valid JSON");
@@ -113,6 +114,7 @@ static LANG_SPEC: LazyLock<LanguagesSpec> = LazyLock::new(|| {
     }
 });
 
+#[allow(clippy::expect_used)] // 编译期嵌入的静态 JSON
 static AST_IR: LazyLock<AstIrSpec> = LazyLock::new(|| {
     let raw: RawAstIrSpec =
         serde_json::from_str(AST_IR_JSON).expect("embedded spec/ast_ir.json must be valid JSON");
@@ -148,8 +150,7 @@ pub fn fence_lang(path: &str) -> &'static str {
     languages_spec()
         .fence_lang
         .get(&ext)
-        .map(String::as_str)
-        .unwrap_or("")
+        .map_or("", String::as_str)
 }
 
 /// 语言 ID（`"py"` / `"ts"` / `"rs"`）-> 扩展名列表（如 `[".py", ".pyi"]`）。

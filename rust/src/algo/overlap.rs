@@ -32,49 +32,35 @@ struct Item {
     extra: GroupExtra,
 }
 
+struct Ranked {
+    tier: u8,
+    rank_strength: f64,
+    cand: Candidate,
+}
+
 fn jaccard(a: &BTreeSet<MemberKey>, b: &BTreeSet<MemberKey>) -> f64 {
     let inter = a.intersection(b).count();
     if inter == 0 {
         return 0.0;
     }
-    let union = a.len() + b.len() - inter;
-    inter as f64 / union as f64
+    inter as f64 / (a.len() + b.len() - inter) as f64
 }
 
-pub fn run(groups: Vec<Group>, params: &OverlapParams) -> Vec<Candidate> {
-    let mut items: Vec<Item> = groups
-        .into_iter()
-        .map(|g| {
-            let mut members = g.members;
-            members.sort();
-            members.dedup();
-            let keys: BTreeSet<MemberKey> = members.iter().map(|m| member_key(m)).collect();
-            let score = round4(g.score.clamp(0.0, 1.0));
-            Item {
-                source: g.source,
-                members,
-                keys,
-                score,
-                evidence: g.evidence.trim().to_string(),
-                extra: g.extra,
-            }
-        })
-        .collect();
-
-    // 确定性排序输入组
-    items.sort_by(|a, b| {
-        a.source
-            .cmp(&b.source)
-            .then_with(|| b.score.total_cmp(&a.score))
-            .then_with(|| a.members.cmp(&b.members))
-    });
-
-    let n = items.len();
-    if n == 0 {
-        return Vec::new();
+fn find_root(parent: &mut [usize], mut x: usize) -> usize {
+    let mut r = x;
+    while parent[r] != r {
+        r = parent[r];
     }
+    while parent[x] != r {
+        let nxt = parent[x];
+        parent[x] = r;
+        x = nxt;
+    }
+    r
+}
 
-    // 跨层 Jaccard 边 + complete-link 聚类
+fn build_clusters(items: &[Item], min_overlap: f64) -> BTreeMap<usize, Vec<usize>> {
+    let n = items.len();
     let mut edge: HashMap<(usize, usize), f64> = HashMap::new();
     let mut edges: Vec<(f64, usize, usize)> = Vec::new();
     for i in 0..n {
@@ -83,7 +69,7 @@ pub fn run(groups: Vec<Group>, params: &OverlapParams) -> Vec<Candidate> {
                 continue;
             }
             let ratio = jaccard(&items[i].keys, &items[j].keys);
-            if ratio >= params.cross_layer_overlap_min {
+            if ratio >= min_overlap {
                 edge.insert((i, j), ratio);
                 edges.push((ratio, i, j));
             }
@@ -97,21 +83,9 @@ pub fn run(groups: Vec<Group>, params: &OverlapParams) -> Vec<Candidate> {
 
     let mut parent: Vec<usize> = (0..n).collect();
     let mut comps: BTreeMap<usize, Vec<usize>> = (0..n).map(|i| (i, vec![i])).collect();
-    let find = |parent: &mut [usize], mut x: usize| -> usize {
-        let mut r = x;
-        while parent[r] != r {
-            r = parent[r];
-        }
-        while parent[x] != r {
-            let nxt = parent[x];
-            parent[x] = r;
-            x = nxt;
-        }
-        r
-    };
     for &(_, i, j) in &edges {
-        let ra = find(&mut parent, i);
-        let rb = find(&mut parent, j);
+        let ra = find_root(&mut parent, i);
+        let rb = find_root(&mut parent, j);
         if ra == rb {
             continue;
         }
@@ -132,159 +106,110 @@ pub fn run(groups: Vec<Group>, params: &OverlapParams) -> Vec<Candidate> {
         }
         parent[rb] = ra;
     }
+    comps
+}
 
-    struct Ranked {
-        tier: u8,
-        rank_strength: f64,
-        cand: Candidate,
+fn round_robin_truncate(
+    cluster: &[&Item],
+    all_members: Vec<String>,
+    canon_by_key: &HashMap<MemberKey, String>,
+    max_members: usize,
+) -> (Vec<String>, Vec<String>) {
+    if all_members.len() <= max_members {
+        return (all_members, Vec::new());
     }
-    let mut ranked: Vec<Ranked> = Vec::new();
-    for indices in comps.into_values() {
-        let mut cluster: Vec<&Item> = indices.into_iter().map(|i| &items[i]).collect();
-        cluster.sort_by(|a, b| {
-            a.keys
-                .len()
-                .cmp(&b.keys.len())
-                .then_with(|| a.source.cmp(&b.source))
-        });
-
-        let mut evidence_parts: Vec<String> = Vec::new();
-        let mut sources: Vec<LayerSource> = Vec::new();
-        for c in &cluster {
-            let ev = if c.evidence.is_empty() {
-                "-"
-            } else {
-                c.evidence.as_str()
-            };
-            let tag = format!("{}:{}", c.source.name, ev);
-            if !evidence_parts.contains(&tag) {
-                evidence_parts.push(tag);
-            }
-            if !sources.contains(&c.source) {
-                sources.push(c.source.clone());
-            }
-        }
-        sources.sort();
-
-        // 按 member_key 去重
-        let mut union_members: Vec<String> = Vec::new();
-        let mut used: BTreeSet<MemberKey> = BTreeSet::new();
-        let mut canon_by_key: HashMap<MemberKey, String> = HashMap::new();
-        for c in &cluster {
-            for m in &c.members {
+    let mut picked = Vec::with_capacity(max_members);
+    let mut picked_keys: BTreeSet<MemberKey> = BTreeSet::new();
+    let max_bucket = cluster.iter().map(|c| c.members.len()).max().unwrap_or(0);
+    'outer: for row in 0..max_bucket {
+        for c in cluster {
+            if let Some(m) = c.members.get(row) {
                 let mk = member_key(m);
-                if used.insert(mk.clone()) {
-                    canon_by_key.insert(mk, m.clone());
-                    union_members.push(m.clone());
+                if picked_keys.insert(mk.clone()) {
+                    picked.push(canon_by_key[&mk].clone());
+                }
+                if picked.len() >= max_members {
+                    break 'outer;
                 }
             }
         }
-        if union_members.len() < 2 {
-            continue;
+    }
+    for m in &all_members {
+        if picked.len() >= max_members {
+            break;
         }
-
-        // 轮询截断
-        let mut omitted = Vec::new();
-        if union_members.len() > params.max_members {
-            let all_members = union_members;
-            let mut picked = Vec::with_capacity(params.max_members);
-            let mut picked_keys: BTreeSet<MemberKey> = BTreeSet::new();
-            let max_bucket = cluster.iter().map(|c| c.members.len()).max().unwrap_or(0);
-            'outer: for row in 0..max_bucket {
-                for c in &cluster {
-                    if let Some(m) = c.members.get(row) {
-                        let mk = member_key(m);
-                        if picked_keys.insert(mk.clone()) {
-                            picked.push(canon_by_key[&mk].clone());
-                        }
-                        if picked.len() >= params.max_members {
-                            break 'outer;
-                        }
-                    }
-                }
-            }
-            for m in &all_members {
-                if picked.len() >= params.max_members {
-                    break;
-                }
-                let mk = member_key(m);
-                if picked_keys.insert(mk) {
-                    picked.push(m.clone());
-                }
-            }
-            omitted = all_members
-                .into_iter()
-                .filter(|m| !picked_keys.contains(&member_key(m)))
-                .collect();
-            union_members = picked;
+        let mk = member_key(m);
+        if picked_keys.insert(mk) {
+            picked.push(m.clone());
         }
-        union_members.sort();
+    }
+    let omitted = all_members
+        .into_iter()
+        .filter(|m| !picked_keys.contains(&member_key(m)))
+        .collect();
+    (picked, omitted)
+}
 
-        let has_fieldset = sources.iter().any(|s| s.name == "fieldset");
-        let has_samename = sources.iter().any(|s| s.name == "samename");
-        let has_ast_shape = sources.iter().any(|s| s.name == "ast_shape");
-        let tier = if has_fieldset || has_ast_shape { 0 } else { 1 };
+fn merge_cluster(indices: Vec<usize>, items: &[Item], max_members: usize) -> Option<Ranked> {
+    let mut cluster: Vec<&Item> = indices.into_iter().map(|i| &items[i]).collect();
+    cluster.sort_by(|a, b| {
+        a.keys
+            .len()
+            .cmp(&b.keys.len())
+            .then_with(|| a.source.cmp(&b.source))
+    });
 
-        let strength = cluster
-            .iter()
-            .filter(|c| matches!(c.source.name.as_str(), "fieldset" | "ast_shape"))
-            .map(|c| c.score)
-            .fold(None::<f64>, |acc, s| Some(acc.map_or(s, |a| a.max(s))))
-            .unwrap_or_else(|| cluster.iter().map(|c| c.score).fold(0.0f64, f64::max));
-
-        let numeric_diff = cluster.iter().any(|c| {
-            c.extra.numeric_diff.unwrap_or(false) || c.extra.ast_num_diff.unwrap_or(false)
-        });
-        let mut diff_numbers = Vec::new();
-        for c in &cluster {
-            for num in &c.extra.diff_numbers {
-                if !diff_numbers.contains(num) && diff_numbers.len() < 6 {
-                    diff_numbers.push(num.clone());
-                }
-            }
-        }
-        let same_base_impl = cluster
-            .iter()
-            .any(|c| c.extra.same_base_impl.unwrap_or(false));
-        let producer_consumer = cluster
-            .iter()
-            .any(|c| c.extra.producer_consumer.unwrap_or(false));
-        let effective_num_diff = numeric_diff && !producer_consumer;
-        let ast_skel_sim = cluster
-            .iter()
-            .filter_map(|c| c.extra.ast_skel_sim)
-            .fold(None::<f64>, |acc, s| Some(acc.map_or(s, |a| a.max(s))))
-            .map(round4);
-        let ast_dec_shared = cluster.iter().filter_map(|c| c.extra.ast_dec_shared).max();
-        let literal_diff = cluster
-            .iter()
-            .any(|c| c.extra.literal_diff.unwrap_or(false));
-        let has_literals = cluster
-            .iter()
-            .any(|c| c.evidence.contains("literals:") || c.extra.has_literals.unwrap_or(false));
-
-        let multi_layer =
-            (has_fieldset && (has_samename || has_ast_shape)) || (has_ast_shape && has_samename);
-        let rank_strength = strength - 0.005 * (union_members.len().saturating_sub(2) as f64)
-            + if multi_layer { 0.04 } else { 0.0 }
-            + if effective_num_diff { 0.08 } else { 0.0 }
-            + ast_skel_sim.map_or(0.0, |s| 0.10 * s)
-            - if ast_dec_shared == Some(0) { 0.12 } else { 0.0 }
-            - if same_base_impl { 0.08 } else { 0.0 }
-            - if producer_consumer { 0.14 } else { 0.0 };
-
-        let layers: Vec<String> = {
-            let mut l = Vec::new();
-            for s in &sources {
-                if !l.contains(&s.name) {
-                    l.push(s.name.clone());
-                }
-            }
-            l
+    let mut evidence_parts = Vec::new();
+    let mut sources = Vec::new();
+    for c in &cluster {
+        let ev = if c.evidence.is_empty() {
+            "-"
+        } else {
+            c.evidence.as_str()
         };
-        let key = group_key(&union_members);
-        let size = union_members.len();
-        let cand = Candidate {
+        let tag = format!("{}:{ev}", c.source.name);
+        if !evidence_parts.contains(&tag) {
+            evidence_parts.push(tag);
+        }
+        if !sources.contains(&c.source) {
+            sources.push(c.source.clone());
+        }
+    }
+    sources.sort();
+
+    let mut union_members = Vec::new();
+    let mut used = BTreeSet::new();
+    let mut canon_by_key = HashMap::new();
+    for c in &cluster {
+        for m in &c.members {
+            let mk = member_key(m);
+            if used.insert(mk.clone()) {
+                canon_by_key.insert(mk, m.clone());
+                union_members.push(m.clone());
+            }
+        }
+    }
+    if union_members.len() < 2 {
+        return None;
+    }
+    let (mut union_members, omitted) =
+        round_robin_truncate(&cluster, union_members, &canon_by_key, max_members);
+    union_members.sort();
+
+    let (tier, strength, rank_strength, extra) =
+        summarize_signals(&cluster, &sources, union_members.len());
+    let mut layers = Vec::new();
+    for s in &sources {
+        if !layers.contains(&s.name) {
+            layers.push(s.name.clone());
+        }
+    }
+    let key = group_key(&union_members);
+    let size = union_members.len();
+    Some(Ranked {
+        tier,
+        rank_strength,
+        cand: Candidate {
             cid: String::new(),
             key,
             layers,
@@ -294,26 +219,87 @@ pub fn run(groups: Vec<Group>, params: &OverlapParams) -> Vec<Candidate> {
             evidence: evidence_parts.join(" | "),
             members: union_members,
             omitted,
-            extra: GroupExtra {
-                numeric_diff: Some(numeric_diff),
-                diff_numbers,
-                same_base_impl: Some(same_base_impl),
-                producer_consumer: Some(producer_consumer),
-                ast_skel_sim,
-                ast_dec_shared,
-                ast_num_diff: None,
-                literal_diff: Some(literal_diff),
-                has_literals: Some(has_literals),
-            },
-        };
-        ranked.push(Ranked {
-            tier,
-            rank_strength,
-            cand,
-        });
-    }
+            extra,
+        },
+    })
+}
 
-    // 确定性排序 + 按 key 去重 + 分配 cid
+fn summarize_signals(
+    cluster: &[&Item],
+    sources: &[LayerSource],
+    member_count: usize,
+) -> (u8, f64, f64, GroupExtra) {
+    let has_fieldset = sources.iter().any(|s| s.name == "fieldset");
+    let has_samename = sources.iter().any(|s| s.name == "samename");
+    let has_ast_shape = sources.iter().any(|s| s.name == "ast_shape");
+    let tier = u8::from(!(has_fieldset || has_ast_shape));
+
+    let strength = cluster
+        .iter()
+        .filter(|c| matches!(c.source.name.as_str(), "fieldset" | "ast_shape"))
+        .map(|c| c.score)
+        .fold(None::<f64>, |acc, s| Some(acc.map_or(s, |a| a.max(s))))
+        .unwrap_or_else(|| cluster.iter().map(|c| c.score).fold(0.0f64, f64::max));
+
+    let numeric_diff = cluster
+        .iter()
+        .any(|c| c.extra.numeric_diff.unwrap_or(false) || c.extra.ast_num_diff.unwrap_or(false));
+    let mut diff_numbers = Vec::new();
+    for c in cluster {
+        for num in &c.extra.diff_numbers {
+            if !diff_numbers.contains(num) && diff_numbers.len() < 6 {
+                diff_numbers.push(num.clone());
+            }
+        }
+    }
+    let same_base_impl = cluster
+        .iter()
+        .any(|c| c.extra.same_base_impl.unwrap_or(false));
+    let producer_consumer = cluster
+        .iter()
+        .any(|c| c.extra.producer_consumer.unwrap_or(false));
+    let ast_skel_sim = cluster
+        .iter()
+        .filter_map(|c| c.extra.ast_skel_sim)
+        .fold(None::<f64>, |acc, s| Some(acc.map_or(s, |a| a.max(s))))
+        .map(round4);
+    let ast_dec_shared = cluster.iter().filter_map(|c| c.extra.ast_dec_shared).max();
+    let literal_diff = cluster
+        .iter()
+        .any(|c| c.extra.literal_diff.unwrap_or(false));
+    let has_literals = cluster
+        .iter()
+        .any(|c| c.evidence.contains("literals:") || c.extra.has_literals.unwrap_or(false));
+
+    let multi_layer =
+        (has_fieldset && (has_samename || has_ast_shape)) || (has_ast_shape && has_samename);
+    let rank_strength = strength - 0.005 * (member_count.saturating_sub(2) as f64)
+        + if multi_layer { 0.04 } else { 0.0 }
+        + if numeric_diff && !producer_consumer {
+            0.08
+        } else {
+            0.0
+        }
+        + ast_skel_sim.map_or(0.0, |s| 0.10 * s)
+        - if ast_dec_shared == Some(0) { 0.12 } else { 0.0 }
+        - if same_base_impl { 0.08 } else { 0.0 }
+        - if producer_consumer { 0.14 } else { 0.0 };
+
+    let extra = GroupExtra {
+        numeric_diff: Some(numeric_diff),
+        diff_numbers,
+        same_base_impl: Some(same_base_impl),
+        producer_consumer: Some(producer_consumer),
+        ast_skel_sim,
+        ast_dec_shared,
+        ast_num_diff: None,
+        literal_diff: Some(literal_diff),
+        has_literals: Some(has_literals),
+    };
+    (tier, strength, rank_strength, extra)
+}
+
+fn dedup_and_rank(mut ranked: Vec<Ranked>) -> Vec<Candidate> {
     ranked.sort_by(|a, b| {
         let same_file_a = a
             .cand
@@ -350,4 +336,40 @@ pub fn run(groups: Vec<Group>, params: &OverlapParams) -> Vec<Candidate> {
         out.push(cand);
     }
     out
+}
+
+pub fn run(groups: Vec<Group>, params: &OverlapParams) -> Vec<Candidate> {
+    let mut items: Vec<Item> = groups
+        .into_iter()
+        .map(|g| {
+            let mut members = g.members;
+            members.sort();
+            members.dedup();
+            let keys = members.iter().map(|m| member_key(m)).collect();
+            Item {
+                source: g.source,
+                members,
+                keys,
+                score: round4(g.score.clamp(0.0, 1.0)),
+                evidence: g.evidence.trim().to_string(),
+                extra: g.extra,
+            }
+        })
+        .collect();
+    if items.is_empty() {
+        return Vec::new();
+    }
+    items.sort_by(|a, b| {
+        a.source
+            .cmp(&b.source)
+            .then_with(|| b.score.total_cmp(&a.score))
+            .then_with(|| a.members.cmp(&b.members))
+    });
+
+    let comps = build_clusters(&items, params.cross_layer_overlap_min);
+    let ranked = comps
+        .into_values()
+        .filter_map(|indices| merge_cluster(indices, &items, params.max_members))
+        .collect();
+    dedup_and_rank(ranked)
 }
