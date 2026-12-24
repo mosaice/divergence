@@ -479,6 +479,14 @@
         "rust/src/model.rs:22-42:parse_member"
       ]
     },
+    "db4a4a6c83b188bd": {
+      "members": [
+        "rust/src/layout.rs:21-32:safe_segment",
+        "rust/src/pathutil.rs:40-52:push_tail_components",
+        "rust/src/store.rs:151-208:git_diff_u0"
+      ],
+      "note": "Linux rust-analyzer cfg variance: unrelated helpers sharing path separator literals"
+    },
     "da8df3031b8e26c7": {
       "members": [
         "rust/src/judge/provider.rs:237-334:complete_with_agent",
