@@ -237,9 +237,6 @@ def main(argv: list[str] | None = None) -> int:
     new_items: list[dict[str, Any]] = []
     matched_base: set[str] = set()
 
-    base_keys = {_member_key(m) for _bk, bv in baseline.items() for m in (bv.get("members") or [])}
-    _ = base_keys  # keep explicit
-
     for key in sorted(current):
         members = current[key]["members"]
         if key in baseline:

@@ -13,7 +13,12 @@ pub(crate) fn resolve_source_path(repo: &Path, cfg: &Config) -> PathBuf {
     if cfg.adapter.path.is_empty() {
         repo.join("index.scip")
     } else {
-        expand_tilde(&cfg.adapter.path)
+        let p = expand_tilde(&cfg.adapter.path);
+        if p.is_absolute() {
+            p
+        } else {
+            repo.join(p)
+        }
     }
 }
 

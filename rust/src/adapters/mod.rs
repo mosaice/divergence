@@ -41,6 +41,7 @@ const PRUNE_DIRS: &[&str] = &[
 pub struct AdapterError {
     pub message: String,
     pub missing_tool: bool,
+    pub no_supported_files: bool,
 }
 
 impl AdapterError {
@@ -48,6 +49,7 @@ impl AdapterError {
         Self {
             message: msg.into(),
             missing_tool: false,
+            no_supported_files: false,
         }
     }
 
@@ -55,6 +57,15 @@ impl AdapterError {
         Self {
             message: msg.into(),
             missing_tool: true,
+            no_supported_files: false,
+        }
+    }
+
+    pub fn no_supported_files(msg: impl Into<String>) -> Self {
+        Self {
+            message: msg.into(),
+            missing_tool: true,
+            no_supported_files: true,
         }
     }
 }
@@ -198,7 +209,7 @@ pub fn resolve_adapters(
             if !resolved.warnings.is_empty() {
                 return Err(AdapterError::usage(resolved.warnings.join("; ")));
             }
-            return Err(AdapterError::missing(
+            return Err(AdapterError::no_supported_files(
                 "auto 未在 index.include/exclude 口径内探测到支持的源码文件（py/ts/js/rs）；请检查配置或显式传入 --index / --adapter",
             ));
         }

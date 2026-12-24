@@ -83,7 +83,7 @@ jobs:
           matched=$(python3 -c '
           import json, os, shutil
           d = json.load(open("pr-audit.json", encoding="utf-8"))
-          forks = d.get("forks") or []
+          forks = [f for f in (d.get("forks") or []) if f.get("state") != "非分叉"]
           os.makedirs("pr-audit-bundles", exist_ok=True)
           bdir = os.path.join(".divergence", "work", "40-bundles")
           bjson = os.path.join(bdir, "bundles.json")

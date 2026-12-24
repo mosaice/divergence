@@ -194,6 +194,25 @@ fn parse_report_args(args: &[String]) -> Result<ParsedReportArgs, String> {
     Ok(out)
 }
 
+fn load_report_data(
+    layout: &divergence::layout::Layout,
+    is_work: bool,
+    snapshot: Option<&str>,
+) -> Result<(serde_json::Value, Vec<store::Fork>), String> {
+    if is_work {
+        let cands = store::read_candidates(layout).map_err(|e| e.to_string())?;
+        let bundles = store::read_bundles_json(layout).map_err(|e| e.to_string())?;
+        let feedback = store::read_feedback(layout).map_err(|e| e.to_string())?;
+        let (fs, _stale) = store::build_forks(layout, &cands, &bundles, &feedback);
+        let wm = store::read_work_meta(layout).unwrap_or_else(|_| json!({"name": "work"}));
+        Ok((wm, fs))
+    } else {
+        let name =
+            store::resolve_snapshot(layout, snapshot.unwrap_or("")).map_err(|e| e.to_string())?;
+        store::load_snapshot(layout, &name).map_err(|e| e.to_string())
+    }
+}
+
 pub fn cmd_report(args: &[String], lang: Lang) -> ExitCode {
     let parsed = match parse_report_args(args) {
         Ok(p) => p,
@@ -202,6 +221,10 @@ pub fn cmd_report(args: &[String], lang: Lang) -> ExitCode {
             return exit_code("usage");
         }
     };
+    if parsed.use_work && parsed.snapshot.is_some() {
+        eprintln!("dv report: 不能同时指定 --work 与 --snapshot");
+        return exit_code("usage");
+    }
     let (_cfg, layout) = match load_cfg_and_layout(
         &parsed.repo,
         parsed.config_path.as_deref(),
@@ -216,34 +239,11 @@ pub fn cmd_report(args: &[String], lang: Lang) -> ExitCode {
 
     let is_work =
         parsed.use_work || (parsed.snapshot.is_none() && layout.candidates_jsonl().is_file());
-    let (meta, mut forks) = if is_work {
-        let cands = match store::read_candidates(&layout) {
-            Ok(c) => c,
-            Err(e) => {
-                eprintln!("dv report: {e}");
-                return exit_code("usage");
-            }
-        };
-        let bundles = store::read_bundles_json(&layout).unwrap_or_default();
-        let feedback = store::read_feedback(&layout).unwrap_or_default();
-        let (fs, _stale) = store::build_forks(&layout, &cands, &bundles, &feedback);
-        let wm = store::read_work_meta(&layout).unwrap_or_else(|_| json!({"name": "work"}));
-        (wm, fs)
-    } else {
-        let q = parsed.snapshot.as_deref().unwrap_or("");
-        let name = match store::resolve_snapshot(&layout, q) {
-            Ok(n) => n,
-            Err(e) => {
-                eprintln!("dv report: {e}");
-                return exit_code("usage");
-            }
-        };
-        match store::load_snapshot(&layout, &name) {
-            Ok(pair) => pair,
-            Err(e) => {
-                eprintln!("dv report: {e}");
-                return exit_code("usage");
-            }
+    let (meta, mut forks) = match load_report_data(&layout, is_work, parsed.snapshot.as_deref()) {
+        Ok(pair) => pair,
+        Err(e) => {
+            eprintln!("dv report: {e}");
+            return exit_code("usage");
         }
     };
 

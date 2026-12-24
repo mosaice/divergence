@@ -107,12 +107,18 @@ fn is_cached_fresh(layout: &Layout, key: &str, bundle_sha: &str) -> bool {
             == Some(want_ver)
 }
 
-fn is_human_not_fork(feedback: &BTreeMap<String, Value>, key: &str) -> bool {
-    feedback
-        .get(key)
-        .and_then(|v| v.get("verdict"))
-        .and_then(Value::as_str)
-        .is_some_and(|v| v == "shared-shape" || v == "unrelated")
+fn is_human_resolved(feedback: &BTreeMap<String, Value>, key: &str) -> bool {
+    let Some(entry) = feedback.get(key) else {
+        return false;
+    };
+    match entry.get("verdict").and_then(Value::as_str) {
+        Some("shared-shape" | "unrelated") => true,
+        Some("fork") => matches!(
+            entry.get("consistent").and_then(Value::as_str),
+            Some("yes" | "no")
+        ),
+        _ => false,
+    }
 }
 
 fn filter_candidates(
@@ -127,7 +133,9 @@ fn filter_candidates(
         }
         let mut matched_keys = BTreeSet::new();
         for tok in only_list {
-            let found = selected.iter().find(|c| c.cid == *tok || c.key == *tok);
+            let found = selected
+                .iter()
+                .find(|c| c.cid == *tok || c.key.eq_ignore_ascii_case(tok));
             let Some(c) = found else {
                 return Err(JudgeError::usage(format!("--only 找不到候选：{tok}")));
             };
@@ -163,6 +171,7 @@ pub struct PlanContext {
     pub plan: JudgePlan,
     pub bundles: BTreeMap<String, String>,
     pub all_candidates: Vec<Candidate>,
+    pub selected_keys: BTreeSet<String>,
 }
 
 pub fn plan(layout: &Layout, opts: &JudgeOptions) -> Result<PlanContext, JudgeError> {
@@ -170,6 +179,7 @@ pub fn plan(layout: &Layout, opts: &JudgeOptions) -> Result<PlanContext, JudgeEr
     let bundles = store::read_bundles_json(layout).map_err(|e| JudgeError::usage(e.to_string()))?;
     let feedback = store::read_feedback(layout).map_err(|e| JudgeError::usage(e.to_string()))?;
     let selected = filter_candidates(layout, all.clone(), opts)?;
+    let selected_keys: BTreeSet<String> = selected.iter().map(|c| c.key.clone()).collect();
 
     let mut todo = Vec::new();
     let mut skipped_cached = 0usize;
@@ -186,7 +196,7 @@ pub fn plan(layout: &Layout, opts: &JudgeOptions) -> Result<PlanContext, JudgeEr
             missing += 1;
             continue;
         };
-        if !opts.force && is_human_not_fork(&feedback, &cand.key) {
+        if !opts.force && is_human_resolved(&feedback, &cand.key) {
             skipped_human += 1;
             continue;
         }
@@ -208,6 +218,7 @@ pub fn plan(layout: &Layout, opts: &JudgeOptions) -> Result<PlanContext, JudgeEr
         plan: plan_out,
         bundles,
         all_candidates: all,
+        selected_keys,
     })
 }
 
@@ -355,7 +366,7 @@ pub fn run_judge(
     let todo = &plan_res.todo;
     let scoped_keys: Option<BTreeSet<String>> =
         if opts.only.is_some() || opts.changed.is_some() || opts.files.is_some() {
-            Some(todo.iter().map(|c| c.key.clone()).collect())
+            Some(ctx.selected_keys)
         } else {
             None
         };

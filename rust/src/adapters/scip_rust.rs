@@ -44,9 +44,20 @@ fn find_cargo_root(real_repo: &Path, rel_file: &str) -> Option<PathBuf> {
     }
 }
 
+fn is_cargo_workspace(dir: &Path) -> bool {
+    let Ok(text) = fs::read_to_string(dir.join("Cargo.toml")) else {
+        return false;
+    };
+    text.lines().any(|raw| {
+        let line = raw.split('#').next().unwrap_or("").trim();
+        line == "[workspace]" || line.starts_with("[workspace.")
+    })
+}
+
 pub fn discover_cargo_roots(repo: &Path, kept_files: &[String]) -> Vec<PathBuf> {
     let real_repo = realpath_like(repo).unwrap_or_else(|_| repo.to_path_buf());
-    if real_repo.join("Cargo.toml").is_file() {
+    let root_has_manifest = real_repo.join("Cargo.toml").is_file();
+    if root_has_manifest && is_cargo_workspace(&real_repo) {
         return vec![real_repo];
     }
     let mut roots = BTreeSet::new();
@@ -57,11 +68,17 @@ pub fn discover_cargo_roots(repo: &Path, kept_files: &[String]) -> Vec<PathBuf> 
             }
         }
     }
+    if roots.is_empty() && root_has_manifest {
+        return vec![real_repo];
+    }
     let mut ordered: Vec<PathBuf> = roots.into_iter().collect();
     ordered.sort_by_key(|p| (p.as_os_str().len(), p.clone()));
     let mut minimal: Vec<PathBuf> = Vec::new();
     for cand in ordered {
-        if minimal.iter().any(|p| cand.starts_with(p)) {
+        if minimal
+            .iter()
+            .any(|p| cand.starts_with(p) && is_cargo_workspace(p))
+        {
             continue;
         }
         minimal.push(cand);
