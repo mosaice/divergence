@@ -1,3 +1,4 @@
+pub mod judge;
 pub mod ledger;
 pub mod report;
 pub mod scan;
@@ -47,6 +48,9 @@ pub fn usage() {
   dv scan [--repo <dir>] [--index <path.scip|dir>] [--adapter <auto|scip-rust|scip-python|scip-typescript|prebuilt>]
           [--skip-index] [--config <file>] [--out <dir>] [--layers <samename,fieldset,ast_shape>]
           [--bundles <N>] [--no-types] [--json]
+  dv judge [--repo <dir>] [--config <file>] [--feedback <path>] [--endpoint <url>] [--model <name>]
+           [--only <c1,k2>] [--changed <ref>] [--files <a,b>] [--parallel <N>] [--timeout <sec>]
+           [--retries <N>] [--force] [--dry-run] [--json]
   dv verdict <cid|key> [--repo <dir>] [--config <file>] [--feedback <path>]
              [--verdict <fork|shared-shape|unrelated|unsure>] [--consistent <yes|no|unknown>]
              [--severity <high|medium|low>] [--note <text>] [--author <name>] [--clear] [--json]

@@ -1,5 +1,8 @@
 //! 判断协议：冻结 prompt 哈希、回复 JSON 解析、格式/窗口校验 `validate`、五态推导 `state_of`。
 
+pub mod provider;
+pub mod run;
+
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
