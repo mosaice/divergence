@@ -14,6 +14,15 @@ fn main() -> ExitCode {
             cli::usage();
             ExitCode::SUCCESS
         }
+        Some(cmd) if args[1..].iter().any(|a| a == "--help" || a == "-h") => {
+            if let Some(txt) = cli::help::subcommand_help(cmd) {
+                println!("{txt}");
+                ExitCode::SUCCESS
+            } else {
+                eprintln!("dv: 未知命令：{cmd}（运行 `dv --help` 查看用法）");
+                cli::exit_code("usage")
+            }
+        }
         Some("scan") => cli::scan::cmd_scan(&args[1..]),
         Some("judge") => cli::judge::cmd_judge(&args[1..]),
         Some("config") => cli::scan::cmd_config(&args[1..]),
@@ -25,7 +34,6 @@ fn main() -> ExitCode {
         Some("report") => cli::report::cmd_report(&args[1..]),
         Some("doctor") => cli::tools::cmd_doctor(&args[1..]),
         Some("eval") => cli::tools::cmd_eval(&args[1..]),
-        Some("demo") => cli::tools::cmd_demo(&args[1..]),
         Some("bench") => cli::tools::cmd_bench(&args[1..]),
         Some(other) => {
             eprintln!("dv: 未知命令：{other}（运行 `dv --help` 查看用法）");

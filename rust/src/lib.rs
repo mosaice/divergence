@@ -14,7 +14,6 @@ pub mod bench;
 pub mod bundle;
 pub mod config;
 pub mod dataset;
-pub mod demo;
 pub mod diff;
 pub mod doctor;
 pub mod eval;

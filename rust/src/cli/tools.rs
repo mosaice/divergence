@@ -4,7 +4,6 @@ use std::process::ExitCode;
 use divergence::bench;
 use divergence::bundle::atomic_write_text;
 use divergence::config::Config;
-use divergence::demo;
 use divergence::doctor;
 use divergence::eval;
 use divergence::layout::Layout;
@@ -172,45 +171,6 @@ pub fn cmd_eval(args: &[String]) -> ExitCode {
         print!("{}", eval::render_text(&report));
     }
     exit_code("ok")
-}
-
-pub fn cmd_demo(args: &[String]) -> ExitCode {
-    let mut examples = None;
-    let mut keep = None;
-    let mut i = 0usize;
-    while i < args.len() {
-        match args[i].as_str() {
-            "--examples" => match next_arg(args, &mut i, "--examples") {
-                Ok(v) => examples = Some(PathBuf::from(v)),
-                Err(e) => {
-                    eprintln!("dv demo: {e}");
-                    return exit_code("usage");
-                }
-            },
-            "--keep" => match next_arg(args, &mut i, "--keep") {
-                Ok(v) => keep = Some(PathBuf::from(v)),
-                Err(e) => {
-                    eprintln!("dv demo: {e}");
-                    return exit_code("usage");
-                }
-            },
-            other => {
-                eprintln!("dv demo: 未知参数：{other}");
-                return exit_code("usage");
-            }
-        }
-        i += 1;
-    }
-    match demo::run(examples.as_deref(), keep.as_deref()) {
-        Ok(txt) => {
-            print!("{txt}");
-            exit_code("ok")
-        }
-        Err(e) => {
-            eprintln!("dv demo: {e}");
-            exit_code("usage")
-        }
-    }
 }
 
 struct ParsedBenchArgs {

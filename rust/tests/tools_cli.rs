@@ -27,6 +27,39 @@ fn run_dv(args: &[&str]) -> (i32, String, String) {
     )
 }
 
+fn copy_dir(src: &Path, dst: &Path) {
+    fs::create_dir_all(dst).unwrap();
+    for entry in fs::read_dir(src).unwrap() {
+        let entry = entry.unwrap();
+        let path = entry.path();
+        let target = dst.join(entry.file_name());
+        if path.is_dir() {
+            copy_dir(&path, &target);
+        } else {
+            fs::copy(&path, &target).unwrap();
+        }
+    }
+}
+
+fn git_init_commit(repo: &Path) {
+    let steps = [
+        vec!["init"],
+        vec!["config", "user.email", "test@example.com"],
+        vec!["config", "user.name", "test"],
+        vec!["add", "."],
+        vec!["commit", "-m", "init"],
+    ];
+    for args in steps {
+        let status = Command::new("git")
+            .args(args)
+            .current_dir(repo)
+            .output()
+            .unwrap()
+            .status;
+        assert!(status.success(), "git command failed");
+    }
+}
+
 #[test]
 fn doctor_is_readonly_and_checks_builtin_tree_sitter() {
     let tmp = tempfile::tempdir().unwrap();
@@ -42,58 +75,79 @@ fn doctor_is_readonly_and_checks_builtin_tree_sitter() {
 }
 
 #[test]
-fn demo_runs_offline_and_supports_keep() {
+fn eval_computes_precision_and_kappa_readonly() {
     let root = repo_root();
-    let examples = root.join("examples");
-    let ex_s = examples.to_string_lossy().to_string();
     let tmp = tempfile::tempdir().unwrap();
-    let keep = tmp.path().join("kept-demo");
-    let keep_s = keep.to_string_lossy().to_string();
+    let shop = tmp.path().join("shop");
+    copy_dir(&root.join("examples/shop"), &shop);
+    git_init_commit(&shop);
 
-    let (rc, out, err) = run_dv(&["demo", "--examples", &ex_s, "--keep", &keep_s]);
-    assert_eq!(rc, 0, "stderr: {err}\nstdout: {out}");
-    assert!(out.contains("要处理"));
-    assert!(out.contains("examples/edge"));
-    assert!(keep.join(".divergence/index.json").is_file());
+    let shop_s = shop.to_string_lossy().to_string();
+    let idx_s = shop.join("index.scip").to_string_lossy().to_string();
 
-    // 在保留的 demo 快照上验证 dv eval（含 Cohen's kappa 与只读）
-    let layout = Layout::new(&keep, None);
+    let (rc, out, err) = run_dv(&["scan", "--repo", &shop_s, "--index", &idx_s]);
+    assert_eq!(rc, 0, "scan stderr: {err}\nstdout: {out}");
+
+    let (rc, out, err) = run_dv(&[
+        "verdict",
+        "c001",
+        "--repo",
+        &shop_s,
+        "--verdict",
+        "fork",
+        "--consistent",
+        "no",
+        "--note",
+        "test",
+    ]);
+    assert_eq!(rc, 0, "verdict stderr: {err}\nstdout: {out}");
+
+    let (rc, out, err) = run_dv(&["snapshot", "--repo", &shop_s]);
+    assert_eq!(rc, 0, "snapshot stderr: {err}\nstdout: {out}");
+
+    let layout = Layout::new(&shop, None);
     let snap_name = store::resolve_snapshot(&layout, "").unwrap();
     let (_meta, forks) = store::load_snapshot(&layout, &snap_name).unwrap();
     let key = &forks[0].key;
     let l1 = tmp.path().join("labels1.jsonl");
     let l2 = tmp.path().join("labels2.jsonl");
-    fs::write(
-        &l1,
-        format!(
-            "{}\n",
-            json!({"key": key, "label": "inconsistent", "origin": "ai"})
-        ),
-    )
-    .unwrap();
-    fs::write(
-        &l2,
-        format!(
-            "{}\n",
-            json!({"key": key, "label": "inconsistent", "origin": "ai"})
-        ),
-    )
-    .unwrap();
+    let line = format!(
+        "{}\n",
+        json!({"key": key, "label": "inconsistent", "origin": "ai"})
+    );
+    fs::write(&l1, &line).unwrap();
+    fs::write(&l2, &line).unwrap();
+
     let (rc, ev_out, err) = run_dv(&[
         "eval",
         "--repo",
-        &keep_s,
+        &shop_s,
         "--labels",
         l1.to_str().unwrap(),
         "--second-labels",
         l2.to_str().unwrap(),
         "--json",
     ]);
-    assert_eq!(rc, 0, "stderr: {err}");
+    assert_eq!(rc, 0, "eval stderr: {err}");
     let ev: Value = serde_json::from_str(&ev_out).unwrap();
     assert_eq!(ev["labeled"], 1);
     assert_eq!(ev["precision_at"][0]["precision"], 1.0);
     assert_eq!(ev["agreement"]["rate"], 1.0);
+}
+
+#[test]
+fn subcommand_help_and_removed_demo() {
+    let (rc, out, _err) = run_dv(&["scan", "--help"]);
+    assert_eq!(rc, 0);
+    assert!(out.contains("--index"), "stdout: {out}");
+
+    let (rc, out, _err) = run_dv(&["doctor", "-h"]);
+    assert_eq!(rc, 0);
+    assert!(out.contains("--json"), "stdout: {out}");
+
+    let (rc, _out, err) = run_dv(&["demo"]);
+    assert_eq!(rc, 2);
+    assert!(err.contains("未知命令"), "stderr: {err}");
 }
 
 #[test]

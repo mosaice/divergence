@@ -1,0 +1,87 @@
+site_name: divergence
+site_description: 找出同一条业务规则被多处各写一份的代码——在副本已经分道之前
+site_url: https://mosaice.github.io/divergence/
+repo_name: mosaice/divergence
+repo_url: https://github.com/mosaice/divergence
+edit_uri: edit/main/docs/
+
+theme:
+  name: material
+  language: zh
+  icon:
+    repo: fontawesome/brands/github
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: teal
+      accent: amber
+      toggle:
+        icon: material/brightness-7
+        name: 切换深色模式
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: teal
+      accent: amber
+      toggle:
+        icon: material/brightness-4
+        name: 切换浅色模式
+  features:
+    - navigation.instant
+    - navigation.instant.prefetch
+    - navigation.tracking
+    - navigation.tabs
+    - navigation.tabs.sticky
+    - navigation.sections
+    - navigation.top
+    - navigation.indexes
+    - navigation.footer
+    - search.suggest
+    - search.highlight
+    - search.share
+    - content.tabs.link
+    - content.code.copy
+    - content.code.annotate
+    - toc.follow
+
+extra_css:
+  - stylesheets/extra.css
+
+markdown_extensions:
+  - admonition
+  - pymdownx.details
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+  - pymdownx.tabbed:
+      alternate_style: true
+  - pymdownx.highlight:
+      anchor_linenums: true
+      line_spans: __span
+      pygments_lang_class: true
+  - pymdownx.inlinehilite
+  - pymdownx.snippets
+  - attr_list
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+
+nav:
+  - 首页: index.md
+  - 使用指南:
+      - 快速上手: getting-started.md
+      - 设计理念与团队接入: guide.md
+  - 深入参考:
+      - 架构与分层: architecture.md
+      - 算法、版本与基准: algorithm.md
+      - 实测评估与局限: eval.md
+      - 质量门禁与协作: workflow.md
+      - 本仓库自检: self-check.md
+  - 协议规范:
+      - 总览与流水线: protocol/00-pipeline.md
+      - 索引协议 (10-index): protocol/10-index.md
+      - 材料包协议 (20-bundle): protocol/20-bundle.md
+      - 判断与五态 (30-judge): protocol/30-judge.md
+      - 快照与对比 (40-snapshot): protocol/40-snapshot.md
