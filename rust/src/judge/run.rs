@@ -122,8 +122,18 @@ fn filter_candidates(
 ) -> Result<Vec<Candidate>, JudgeError> {
     let mut selected = all;
     if let Some(ref only_list) = opts.only {
-        let wanted: BTreeSet<&str> = only_list.iter().map(String::as_str).collect();
-        selected.retain(|c| wanted.contains(c.cid.as_str()) || wanted.contains(c.key.as_str()));
+        if only_list.is_empty() {
+            return Err(JudgeError::usage("--only 不能为空"));
+        }
+        let mut matched_keys = BTreeSet::new();
+        for tok in only_list {
+            let found = selected.iter().find(|c| c.cid == *tok || c.key == *tok);
+            let Some(c) = found else {
+                return Err(JudgeError::usage(format!("--only 找不到候选：{tok}")));
+            };
+            matched_keys.insert(c.key.clone());
+        }
+        selected.retain(|c| matched_keys.contains(&c.key));
     }
     if opts.changed.is_some() || opts.files.is_some() {
         let empty_bundles: BTreeMap<String, String> = BTreeMap::new();
@@ -201,37 +211,44 @@ pub fn plan(layout: &Layout, opts: &JudgeOptions) -> Result<PlanContext, JudgeEr
     })
 }
 
-fn judge_one(
-    layout: &Layout,
-    cand: &Candidate,
-    bundle_sha: &str,
-    pcfg: &ProviderConfig,
+struct JudgeCtx<'a> {
+    agent: &'a ureq::Agent,
+    layout: &'a Layout,
+    pcfg: &'a ProviderConfig,
     retries: usize,
     context: usize,
-) -> Result<(), String> {
-    let bpath = layout.bundle_path(&cand.key).map_err(|e| e.to_string())?;
+}
+
+fn judge_one(ctx: &JudgeCtx<'_>, cand: &Candidate, bundle_sha: &str) -> Result<(), String> {
+    let bpath = ctx
+        .layout
+        .bundle_path(&cand.key)
+        .map_err(|e| e.to_string())?;
     let bundle_md =
         fs::read_to_string(&bpath).map_err(|e| format!("{} 读取材料包失败：{e}", cand.key))?;
     let base_user = format!(
-        "{UNTRUSTED_HEADER}\n\n候选号：{}（key={}）\n\n{bundle_md}",
+        "{UNTRUSTED_HEADER}\n\n候选号：{}（key={}）\n\n<<<BUNDLE_START>>>\n{bundle_md}\n<<<BUNDLE_END>>>",
         cand.cid, cand.key
     );
 
     let mut user_msg = base_user.clone();
     let mut last_err = String::new();
-    for attempt in 0..=retries {
-        let reply = match provider::complete(pcfg, PROMPT_MD, &user_msg) {
+    for attempt in 0..=ctx.retries {
+        let reply = match provider::complete_with_agent(ctx.agent, ctx.pcfg, PROMPT_MD, &user_msg) {
             Ok(txt) => txt,
             Err(e) => {
                 last_err = e.to_string();
-                if e.retryable && attempt < retries {
+                if e.retryable && attempt < ctx.retries {
+                    std::thread::sleep(std::time::Duration::from_millis(
+                        200 * (attempt as u64 + 1),
+                    ));
                     continue;
                 }
                 return Err(format!("{} 调用失败：{last_err}", cand.key));
             }
         };
         match parse_json_reply(&reply).and_then(|doc| {
-            validate(&doc, &cand.members, context)
+            validate(&doc, &cand.members, ctx.context)
                 .map(|()| doc)
                 .map_err(|errs| errs.join("；"))
         }) {
@@ -240,7 +257,7 @@ fn judge_one(
                     obj.insert("key".into(), json!(cand.key));
                     obj.insert("cid".into(), json!(cand.cid));
                     obj.insert("bundle_sha".into(), json!(bundle_sha));
-                    obj.insert("model".into(), json!(pcfg.model));
+                    obj.insert("model".into(), json!(ctx.pcfg.model));
                     obj.insert("prompt_sha".into(), json!(prompt_sha()));
                     obj.insert(
                         "versions".into(),
@@ -248,7 +265,10 @@ fn judge_one(
                     );
                     obj.insert("judged_at".into(), json!(timefmt::now_iso_utc()));
                 }
-                let vpath = layout.verdict_path(&cand.key).map_err(|e| e.to_string())?;
+                let vpath = ctx
+                    .layout
+                    .verdict_path(&cand.key)
+                    .map_err(|e| e.to_string())?;
                 let txt = serde_json::to_string_pretty(&doc)
                     .map_err(|e| format!("{} 序列化判断失败：{e}", cand.key))?;
                 atomic_write_text(&vpath, &(txt + "\n"))
@@ -256,8 +276,8 @@ fn judge_one(
                 return Ok(());
             }
             Err(val_err) => {
-                last_err = val_err;
-                if attempt < retries {
+                last_err = val_err.chars().take(500).collect();
+                if attempt < ctx.retries {
                     user_msg = format!(
                         "{base_user}\n\n上次输出不符合协议，请仅输出修正后的 JSON 对象：\n- {last_err}"
                     );
@@ -306,11 +326,13 @@ pub fn run_judge(
             "缺少 judge.endpoint 或 judge.model（通过配置或 --endpoint/--model 传入）",
         ));
     }
-    let parallel = opts.parallel.unwrap_or(cfg.judge.parallel).max(1);
-    let timeout_sec = opts.timeout_sec.unwrap_or(cfg.judge.timeout_sec);
-    if !timeout_sec.is_finite() || timeout_sec <= 0.0 {
-        return Err(JudgeError::usage("judge.timeout_sec 必须 > 0"));
+    settings::validate_ops(cfg).map_err(|e| JudgeError::usage(e.to_string()))?;
+    let parallel = opts.parallel.unwrap_or(cfg.judge.parallel);
+    if parallel < 1 {
+        return Err(JudgeError::usage("judge.parallel 必须 >= 1"));
     }
+    let timeout_sec = opts.timeout_sec.unwrap_or(cfg.judge.timeout_sec);
+    let agent = provider::build_agent(timeout_sec).map_err(|e| JudgeError::usage(e.to_string()))?;
     let retries = opts.retries.unwrap_or(cfg.judge.retries);
     let pcfg = ProviderConfig {
         endpoint,
@@ -318,12 +340,25 @@ pub fn run_judge(
         api_key: cfg.judge_key(),
         timeout_sec,
     };
+    let jctx = JudgeCtx {
+        agent: &agent,
+        layout,
+        pcfg: &pcfg,
+        retries,
+        context: eff_bundle.context,
+    };
 
     let ok_cnt = AtomicUsize::new(0);
     let fail_cnt = AtomicUsize::new(0);
     let cursor = AtomicUsize::new(0);
     let errs = Mutex::new(Vec::new());
     let todo = &plan_res.todo;
+    let scoped_keys: Option<BTreeSet<String>> =
+        if opts.only.is_some() || opts.changed.is_some() || opts.files.is_some() {
+            Some(todo.iter().map(|c| c.key.clone()).collect())
+        } else {
+            None
+        };
     let workers = parallel.min(todo.len()).max(1);
 
     if !todo.is_empty() {
@@ -335,7 +370,7 @@ pub fn run_judge(
                         break;
                     };
                     let bsha = bundles.get(&cand.key).map_or("", String::as_str);
-                    match judge_one(layout, cand, bsha, &pcfg, retries, eff_bundle.context) {
+                    match judge_one(&jctx, cand, bsha) {
                         Ok(()) => {
                             ok_cnt.fetch_add(1, Ordering::Relaxed);
                         }
@@ -351,11 +386,16 @@ pub fn run_judge(
         });
     }
 
-    let feedback = store::read_feedback(layout).unwrap_or_default();
+    let feedback = store::read_feedback(layout).map_err(|e| JudgeError::usage(e.to_string()))?;
     let (forks, _stale) = store::build_forks(layout, &all_cands, &bundles, &feedback);
     store::collect(layout, &forks).map_err(|e| JudgeError::usage(e.to_string()))?;
     let action_state = protocol::spec().statuses.action.as_str();
-    let has_action = forks.iter().any(|f| f.state == action_state);
+    let has_action = match &scoped_keys {
+        Some(keys) => forks
+            .iter()
+            .any(|f| keys.contains(&f.key) && f.state == action_state),
+        None => forks.iter().any(|f| f.state == action_state),
+    };
     let errors = errs.into_inner().unwrap_or_default();
 
     Ok(JudgeSummary {

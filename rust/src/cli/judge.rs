@@ -41,17 +41,26 @@ fn parse_judge_args(args: &[String]) -> Result<ParsedJudgeArgs, String> {
                 out.opts.endpoint = Some(next_arg(args, &mut i, "--endpoint")?.to_string());
             }
             "--model" => out.opts.model = Some(next_arg(args, &mut i, "--model")?.to_string()),
-            "--only" => out.opts.only = Some(split_csv(next_arg(args, &mut i, "--only")?)),
+            "--only" => {
+                let list = split_csv(next_arg(args, &mut i, "--only")?);
+                if list.is_empty() {
+                    return Err("--only 不能为空".to_string());
+                }
+                out.opts.only = Some(list);
+            }
             "--changed" => {
                 out.opts.changed = Some(next_arg(args, &mut i, "--changed")?.to_string());
             }
             "--files" => out.opts.files = Some(split_csv(next_arg(args, &mut i, "--files")?)),
             "--parallel" => {
                 let raw = next_arg(args, &mut i, "--parallel")?;
-                out.opts.parallel = Some(
-                    raw.parse::<usize>()
-                        .map_err(|_| format!("--parallel 必须是正整数：{raw}"))?,
-                );
+                let n = raw
+                    .parse::<usize>()
+                    .map_err(|_| format!("--parallel 必须是正整数：{raw}"))?;
+                if n < 1 {
+                    return Err("--parallel 必须 >= 1".to_string());
+                }
+                out.opts.parallel = Some(n);
             }
             "--timeout" => {
                 let raw = next_arg(args, &mut i, "--timeout")?;

@@ -309,3 +309,40 @@ fn provider_strips_authorization_on_cross_origin_redirect() {
     assert!(!dest_req.to_ascii_lowercase().contains("authorization:"));
     assert!(!dest_req.contains("secret-token-xyz"));
 }
+
+#[test]
+fn provider_rejects_bad_timeout_and_url_and_truncates_large_error() {
+    // 超大/非有限 timeout 不得 panic
+    let bad_timeout = ProviderConfig {
+        endpoint: "http://127.0.0.1:9".into(),
+        model: "m".into(),
+        api_key: None,
+        timeout_sec: 1e30,
+    };
+    assert!(complete(&bad_timeout, "s", "u").is_err());
+
+    // 拒绝 query / userinfo
+    let bad_url = ProviderConfig {
+        endpoint: "https://user@example.com/v1?foo=1".into(),
+        model: "m".into(),
+        api_key: None,
+        timeout_sec: 5.0,
+    };
+    assert!(complete(&bad_url, "s", "u").is_err());
+
+    // >4KB 错误响应必须保留摘录并脱敏密钥
+    let big_err = format!("gateway failed secret-key-123 {}", "x".repeat(5000));
+    let (base, _seen, th) = spawn_mock_server(vec![(502, vec![], big_err)]);
+    let cfg = ProviderConfig {
+        endpoint: base,
+        model: "m".into(),
+        api_key: Some("secret-key-123".into()),
+        timeout_sec: 10.0,
+    };
+    let err = complete(&cfg, "s", "u").unwrap_err();
+    th.join().unwrap();
+    assert!(err.retryable);
+    assert!(err.message.contains("HTTP 502"));
+    assert!(err.message.contains("gateway failed"));
+    assert!(!err.message.contains("secret-key-123"));
+}
