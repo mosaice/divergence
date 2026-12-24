@@ -2,11 +2,11 @@
 
 **找出同一条业务规则被多处各写一份的地方——在副本已经分道之前。**
 
-[在线文档](https://mosaice.github.io/divergence/) · [English](README.md) · [MIT 许可](LICENSE)
+[在线文档](https://mosaice.github.io/divergence/zh/) · [English](README.md) · [快速上手](docs/zh/getting-started.md) · [MIT 许可](LICENSE)
 
 > **定位**：`divergence`（命令行工具 `dv`）是**候选队列 + 人工复核账本**，不是全自动 bug 发现器。
 > 确定性算法给出候选重复，模型或人读一页自包含材料包下判断，结论按提交存档。
-> 在 6 个开源仓库上的实测精度与局限见[评估说明](docs/eval.md)与 [`examples/real/`](examples/real/)。
+> 在 6 个开源仓库上的实测精度与局限见[实测评估与局限](docs/zh/benchmarks.md)。
 
 ## 它解决什么问题
 
@@ -64,7 +64,8 @@ pnpm add -g @sourcegraph/scip-typescript      # TypeScript / JS
 dv doctor                                     # 检查 git、tree-sitter 与索引器（缺什么给安装命令）
 dv scan                                       # 自动探测语言 → 候选 → 自包含材料包
 dv judge --endpoint http://localhost:11434/v1 \
-         --model qwen2.5-coder:7b             # 只读材料包做判断（兼容 OpenAI 接口）
+         --model qwen2.5-coder:7b             # 本地 Ollama（兼容 OpenAI 接口）
+# 或云端 API：export OPENAI_API_KEY="sk-..." && dv judge --endpoint https://api.openai.com/v1 --model gpt-4o-mini
 dv snapshot && dv report --format md          # 按提交冻结快照；用 dv diff 对比任意两期
 ```
 
@@ -76,22 +77,23 @@ dv judge --changed origin/main                # 可选
 dv report --work --changed origin/main --format pr-md
 ```
 
-暂未安装索引器？可直接用仓库内预置索引 [`examples/shop`](examples/shop) 离线体验（`dv scan --index index.scip`）。任意子命令均支持 `dv <命令> --help` 查看完整参数与示例。
+可用 `--lang en` / `--lang zh`（或 `DV_LANG=en|zh`）切换输出语言。
+暂未安装索引器？可直接用仓库内预置索引 [`examples/shop`](examples/shop) 离线体验（`dv scan --index index.scip`）。任意子命令均支持 `dv <命令> --help`。
 
 ## 局限
 
 - **已支持语言**：默认 `auto` 自动探测 Rust（`rust-analyzer scip`）、Python（`scip-python`）与 TS/JS（`scip-typescript`）；其它语言可通过 `dv scan --index index.scip` 传入标准二进制索引。
-- **候选是队列，不是事实**：`samename` 抓不到改名副本；`fieldset` 抓不到不共享字段/字面量信号的规则。6 个开源仓独立 agent 双标 top-10 精度为 13/60（21.67%），详见 [docs/eval.md](docs/eval.md)。
+- **候选是队列，不是事实**：`samename` 抓不到改名副本；`fieldset` 抓不到不共享字段/字面量信号的规则。6 个开源仓独立双标 top-10 精度为 13/60（21.67%），详见[实测评估与局限](docs/zh/benchmarks.md)。
 - **AI 判断只是建议**：建议 PR review 保持 `shadow` 模式；人工结论（`dv verdict`）永远优先。
 - **不自动修复 & 不做旧格式迁移**：格式带版本，结构或行为变化直接升版本，不迁移旧快照。
 
 ## 文档与参与
 
-- 在线文档：<https://mosaice.github.io/divergence/>
-- [设计理念、团队接入与 Python 验证台](docs/guide.md)
-- [架构与约束](docs/architecture.md) · [算法契约/版本/基准](docs/algorithm.md)
-- [判断协议与五态](docs/protocol/30-judge.md) · [质量门禁与协作](docs/workflow.md)
-- [agent 规则](AGENTS.md) · [Python 自检](docs/self-check.md)
+- 在线文档（中文）：<https://mosaice.github.io/divergence/zh/>
+- 在线文档（English）：<https://mosaice.github.io/divergence/>
+- [快速上手](docs/zh/getting-started.md) · [CLI 命令参考](docs/zh/reference/cli.md) · [PR 增量审计（CI）](docs/zh/guides/pr-audit.md)
+- [架构与约束](docs/zh/contributing/architecture.md) · [算法、版本与参数](docs/zh/contributing/algorithms.md) · [数据与判断协议](docs/zh/reference/protocols.md)
+- [质量门禁与协作](docs/zh/contributing/quality-gates.md) · [agent 规则](AGENTS.md)
 
 背景长文：[《从源头约束到分叉追踪》](https://mosaice.github.io/Blog/posts/89/) · [《人负责许愿，机器负责成真：AI 时代的软件形态与 Harness》](https://mosaice.github.io/Blog/posts/90/)。
 

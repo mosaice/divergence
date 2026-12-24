@@ -1,7 +1,7 @@
 # AGENTS.md
 
-给接手这个仓库的 agent 的硬规则。**先读 `docs/architecture.md`、`docs/algorithm.md`、
-`docs/protocol/*.md` 再动代码。**
+给接手这个仓库的 agent 的硬规则。**先读 `docs/zh/contributing/architecture.md`、`docs/zh/contributing/algorithms.md`、
+`docs/zh/reference/protocols.md` 再动代码。**
 
 ## 这是什么
 
@@ -27,7 +27,7 @@ PYTHONPATH=workbench/src python3 -m divergence --help
 PYTHONPATH=workbench:workbench/src python3 -m unittest discover -s workbench/tests -t workbench
 ```
 
-## 分层与模块（详见 docs/architecture.md）
+## 分层与模块（详见 docs/zh/contributing/architecture.md）
 
 Rust 单二进制主干（`rust/src/`）：
 - L0 内核：`protocol langs scipdesc model pathutil config layout indexfile`
@@ -47,11 +47,11 @@ Python 算法验证台（`workbench/src/divergence/`）：
 
 | 要加的东西 | 只改这里 |
 |---|---|
-| 算法新版本（行为变了） | `algorithms/<name>/v<N>.py`（`@register_layer`/`@register_merge`：`NAME/VERSION/TITLE/PARAMS`，可 `SOURCES`）+ `algorithms/__init__.py` 末尾 import + `docs/algorithm.md` 参数表 |
+| 算法新版本（行为变了） | `algorithms/<name>/v<N>.py`（`@register_layer`/`@register_merge`：`NAME/VERSION/TITLE/PARAMS`，可 `SOURCES`）+ `algorithms/__init__.py` 末尾 import + `docs/zh/contributing/algorithms.md` 参数表 |
 | 新算法（新层 / 新 merge） | `algorithms/<name>/v1.py` + 注册 import；`pipeline/settings/contract` 不用改 |
 | 调/加参数 | 拥有者的 `PARAMS`（`Spec(type, default, min, max, choices, doc)`）；配置里只写覆盖 |
-| 新语言 / 索引器 | `adapters/<名>.py`（`@register`）+ `src/divergence/spec/languages.json` + 配置 `index.include/exclude` + 必要时 `profiles.py` 加档案 |
-| 跨语言语言/词法/AST IR 规则 | `src/divergence/spec/*.json` + L0 `langs.py`（共享给 `profiles`/`adapters`/`algorithms`） |
+| 新语言 / 索引器 | `adapters/<名>.py`（`@register`）+ `spec/languages.json` + 配置 `index.include/exclude` + 必要时 `profiles.py` 加档案 |
+| 跨语言语言/词法/AST IR 规则 | `spec/*.json` + L0 `langs.py`（共享给 `profiles`/`adapters`/`algorithms`） |
 | 新模型服务 | 兼容 OpenAI `/chat/completions` 只改配置；否则改 `judge/provider.complete()` |
 | 新报告格式 | `render.py` + `cli.cmd_report` 的 `--format` |
 | 新配置项 | 选择/口径/运营 → `config.DEFAULTS`；算法参数 → 算法 `PARAMS` |
@@ -59,7 +59,7 @@ Python 算法验证台（`workbench/src/divergence/`）：
 | 改判断字段/状态 | `protocol.py` + `judge/__init__.py` + 协议文档 + 测试 + 升 `VERSIONS["judge"]` |
 | 改候选/快照结构 | `protocol.VERSIONS` + `algorithms/contract.py` / `store.py` + 协议文档 + 测试 |
 | 基准口径 | `bench.py`（固定 seed、离线、只读索引） |
-| 门禁/评审规则 | 规则写 `AGENTS.md` + `docs/architecture.md` + `tests/test_architecture.py`（并在 `tests/test_guardrails.py` 补注入用例）；规则编号/执行点改 `AGENTS.md` + `tests/test_invariants.py`；`scripts/` 只调用测试，不自带规则 |
+| 门禁/评审规则 | 规则写 `AGENTS.md` + `docs/zh/contributing/architecture.md` + `workbench/tests/test_architecture.py`（并在 `workbench/tests/test_guardrails.py` 补注入用例）；规则编号/执行点改 `AGENTS.md` + `workbench/tests/test_invariants.py`；`scripts/` 只调用测试，不自带规则 |
 | Rust 单二进制代码与 lint | `rust/src/*`、`rust/tests/*`、`rust/rustfmt.toml`、`rust/clippy.toml`、`rust/Cargo.toml`（禁 `unsafe`，`lib.rs` 禁 `unwrap`/`expect`/`print_stdout`/`print_stderr`） |
 
 ## 不许做（测试会红）
@@ -80,7 +80,7 @@ Python 算法验证台（`workbench/src/divergence/`）：
 10. 写旧格式/旧配置的兼容或迁移代码；结构变了就升 `protocol.VERSIONS`，旧快照不再混算。
 11. 改了算法行为不升 `VERSION`（`diff` 会报「同版本实现已变」）；把运营旋钮（并发/超时/堆/limit）
     写进口径指纹。
-12. 把文档写反：`docs/architecture.md` 与 `docs/algorithm.md` 是行为说明，必须与代码一致。
+12. 把文档写反：`docs/zh/contributing/architecture.md` 与 `docs/zh/contributing/algorithms.md` 是行为说明，必须与代码一致。
 13. 在只读命令（`report` / `diff` / `eval` / `config show` / `layers` / `adapters` / `doctor`，
     以及 `bench` 除 `--out`）里创建 `.divergence/` 或写任何文件（`_setup` 不建目录，目录由写盘阶段按需建）。
 14. 把校验散在调用处：`index.include/exclude/profile` 类型在 `config.Config` 校验，
@@ -112,15 +112,15 @@ sh scripts/ci.sh                    # 自动分级（fast/full/deep），本地�
 python3 scripts/gate.py --force deep  # 改到高风险路径/发版前手动跑满（含 bench smoke、自检）
 python3 scripts/self_check.py       # 改到被扫描路径时：基线外的新候选要么修代码，
                                     # 要么确认后在提交里说明并 --update-baseline
-# 若改动涉及 rust/、src/divergence/spec/ 或离线 .scip 夹具：
+# 若改动涉及 rust/、spec/ 或离线 .scip 夹具：
 cargo fmt --manifest-path rust/Cargo.toml --check
 cargo clippy --manifest-path rust/Cargo.toml --all-targets --locked -- -D warnings
 cargo test --manifest-path rust/Cargo.toml --locked
 ```
 
 本地启用 hook：`git config core.hooksPath .githooks`（pre-commit 拦截 + pre-push 禁推 main；
-流程、风险分级与 `unverified` 约定见 `docs/workflow.md`）。
+流程、风险分级与 `unverified` 约定见 `docs/zh/contributing/quality-gates.md`）。
 
-改了约束/协议/参数表 → 同步改 `tests/test_architecture.py`、`docs/architecture.md`、
-`docs/algorithm.md`、`docs/protocol/*.md`；提交信息写清原因。别为了让测试变绿去删测试，
+改了约束/协议/参数表 → 同步改 `workbench/tests/test_architecture.py`、`docs/zh/contributing/architecture.md`、
+`docs/zh/contributing/algorithms.md`、`docs/zh/reference/protocols.md`；提交信息写清原因。别为了让测试变绿去删测试，
 先确认规则是否该变。

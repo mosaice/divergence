@@ -9,8 +9,8 @@
 ## 完成前检查（本地与 CI 同一入口）
 
 - [ ] `sh scripts/ci.sh` 全绿（自动分级：改到高风险路径会跑 deep）
-- [ ] 触发了架构约束：`tests/test_architecture.py`（改规则时同步改 `docs/architecture.md` + 本文档，并说明原因）
-- [ ] 协议/算法行为变化：已升 `protocol.VERSIONS` 或算法 `VERSION`，并同步 `docs/algorithm.md` / `docs/protocol/*.md`
+- [ ] 触发了架构约束：`workbench/tests/test_architecture.py`（改规则时同步改 `docs/zh/contributing/architecture.md` + 本文档，并说明原因）
+- [ ] 协议/算法行为变化：已升 `protocol.VERSIONS` 或算法 `VERSION`，并同步 `docs/zh/contributing/algorithms.md` / `docs/zh/reference/protocols.md`
 - [ ] 新增/修改的规则有反例（`tests/test_guardrails.py` 的注入用例确实会红）
 - [ ] 规则编号/执行点同步（`AGENTS.md` 的 `INV-n` + `tests/test_invariants.py`）
 - [ ] 已读并逐条处理 AI review 评论（AI review 是 shadow 建议，不是门禁）

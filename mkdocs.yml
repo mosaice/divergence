@@ -1,5 +1,5 @@
 site_name: divergence
-site_description: 找出同一条业务规则被多处各写一份的代码——在副本已经分道之前
+site_description: Find the same business rule written in several places — before the copies drift apart.
 site_url: https://mosaice.github.io/divergence/
 repo_name: mosaice/divergence
 repo_url: https://github.com/mosaice/divergence
@@ -7,7 +7,7 @@ edit_uri: edit/main/docs/
 
 theme:
   name: material
-  language: zh
+  language: en
   icon:
     repo: fontawesome/brands/github
   palette:
@@ -17,17 +17,15 @@ theme:
       accent: amber
       toggle:
         icon: material/brightness-7
-        name: 切换深色模式
+        name: Switch to dark mode
     - media: "(prefers-color-scheme: dark)"
       scheme: slate
       primary: teal
       accent: amber
       toggle:
         icon: material/brightness-4
-        name: 切换浅色模式
+        name: Switch to light mode
   features:
-    - navigation.instant
-    - navigation.instant.prefetch
     - navigation.tracking
     - navigation.tabs
     - navigation.tabs.sticky
@@ -45,6 +43,41 @@ theme:
 
 extra_css:
   - stylesheets/extra.css
+
+plugins:
+  - search
+  - i18n:
+      docs_structure: folder
+      reconfigure_material: true
+      reconfigure_search: true
+      languages:
+        - locale: en
+          default: true
+          name: English
+          build: true
+          site_description: Find the same business rule written in several places — before the copies drift apart.
+        - locale: zh
+          name: 简体中文
+          build: true
+          site_description: 找出同一条业务规则被多处各写一份的代码——在副本已经分道之前
+          nav_translations:
+            Home: 首页
+            Guides: 使用指南
+            Quick Start: 快速上手
+            PR Incremental Audit (CI): PR 增量审计（CI）
+            Review Ledger & Snapshots: 复核账本与快照对比
+            Design & Concepts: 设计理念与核心概念
+            Custom Languages (SCIP): 接入其他语言（SCIP）
+            Troubleshooting: 常见问题排查
+            Reference: 参考手册
+            CLI Reference: CLI 命令参考
+            Configuration: 配置参考（divergence.json）
+            Data & Judge Protocols: 数据与判断协议
+            Benchmarks & Limitations: 实测评估与局限
+            Contributing: 贡献者指南
+            Architecture: 架构与约束
+            Algorithms & Parameters: 算法、版本与参数
+            Quality Gates & CI: 质量门禁与协作
 
 markdown_extensions:
   - admonition
@@ -69,19 +102,20 @@ markdown_extensions:
       permalink: true
 
 nav:
-  - 首页: index.md
-  - 使用指南:
-      - 快速上手: getting-started.md
-      - 设计理念与团队接入: guide.md
-  - 深入参考:
-      - 架构与分层: architecture.md
-      - 算法、版本与基准: algorithm.md
-      - 实测评估与局限: eval.md
-      - 质量门禁与协作: workflow.md
-      - 本仓库自检: self-check.md
-  - 协议规范:
-      - 总览与流水线: protocol/00-pipeline.md
-      - 索引协议 (10-index): protocol/10-index.md
-      - 材料包协议 (20-bundle): protocol/20-bundle.md
-      - 判断与五态 (30-judge): protocol/30-judge.md
-      - 快照与对比 (40-snapshot): protocol/40-snapshot.md
+  - Home: index.md
+  - Guides:
+      - Quick Start: getting-started.md
+      - PR Incremental Audit (CI): guides/pr-audit.md
+      - Review Ledger & Snapshots: guides/workflow.md
+      - Design & Concepts: guides/concepts.md
+      - Custom Languages (SCIP): guides/custom-languages.md
+      - Troubleshooting: troubleshooting.md
+  - Reference:
+      - CLI Reference: reference/cli.md
+      - Configuration: reference/config.md
+      - Data & Judge Protocols: reference/protocols.md
+      - Benchmarks & Limitations: benchmarks.md
+  - Contributing:
+      - Architecture: contributing/architecture.md
+      - Algorithms & Parameters: contributing/algorithms.md
+      - Quality Gates & CI: contributing/quality-gates.md

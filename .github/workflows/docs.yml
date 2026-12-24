@@ -21,6 +21,9 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  NO_MKDOCS_2_WARNING: "1"
+
 jobs:
   build:
     runs-on: ubuntu-24.04
@@ -29,9 +32,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Install MkDocs Material
-        run: pip install --no-cache-dir "mkdocs-material>=9.6,<10"
-      - name: Build docs strictly
+      - name: Install MkDocs Material and i18n plugin
+        run: pip install --no-cache-dir "mkdocs-material>=9.6,<10" "mkdocs-static-i18n>=1.2,<2"
+      - name: Build bilingual docs strictly
         run: mkdocs build --strict
       - name: Upload GitHub Pages artifact
         if: github.event_name != 'pull_request'

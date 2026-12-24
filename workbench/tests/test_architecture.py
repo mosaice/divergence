@@ -1,6 +1,6 @@
 """架构约束（fitness tests）。
 
-把 docs/architecture.md 的分层、边界、单一来源、算法契约写成会失败的断言。
+把 docs/zh/contributing/architecture.md 的分层、边界、单一来源、算法契约写成会失败的断言。
 改规则 = 同时改文档和这个文件，并在提交信息里写原因。
 """
 import ast
@@ -135,7 +135,7 @@ def _layer_of(mod):
         return 2
     if top in ORCH:
         return 3
-    raise AssertionError("模块 %r 没有登记分层：请更新 docs/architecture.md 和本测试" % mod)
+    raise AssertionError("模块 %r 没有登记分层：请更新 docs/zh/contributing/architecture.md 和本测试" % mod)
 
 
 class LayeringTest(unittest.TestCase):
@@ -426,15 +426,24 @@ class DocsTest(unittest.TestCase):
         "README.zh-CN.md",
         "LICENSE",
         "AGENTS.md",
-        "docs/architecture.md",
-        "docs/algorithm.md",
-        "docs/self-check.md",
-        "docs/eval.md",
-        "docs/protocol/00-pipeline.md",
-        "docs/protocol/10-index.md",
-        "docs/protocol/20-bundle.md",
-        "docs/protocol/30-judge.md",
-        "docs/protocol/40-snapshot.md",
+        "docs/en/index.md",
+        "docs/en/getting-started.md",
+        "docs/en/benchmarks.md",
+        "docs/en/reference/cli.md",
+        "docs/en/reference/config.md",
+        "docs/en/reference/protocols.md",
+        "docs/en/contributing/architecture.md",
+        "docs/en/contributing/algorithms.md",
+        "docs/en/contributing/quality-gates.md",
+        "docs/zh/index.md",
+        "docs/zh/getting-started.md",
+        "docs/zh/benchmarks.md",
+        "docs/zh/reference/cli.md",
+        "docs/zh/reference/config.md",
+        "docs/zh/reference/protocols.md",
+        "docs/zh/contributing/architecture.md",
+        "docs/zh/contributing/algorithms.md",
+        "docs/zh/contributing/quality-gates.md",
     ]
 
     def test_required_docs_exist(self):
@@ -444,14 +453,16 @@ class DocsTest(unittest.TestCase):
     def test_readme_links_core_docs(self):
         with open(os.path.join(ROOT, "README.md"), encoding="utf-8") as fh:
             readme = fh.read()
-        for needle in ("docs/architecture.md", "docs/algorithm.md", "AGENTS.md",
-                       "docs/protocol/30-judge.md", "README.zh-CN.md", "LICENSE",
-                       "docs/self-check.md"):
+        for needle in ("docs/en/contributing/architecture.md",
+                       "docs/en/contributing/algorithms.md", "AGENTS.md",
+                       "docs/en/reference/protocols.md", "README.zh-CN.md", "LICENSE",
+                       "docs/en/benchmarks.md", "docs/en/getting-started.md"):
             self.assertIn(needle, readme)
         with open(os.path.join(ROOT, "README.zh-CN.md"), encoding="utf-8") as fh:
             zh = fh.read()
-        for needle in ("README.md", "docs/architecture.md", "docs/algorithm.md",
-                       "AGENTS.md", "LICENSE", "docs/self-check.md"):
+        for needle in ("README.md", "docs/zh/contributing/architecture.md",
+                       "docs/zh/contributing/algorithms.md", "AGENTS.md", "LICENSE",
+                       "docs/zh/benchmarks.md", "docs/zh/getting-started.md"):
             self.assertIn(needle, zh)
 
 

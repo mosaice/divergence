@@ -6,7 +6,7 @@ tier:
   full  fast + 全部 Python 验证台单测 + cli smoke（默认：判断不了改动时）
   deep  full + Rust cargo test + dv bench smoke + self_check.py
 
-规则（docs/workflow.md「风险分级」）：
+规则（docs/zh/contributing/quality-gates.md「风险分级」）：
   * 改到 HIGH_RISK 路径        → deep
   * 只改文档（docs/、*.md）     → fast
   * 其他                        → full
@@ -37,7 +37,8 @@ HIGH_RISK = (
     "workbench/src/divergence/",
     # 规则/护栏/门禁自身：改它们必须跑满
     "AGENTS.md",
-    "docs/architecture.md",
+    "docs/en/contributing/architecture.md",
+    "docs/zh/contributing/architecture.md",
     ".github/workflows/",
     ".githooks/",
     "examples/self-check/",
