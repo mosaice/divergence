@@ -13,11 +13,11 @@ All protocol versions and constants are defined once in [`spec/protocol.json`](h
 
 ```text
 .divergence/
-├── index.json                       # Optional prebuilt index pointer
+├── index.json                       # Snapshot archive index (written by dv snapshot)
 ├── eval/
 │   └── labels.jsonl                 # Optional evaluation labels
 ├── snapshots/
-│   └── <YYYYMMDD>-<commit>/         # Immutable archived snapshots
+│   └── <YYYYMMDD>-<sha10>/          # Immutable archived snapshots
 └── work/
     ├── meta.json                    # Scan commit, versions, fingerprint, AST backends
     ├── REVIEW.md                    # Generated read-only rubric (from spec/judge-prompt.md)

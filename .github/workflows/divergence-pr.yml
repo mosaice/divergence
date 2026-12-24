@@ -73,13 +73,11 @@ jobs:
         run: |
           set +e
           ./rust/target/release/dv report \
-            --work \
             --config examples/self-check/polyglot.json \
             --changed "origin/${BASE_REF}" \
             --format pr-md > pr-audit.md
           rc=$?
           ./rust/target/release/dv report \
-            --work \
             --config examples/self-check/polyglot.json \
             --changed "origin/${BASE_REF}" \
             --format json > pr-audit.json
@@ -90,8 +88,11 @@ jobs:
           os.makedirs("pr-audit-bundles", exist_ok=True)
           bdir = os.path.join(".divergence", "work", "40-bundles")
           bjson = os.path.join(bdir, "bundles.json")
+          review_md = os.path.join(".divergence", "work", "REVIEW.md")
           if os.path.isfile(bjson):
               shutil.copy2(bjson, os.path.join("pr-audit-bundles", "bundles.json"))
+          if os.path.isfile(review_md):
+              shutil.copy2(review_md, os.path.join("pr-audit-bundles", "REVIEW.md"))
           for f in forks:
               key = f.get("key") or ""
               if not key:

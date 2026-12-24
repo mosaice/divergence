@@ -148,7 +148,7 @@ pub fn run_with_lang(repo: &Path, cfg: &Config, lang: Lang) -> Vec<CheckRow> {
     if repo.is_dir() {
         match adapters::resolve_names(repo, cfg, None) {
             Ok(names) => {
-                for info in settings::describe_adapters(repo, cfg) {
+                for info in settings::describe_adapters_lang(repo, cfg, lang) {
                     if !names.iter().any(|n| n == info.name) {
                         continue;
                     }
@@ -169,10 +169,19 @@ pub fn run_with_lang(repo: &Path, cfg: &Config, lang: Lang) -> Vec<CheckRow> {
             Err(e) => {
                 let is_auto_empty = (cfg.adapter.name.is_empty() || cfg.adapter.name == "auto")
                     && e.message.contains("未在");
+                let detail = if is_auto_empty {
+                    lang.pick(
+                        "auto detected no supported source files (py/ts/js/rs) under index.include/exclude; check config or pass --index / --adapter",
+                        &e.message,
+                    )
+                    .to_string()
+                } else {
+                    e.message
+                };
                 rows.push(CheckRow {
                     name: "adapter".into(),
                     ok: if is_auto_empty { None } else { Some(false) },
-                    detail: e.message,
+                    detail,
                 });
             }
         }

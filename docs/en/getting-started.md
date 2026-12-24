@@ -52,7 +52,7 @@ Snapshot work
 Candidates 1: unjudged 1
 
 ## unjudged (1)
-  - [unjudged] fieldset:fields:Order#region.,Order#subtotal.;literals:num:0.13,str:CN  66e3d6b2744b15fd
+  - [unjudged] fieldset:fields:Order#region.,Order#subtotal.;literals:num:0.13,str:CN  [numeric_diff(0.08) · ast_skel=1.00]  66e3d6b2744b15fd
       src/rules/cart.ts:3-7:cartTax
       src/rules/checkout.ts:3-7:checkoutTax
       src/rules/invoice.ts:3-7:invoiceTax
@@ -83,12 +83,17 @@ dv report
 
 By default, `index.include` is `[]` (all non-excluded source files are scanned) and common test/build/vendor directories are excluded automatically.
 
+!!! tip "Add `.divergence/` to `.gitignore`"
+    `dv scan` creates `.divergence/work/` (including the binary `index.scip`) inside your project directory. Add `.divergence/` to `.gitignore` so local scans never dirty `git status`.
+
 ## 4. Choose How to Review
 
 - **Local with a Coding Agent (recommended)**: Point Claude Code, Cursor, Codex, or Antigravity at `.divergence/work/REVIEW.md` and `40-bundles/<key>.md`. See [Using with Coding Agents](guides/coding-agents.md).
-- **Unattended CI / API judging**:
+- **Unattended CI / API judging** (`/chat/completions` is appended automatically to `--endpoint`):
 
 === "Local Ollama"
+
+    No `OPENAI_API_KEY` is required for local Ollama:
 
     ```sh
     dv judge \

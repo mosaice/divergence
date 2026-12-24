@@ -55,13 +55,13 @@ $ dv --lang zh report
 候选 1：未判断 1
 
 ## 未判断（1）
-  - [未判断] fieldset:fields:Order#region.,Order#subtotal.;literals:num:0.13,str:CN  66e3d6b2744b15fd
+  - [未判断] fieldset:fields:Order#region.,Order#subtotal.;literals:num:0.13,str:CN  [numeric_diff(0.08) · ast_skel=1.00]  66e3d6b2744b15fd
       src/rules/cart.ts:3-7:cartTax
       src/rules/checkout.ts:3-7:checkoutTax
       src/rules/invoice.ts:3-7:invoiceTax
 
-材料包：.divergence/work/40-bundles/<key>.md
-裁定口径（供人或 Coding Agent 参考）：.divergence/work/REVIEW.md
+材料包: .divergence/work/40-bundles/<key>.md
+裁定口径（供人或 Coding Agent 参考）: .divergence/work/REVIEW.md
 ```
 
 执行 `dv verdict 66e3d6b2744b15fd --verdict fork --consistent no` 录入人工结论后：
@@ -69,11 +69,10 @@ $ dv --lang zh report
 ```console
 $ dv --lang zh report
 快照 work
-提交 6bd349f36d
 候选 1：要处理 1
 
 ## 要处理（1）
-  - [要处理] fieldset:fields:Order#region.,Order#subtotal.;literals:num:0.13,str:CN  66e3d6b2744b15fd
+  - [要处理] fieldset:fields:Order#region.,Order#subtotal.;literals:num:0.13,str:CN  [numeric_diff(0.08) · ast_skel=1.00]  66e3d6b2744b15fd
       src/rules/cart.ts:3-7:cartTax
       src/rules/checkout.ts:3-7:checkoutTax
       src/rules/invoice.ts:3-7:invoiceTax

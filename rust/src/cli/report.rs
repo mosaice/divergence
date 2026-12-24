@@ -6,7 +6,8 @@ use serde_json::json;
 
 use divergence::diff::{
     annotate_baseline, comparability, diff_forks, filter_by_changes, filter_by_files, has_action,
-    parse_unified_diff, render_diff_md, render_diff_text, DiffReport, DEFAULT_MATCH_OVERLAP_MIN,
+    parse_unified_diff, render_diff_md_lang, render_diff_text_lang, DiffReport,
+    DEFAULT_MATCH_OVERLAP_MIN,
 };
 use divergence::i18n::Lang;
 use divergence::protocol;
@@ -68,7 +69,7 @@ fn parse_diff_args(args: &[String]) -> Result<ParsedDiffArgs, String> {
     })
 }
 
-pub fn cmd_diff(args: &[String]) -> ExitCode {
+pub fn cmd_diff(args: &[String], lang: Lang) -> ExitCode {
     let parsed = match parse_diff_args(args) {
         Ok(p) => p,
         Err(e) => {
@@ -125,8 +126,8 @@ pub fn cmd_diff(args: &[String]) -> ExitCode {
         diff: summary,
     };
     match format.as_str() {
-        "text" => print!("{}", render_diff_text(&report)),
-        "md" => print!("{}", render_diff_md(&report)),
+        "text" => print!("{}", render_diff_text_lang(&report, lang)),
+        "md" => print!("{}", render_diff_md_lang(&report, lang)),
         "json" => match serde_json::to_string_pretty(&report) {
             Ok(s) => println!("{s}"),
             Err(e) => {
@@ -280,7 +281,7 @@ pub fn cmd_report(args: &[String], lang: Lang) -> ExitCode {
     match parsed.format.as_str() {
         "text" => print!("{}", render::render_text_lang(&meta, &forks, lang)),
         "md" => print!("{}", render::render_md_lang(&meta, &forks, lang)),
-        "pr-md" => print!("{}", render::render_pr_md(&forks)),
+        "pr-md" => print!("{}", render::render_pr_md_lang(&forks, lang)),
         "json" => match render::render_json(&meta, &forks) {
             Ok(s) => print!("{s}"),
             Err(e) => {

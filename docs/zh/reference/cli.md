@@ -15,7 +15,7 @@
 | 退出码 | 名称 | 含义 |
 |---|---|---|
 | `0` | `OK` | 执行成功，无 `要处理` 项 |
-| `1` | `FINDINGS` | 执行成功，至少存在一条 `要处理` 候选 |
+| `1` | `FINDINGS` | 执行成功，至少存在一条 `要处理` 候选（仅 `report`、`diff`、`judge` 会返回 `1`，`scan` 不会） |
 | `2` | `USAGE` | 参数错误、配置校验失败、未知字段或算法契约违例 |
 | `3` | `MISSING` | 缺少外部工具（例如 SCIP 索引器） |
 | `4` | `JUDGE_FAIL` | 模型端点调用失败或重试后返回仍不合规 |
@@ -82,7 +82,7 @@ dv verdict <cid|key> [--repo <dir>] [--config <file>] [--feedback <path>]
 
 ### `dv snapshot`
 
-将当前工作状态冻结至 `.divergence/snapshots/<YYYYMMDD>-<commit>/`。若扫描提交与 `HEAD` 不一致，默认拒绝（需 `--force`）。
+将当前工作状态冻结至 `.divergence/snapshots/<YYYYMMDD>-<sha10>/`。若扫描提交与 `HEAD` 不一致，默认拒绝（需 `--force`）。
 
 ```sh
 dv snapshot [--repo <dir>] [--config <file>] [--feedback <path>] [--force] [--json]
@@ -108,13 +108,13 @@ dv diff <A> <B> [--repo <dir>] [--config <file>] [--feedback <path>]
 ```console
 $ dv config show
 config: (default)
-fingerprint: ...
-layers: samename@1 (...), fieldset@7 (...)
-merge: overlap@7 (...)
+fingerprint: a7b5363fc210
+layers: samename@1 (ed6208bbfd87), fieldset@7 (015bed1bd34c)
+merge: overlap@7 (d98e5ca73a60)
 adapter.name: auto (node_heap_mb=8192 toolchain=- path=-)
 index.profile: auto
 index.include: []
-index.exclude: [...]
+index.exclude: ["\\.test\\.", "\\.spec\\.", "/__tests__/", "/e2e/", "\\.generated\\.", "\\.d\\.ts$", "/node_modules/", "/dist/", "/target/", "/build/", "/__pycache__/", "/\\.venv/", "/venv/", "/vendor/", "/site/", "(^|/)test_[^/]+\\.py$", "_test\\.(py|go|rs)$", "\\.test-support\\."]
 bundle: context=15 member_lines=120 max_members=16 max_lines=900 types=true limit=0
 judge: endpoint=- model=- api_key_env=OPENAI_API_KEY parallel=4 timeout_sec=120 retries=1
 ledger.feedback_path: (default)

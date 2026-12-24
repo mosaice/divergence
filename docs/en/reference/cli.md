@@ -15,7 +15,7 @@ Every command supports `--help` / `-h` and accepts `--flag=value` syntax.
 | Code | Name | Meaning |
 |---|---|---|
 | `0` | `OK` | Success, no `action` items requiring attention |
-| `1` | `FINDINGS` | Success, at least one candidate is in `action` state |
+| `1` | `FINDINGS` | Success, at least one candidate is in `action` state (`report`, `diff`, and `judge` only — `scan` does not exit `1`) |
 | `2` | `USAGE` | Invalid flags, config error, unknown field, or algorithm contract violation |
 | `3` | `MISSING` | Missing required external tool (e.g., SCIP indexer) |
 | `4` | `JUDGE_FAIL` | LLM endpoint failure or invalid reply after retries |
@@ -82,7 +82,7 @@ dv verdict <cid|key> [--repo <dir>] [--config <file>] [--feedback <path>]
 
 ### `dv snapshot`
 
-Freeze the current working state into `.divergence/snapshots/<YYYYMMDD>-<commit>/`. Fails if scanned commit != `HEAD` unless `--force` is passed.
+Freeze the current working state into `.divergence/snapshots/<YYYYMMDD>-<sha10>/`. Fails if scanned commit != `HEAD` unless `--force` is passed.
 
 ```sh
 dv snapshot [--repo <dir>] [--config <file>] [--feedback <path>] [--force] [--json]
@@ -108,13 +108,13 @@ Print the active config file path, fingerprint, algorithms, `index.include`/`exc
 ```console
 $ dv config show
 config: (default)
-fingerprint: ...
-layers: samename@1 (...), fieldset@7 (...)
-merge: overlap@7 (...)
+fingerprint: a7b5363fc210
+layers: samename@1 (ed6208bbfd87), fieldset@7 (015bed1bd34c)
+merge: overlap@7 (d98e5ca73a60)
 adapter.name: auto (node_heap_mb=8192 toolchain=- path=-)
 index.profile: auto
 index.include: []
-index.exclude: [...]
+index.exclude: ["\\.test\\.", "\\.spec\\.", "/__tests__/", "/e2e/", "\\.generated\\.", "\\.d\\.ts$", "/node_modules/", "/dist/", "/target/", "/build/", "/__pycache__/", "/\\.venv/", "/venv/", "/vendor/", "/site/", "(^|/)test_[^/]+\\.py$", "_test\\.(py|go|rs)$", "\\.test-support\\."]
 bundle: context=15 member_lines=120 max_members=16 max_lines=900 types=true limit=0
 judge: endpoint=- model=- api_key_env=OPENAI_API_KEY parallel=4 timeout_sec=120 retries=1
 ledger.feedback_path: (default)
@@ -125,11 +125,11 @@ ledger.feedback_path: (default)
 List registered layer and merge algorithms with their versions and implementation revisions.
 
 ```console
-$ dv layers
-[layer] samename@1 (ed6208bbfd87) — 同名顶层定义（跨文件）
-[layer] fieldset@7 (015bed1bd34c) — 同字段 + 字面量 + AST 规则门控 + SCIP 继承软信号
-[layer] ast_shape@1 (4577d1a51abe) — 归一化 AST 2-gram 结构骨架（opt-in，抗全改名）
-[merge] overlap@7 (d98e5ca73a60) — cluster 级 complete-link 跨层合并（Jaccard）
+$ dv --lang en layers
+[layer] samename@1 (ed6208bbfd87) — Same top-level definition name across files
+[layer] fieldset@7 (015bed1bd34c) — Shared fields + literals + AST rule gate + SCIP inheritance signal
+[layer] ast_shape@1 (4577d1a51abe) — Normalized AST 2-gram skeleton (opt-in, rename-resistant)
+[merge] overlap@7 (d98e5ca73a60) — Cluster-level complete-link cross-layer merge (Jaccard)
 ```
 
 ### `dv adapters`
@@ -137,11 +137,11 @@ $ dv layers
 Show available SCIP index adapters and their detected tool versions.
 
 ```console
-$ dv adapters
-scip-typescript  OK      scip-typescript=0.6.2  — TS/JS 索引器（直接产出 index.scip）
-scip-python      OK      scip-python=0.6.8  — Python 索引器（直接产出 index.scip）
-scip-rust        OK      rust-analyzer=rust-analyzer 1.100.1 (20ddd0171 2026-11-25)  — Rust 索引器（rust-analyzer scip）
-prebuilt         MISSING 找不到 ./index.scip  — 复用现成二进制 index.scip
+$ dv --lang en adapters
+scip-typescript  OK      scip-typescript=0.6.2  — TS/JS indexer (outputs binary index.scip)
+scip-python      OK      scip-python=0.6.8  — Python indexer (outputs binary index.scip)
+scip-rust        OK      rust-analyzer=rust-analyzer 1.100.1 (20ddd0171 2026-11-25)  — Rust indexer (rust-analyzer scip)
+prebuilt         MISSING not found: ./index.scip  — Reuse an existing binary index.scip
 ```
 
 ### `dv eval`

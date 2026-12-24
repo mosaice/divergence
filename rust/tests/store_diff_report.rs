@@ -220,8 +220,12 @@ fn assert_bare_report_signpost(repo_s: &str) {
     let (rc, rep_pr, err) = run_dv(&["report", "--repo", repo_s, "--format", "pr-md"]);
     assert_eq!(rc, 0, "stderr: {err}");
     assert!(
-        !rep_pr.contains("REVIEW.md"),
-        "pr-md must not leak local REVIEW.md path: {rep_pr}"
+        rep_pr.contains("REVIEW.md"),
+        "pr-md should include artifact review handoff: {rep_pr}"
+    );
+    assert!(
+        !rep_pr.contains(repo_s),
+        "pr-md must not leak local absolute host path: {rep_pr}"
     );
     let (rc, rep_raw_json, err) = run_dv(&["report", "--repo", repo_s, "--format", "json"]);
     assert_eq!(rc, 0, "stderr: {err}");

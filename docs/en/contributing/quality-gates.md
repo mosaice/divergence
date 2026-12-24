@@ -8,7 +8,7 @@ Every change passes through the same tiered checks locally and in GitHub Actions
 |---|---|---|
 | `ci.yml` | PRs & pushes to `main` | Runs Rust fmt/clippy/test/release build unconditionally; runs Python workbench jobs when `workbench/`, `spec/`, `fixtures/`, `scripts/`, docs, or CI files change |
 | `divergence-pr.yml` | PRs | Dogfoods the compiled Rust `dv` binary against this repository (`examples/self-check/polyglot.json`) |
-| `release.yml` | Push to `main` touching `rust/Cargo.toml` | Scheme A automated 5-platform release (`macOS ARM64/x86_64`, `Linux x86_64/ARM64`, `Windows x86_64`) + `SHA256SUMS` |
+| `release.yml` | Push to `main` (and manual `workflow_dispatch`) | Scheme A automated 5-platform release (`macOS ARM64/x86_64`, `Linux x86_64/ARM64`, `Windows x86_64`) + `SHA256SUMS` whenever `rust/Cargo.toml` matches `CHANGELOG.md` and tag `vX.Y.Z` does not exist yet |
 | `docs.yml` | Changes to `docs/**` or `mkdocs.yml` | Strict bilingual `mkdocs build --strict` and deploy to GitHub Pages |
 
 ## Local Hooks

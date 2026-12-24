@@ -8,14 +8,15 @@ Repository architecture, CLI polish, and bilingual product documentation release
 
 ### Added
 
-- **Bilingual CLI (`--lang en|zh`, `DV_LANG`, locale auto-detect)**: English and Simplified Chinese output across usage, all 12 subcommands, `dv doctor`, `dv report`, and error messages.
+- **Bilingual CLI (`--lang en|zh`, `DV_LANG`, locale auto-detect)**: English and Simplified Chinese output across `--help`, all 12 subcommands' outputs, `dv doctor`, and `dv report`.
 - **Bilingual product documentation site**: rebuilt with `mkdocs-material` + `mkdocs-static-i18n` (`/` in English, `/zh/` in Simplified Chinese) featuring real terminal outputs, complete CLI & `divergence.json` references, copy-paste GitHub Actions PR Audit guide, Troubleshooting, and honest Benchmarks & Limitations.
 - **Strict config validation**: `#[serde(deny_unknown_fields)]` across all `divergence.json` structs fails fast on typos (exit code `2`).
 - **Rust architecture guardrails**: added `rust/tests/architecture.rs` enforcing zero reverse dependency on `workbench/`, network isolation, `.divergence` path isolation, and CLI-only stdout/exit; upgraded crate lints to `#![deny(clippy::unwrap_used, clippy::expect_used, clippy::print_stdout, clippy::print_stderr)]`.
-- **Agent-ready review rubric**: `dv scan` now emits `.divergence/work/REVIEW.md` derived from the compiled-in `spec/judge-prompt.md` (`dv judge` keeps reading the frozen compiled-in prompt), `dv report` appends a 2-line signpost in `text`/`md` work mode when unjudged candidates exist (never in `json`/`pr-md`), and added reusable `skills/divergence/SKILL.md` + bilingual Coding Agent guides.
+- **Agent-ready review rubric**: `dv scan` now emits `.divergence/work/REVIEW.md` derived from the compiled-in `spec/judge-prompt.md` (`dv judge` keeps reading the frozen compiled-in prompt), `dv report` appends a 2-line signpost in `text`/`md` work mode when unjudged candidates exist (never in `json`), while `pr-md` scan-only mode appends a collapsible human/Coding Agent review handoff pointing to artifact `REVIEW.md` and `40-bundles/<key>.md`, and added reusable `skills/divergence/SKILL.md` + bilingual Coding Agent guides.
 
 ### Changed
 
+- **Unified report ranking & signal badges**: `dv report` (`text`, `md`, and `pr-md`) now shares the same risk-priority ordering (`numeric_diff` first, `producer_consumer` demoted) and displays deterministic signal badges (`[numeric_diff(...) · ast_skel=...]`).
 - **Zero-config scan defaults**: changed default `index.include` to `[]` (synced across Rust & Python workbench) and expanded default `index.exclude` (`/build/`, `/__pycache__/`, `/.venv/`, `/venv/`, `/vendor/`, `/site/`, `test_*.py`, `*_test.(py|go|rs)`); `dv scan` now emits a warning when indexed docs yield `0` kept units.
 - **Zero-ceremony CLI UX**: bare `dv report` now defaults to the latest `work/` scan even after a snapshot exists (use `--snapshot <name>` for archives); `dv --help` is grouped into 3 tiers (Core / Optional Ledger / Diagnostics & Maintenance); `dv config show` displays the loaded config path, `index.exclude`, and full effective settings.
 - **Rust-First repository layout**: promoted `spec/` and `fixtures/` to repo root, isolated the Python algorithm workbench under `workbench/`, and pruned ~17k lines of legacy experiment dumps and obsolete workflows.

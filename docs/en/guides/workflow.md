@@ -50,10 +50,11 @@ Human verdicts are keyed by `key` and survive re-scans and prompt updates.
 
 ## Snapshots & Comparing Two Commits
 
-Freeze the current working state into `.divergence/snapshots/<YYYYMMDD>-<commit>/`:
+Freeze the current working state into `.divergence/snapshots/<YYYYMMDD>-<sha10>/`:
 
-```sh
-dv snapshot
+```console
+$ dv snapshot
+Saved snapshot 20261224-a1b2c3d4e5 (candidates 1, stale 0, forced=false)
 ```
 
 `dv snapshot` refuses to run if the scanned commit does not match `HEAD` (pass `--force` only when intentionally overriding).
@@ -61,7 +62,7 @@ dv snapshot
 Compare any two archived snapshots by snapshot name or commit prefix:
 
 ```sh
-dv diff 20261224-a1b2c3d 20261224-e4f5g6h --format md
+dv diff 20261224-a1b2c3d4e5 20261224-0f9e8d7c6b --format md
 ```
 
 Before pairing candidates across two snapshots, `dv diff` checks comparability:

@@ -34,6 +34,8 @@ curl -fsSL https://raw.githubusercontent.com/mosaice/divergence/main/scripts/ins
 dv --version
 ```
 
+默认安装到 `~/.local/bin`（可用 `DV_INSTALL_DIR` 覆盖），如未在 `PATH` 中请自行加入。
+
 **Windows / 手动下载**
 
 前往 [GitHub Releases 最新版本](https://github.com/mosaice/divergence/releases/latest) 下载对应平台压缩包与 `SHA256SUMS`：
@@ -76,7 +78,7 @@ dv report --changed origin/main --format pr-md
 ```
 
 可用 `--lang en` / `--lang zh`（或 `DV_LANG=en|zh`）切换输出语言。
-暂未安装索引器？可直接进 [`examples/shop`](examples/shop) 离线体验：`dv scan --index index.scip && dv report`（无需 `git init`）。运行 `dv --help` 查看分层命令。
+暂未安装索引器？可直接离线体验：`cd examples/shop && dv scan --index index.scip && dv report`（无需 `git init`）。运行 `dv --help` 查看分层命令。
 
 ## 局限
 

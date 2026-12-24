@@ -67,7 +67,7 @@ pub fn cmd_doctor(args: &[String], lang: Lang) -> ExitCode {
     }
 }
 
-pub fn cmd_eval(args: &[String]) -> ExitCode {
+pub fn cmd_eval(args: &[String], lang: Lang) -> ExitCode {
     let mut repo = PathBuf::from(".");
     let mut config_path = None;
     let mut snapshot = None;
@@ -169,7 +169,7 @@ pub fn cmd_eval(args: &[String]) -> ExitCode {
             }
         }
     } else {
-        print!("{}", eval::render_text(&report));
+        print!("{}", eval::render_text_lang(&report, lang));
     }
     exit_code("ok")
 }
@@ -238,7 +238,7 @@ fn parse_bench_args(args: &[String]) -> Result<ParsedBenchArgs, String> {
     Ok(out)
 }
 
-pub fn cmd_bench(args: &[String]) -> ExitCode {
+pub fn cmd_bench(args: &[String], lang: Lang) -> ExitCode {
     let parsed = match parse_bench_args(args) {
         Ok(p) => p,
         Err(e) => {
@@ -295,7 +295,7 @@ pub fn cmd_bench(args: &[String]) -> ExitCode {
     if parsed.as_json {
         print!("{json_txt}");
     } else {
-        print!("{}", bench::render_text(&report));
+        print!("{}", bench::render_text_lang(&report, lang));
     }
     exit_code("ok")
 }

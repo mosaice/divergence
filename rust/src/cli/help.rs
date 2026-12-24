@@ -87,7 +87,7 @@ Usage:
 Examples:
   dv report
   dv report --changed origin/main --format pr-md
-  dv report --snapshot 20261224-a1b2c3d --format json"
+  dv report --snapshot 20261224-a1b2c3d4e5 --format json"
         }
         "config" => {
             "dv config — Inspect merged configuration and fingerprint (read-only)
@@ -234,7 +234,7 @@ fn subcommand_help_zh(cmd: &str) -> Option<&'static str> {
 示例：
   dv report
   dv report --changed origin/main --format pr-md   # 生成 PR 增量审计评论
-  dv report --snapshot 20261224-a1b2c3d --format json"
+  dv report --snapshot 20261224-a1b2c3d4e5 --format json"
         }
         "config" => {
             "dv config — 查看合并后的生效配置与口径指纹（只读）

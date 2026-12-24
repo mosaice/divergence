@@ -14,6 +14,7 @@ use crate::algo::{ast_shape, fieldset, samename, Group};
 use crate::ast_engine::AstCache;
 use crate::config::Config;
 use crate::dataset::{Dataset, FileId, SamenameEntry, SymId, Unit, UnitId};
+use crate::i18n::Lang;
 use crate::layout::Layout;
 use crate::model::parse_member;
 use crate::store;
@@ -381,24 +382,45 @@ pub fn run(
     })
 }
 
-pub fn render_text(rep: &BenchReport) -> String {
-    let mut lines = vec![format!(
-        "bench（seed={}，采样 {} 个单元，每层 5 种变异族）",
-        rep.seed, rep.units_sampled
-    )];
+pub fn render_text_lang(rep: &BenchReport, lang: Lang) -> String {
+    let mut lines = vec![if lang.is_zh() {
+        format!(
+            "bench（seed={}，采样 {} 个单元，每层 5 种变异族）",
+            rep.seed, rep.units_sampled
+        )
+    } else {
+        format!(
+            "bench (seed={}, sampled {} units, 5 mutation variants per layer)",
+            rep.seed, rep.units_sampled
+        )
+    }];
     for (label, r) in &rep.recall {
         let parts: Vec<String> = r
             .by_variant
             .iter()
             .map(|(k, v)| format!("{k}={v:.4}"))
             .collect();
-        lines.push(format!(
-            "  {label}: overall={:.4}（{}/{}） {}",
-            r.overall,
-            r.hits,
-            r.total,
-            parts.join(" ")
-        ));
+        lines.push(if lang.is_zh() {
+            format!(
+                "  {label}: overall={:.4}（{}/{}） {}",
+                r.overall,
+                r.hits,
+                r.total,
+                parts.join(" ")
+            )
+        } else {
+            format!(
+                "  {label}: overall={:.4} ({}/{}) {}",
+                r.overall,
+                r.hits,
+                r.total,
+                parts.join(" ")
+            )
+        });
     }
     lines.join("\n") + "\n"
+}
+
+pub fn render_text(rep: &BenchReport) -> String {
+    render_text_lang(rep, Lang::Zh)
 }

@@ -2,70 +2,109 @@
 
 In pull requests, reviewing only changed files misses duplicate rules elsewhere in the repository. `divergence` solves this by running a **full-repository index** while filtering output to only candidates whose member ranges intersect your PR diff.
 
-## Two Modes
+`dv report --format pr-md` automatically adapts to what is present:
 
-- **No-LLM mode (zero API cost)**: `dv scan` + `dv report --changed origin/<base> --format pr-md`. Outputs compact tables of touched candidates, deterministic signals (`numeric_diff`, `same_base_impl`, `ast_skel_sim`), and automatically folds producer-consumer (`write → read`) pairs so reviewers can triage quickly.
-- **LLM Judge mode (advisory `shadow` mode)**: Adds `dv judge --changed origin/<base>` before rendering `pr-md`. Only PR-intersecting candidates are sent to the model. Keep it advisory until you calibrate precision on your codebase.
+- **No LLM configured (recommended starting point)**: outputs compact tables of touched candidates, deterministic signals (`numeric_diff`, `same_base_impl`, `ast_skel_sim`), and automatically folds producer-consumer (`write → read`) pairs.
+- **With optional `dv judge` (advisory `shadow` mode)**: automatically upgrades the same `pr-md` comment to include LLM verdicts and impact notes. Keep it advisory until you calibrate precision on your codebase.
 
-## GitHub Actions Workflow
+## GitHub Actions Workflow Template
 
-Save the following as `.github/workflows/divergence-pr.yml` in your repository. Remove the indexer install steps you don't need.
+Save the workflow below as `.github/workflows/divergence-pr.yml` in your repository. Keep only the indexer install steps your repository uses.
 
-```yaml
-name: divergence PR audit
+=== "Scan + Report (No LLM, recommended)"
 
-on:
-  pull_request:
-    types: [opened, synchronize, reopened]
+    Zero API cost, no secrets, and skips posting a comment when 0 candidates match:
 
-permissions:
-  contents: read
-  pull-requests: write
+    ```yaml
+    name: divergence PR audit
 
-jobs:
-  audit:
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
+    on:
+      pull_request:
+        types: [opened, synchronize, reopened]
 
-      - name: Install dv
-        run: |
-          curl -fsSL https://raw.githubusercontent.com/mosaice/divergence/main/scripts/install.sh | sh
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+    permissions:
+      contents: read
+      pull-requests: write
 
-      # Keep only the indexers for your repo's languages:
-      - name: Install SCIP indexers
-        run: |
-          rustup component add rust-analyzer
-          # npm install -g @sourcegraph/scip-python @sourcegraph/scip-typescript
+    jobs:
+      audit:
+        runs-on: ubuntu-24.04
+        steps:
+          - uses: actions/checkout@v4
+            with:
+              fetch-depth: 0
 
-      - name: Scan full repository
-        run: dv scan --repo .
+          - name: Install dv
+            run: |
+              curl -fsSL https://raw.githubusercontent.com/mosaice/divergence/main/scripts/install.sh | sh
+              echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
-      - name: Judge PR-scoped candidates (optional)
-        if: ${{ env.OPENAI_API_KEY != '' }}
-        env:
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-        run: |
-          dv judge --repo . \
-            --changed "origin/${{ github.base_ref }}" \
-            --endpoint https://api.openai.com/v1 \
-            --model gpt-4o-mini || true
+          # Keep only the indexers for your repo's languages:
+          - name: Install SCIP indexers
+            run: |
+              rustup component add rust-analyzer
+              # npm install -g @sourcegraph/scip-python @sourcegraph/scip-typescript
 
-      - name: Render PR Markdown report
-        run: |
-          dv report --repo . \
-            --changed "origin/${{ github.base_ref }}" \
-            --format pr-md > /tmp/dv-pr.md || true
+          - name: Scan full repository
+            run: dv scan --repo .
 
-      - name: Post sticky PR comment
-        uses: marocchino/sticky-pull-request-comment@v2
-        with:
-          header: divergence-pr-audit
-          path: /tmp/dv-pr.md
-```
+          - name: Render PR Markdown report
+            id: report
+            run: |
+              rc=0
+              dv report --repo . \
+                --changed "origin/${{ github.base_ref }}" \
+                --format pr-md > /tmp/dv-pr.md || rc=$?
+              [ "$rc" -eq 0 ] || [ "$rc" -eq 1 ] || exit "$rc"
+              matched=$(dv report --repo . --changed "origin/${{ github.base_ref }}" --format json | jq '.forks | length')
+              echo "matched=${matched}" >> "$GITHUB_OUTPUT"
+
+          - name: Post sticky PR comment
+            if: ${{ steps.report.outputs.matched != '0' }}
+            uses: marocchino/sticky-pull-request-comment@v2
+            with:
+              header: divergence-pr-audit
+              path: /tmp/dv-pr.md
+    ```
+
+=== "With Optional LLM Judge"
+
+    Insert one `dv judge` step between `dv scan` and `dv report`, configured via repository variables (`DV_JUDGE_ENDPOINT`, `DV_JUDGE_MODEL`) and secret (`OPENAI_API_KEY`). `dv report --format pr-md` upgrades automatically:
+
+    ```yaml
+          - name: Scan full repository
+            run: dv scan --repo .
+
+          - name: Judge PR-scoped candidates (optional)
+            if: ${{ vars.DV_JUDGE_ENDPOINT != '' && vars.DV_JUDGE_MODEL != '' }}
+            env:
+              OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+            run: |
+              rc=0
+              dv judge --repo . \
+                --changed "origin/${{ github.base_ref }}" \
+                --endpoint "${{ vars.DV_JUDGE_ENDPOINT }}" \
+                --model "${{ vars.DV_JUDGE_MODEL }}" || rc=$?
+              [ "$rc" -eq 0 ] || [ "$rc" -eq 1 ] || exit "$rc"
+
+          - name: Render PR Markdown report
+            id: report
+            run: |
+              rc=0
+              dv report --repo . \
+                --changed "origin/${{ github.base_ref }}" \
+                --format pr-md > /tmp/dv-pr.md || rc=$?
+              [ "$rc" -eq 0 ] || [ "$rc" -eq 1 ] || exit "$rc"
+              matched=$(dv report --repo . --changed "origin/${{ github.base_ref }}" --format json | jq '.forks | length')
+              echo "matched=${matched}" >> "$GITHUB_OUTPUT"
+
+          - name: Post sticky PR comment
+            if: ${{ steps.report.outputs.matched != '0' }}
+            uses: marocchino/sticky-pull-request-comment@v2
+            with:
+              header: divergence-pr-audit
+              path: /tmp/dv-pr.md
+    ```
 
 ## Muting Confirmed Non-Forks
 

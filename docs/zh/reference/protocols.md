@@ -13,11 +13,11 @@
 
 ```text
 .divergence/
-├── index.json                       # 可选的预置索引指针
+├── index.json                       # 快照存档索引（由 dv snapshot 写入）
 ├── eval/
 │   └── labels.jsonl                 # 可选的评估标注文件
 ├── snapshots/
-│   └── <YYYYMMDD>-<commit>/         # 不可变的已存档快照
+│   └── <YYYYMMDD>-<sha10>/          # 不可变的已存档快照
 └── work/
     ├── meta.json                    # 扫描提交、版本、口径指纹、AST 后端
     ├── REVIEW.md                    # 派生的只读裁定口径（源自 spec/judge-prompt.md）
@@ -27,7 +27,7 @@
     ├── 20-layers/
     │   └── <name>@<version>/        # 各层分组与诊断信息
     ├── 30-candidates/
-    │   ├── candidates.jsonl         # 合并排序后的候选（key 稳定）
+    │   ├── candidates.jsonl         # 合并排序后的候选（key 不随 cid 漂移）
     │   └── candidates.tsv
     ├── 40-bundles/
     │   ├── bundles.json             # key -> bundle_sha 映射

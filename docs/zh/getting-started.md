@@ -50,13 +50,13 @@ dv scan: adapter=prebuilt docs=5 units=4 candidates=1 bundles=1 total=6ms (index
 候选 1：未判断 1
 
 ## 未判断（1）
-  - [未判断] fieldset:fields:Order#region.,Order#subtotal.;literals:num:0.13,str:CN  66e3d6b2744b15fd
+  - [未判断] fieldset:fields:Order#region.,Order#subtotal.;literals:num:0.13,str:CN  [numeric_diff(0.08) · ast_skel=1.00]  66e3d6b2744b15fd
       src/rules/cart.ts:3-7:cartTax
       src/rules/checkout.ts:3-7:checkoutTax
       src/rules/invoice.ts:3-7:invoiceTax
 
-材料包：.divergence/work/40-bundles/<key>.md
-裁定口径（供人或 Coding Agent 参考）：.divergence/work/REVIEW.md
+材料包: .divergence/work/40-bundles/<key>.md
+裁定口径（供人或 Coding Agent 参考）: .divergence/work/REVIEW.md
 ```
 
 直接打开 `.divergence/work/40-bundles/66e3d6b2744b15fd.md`（或连同 `.divergence/work/REVIEW.md` 交给你的 Coding Agent），一眼就能看到 `cartTax`/`invoiceTax` 的 `0.08` 与 `checkoutTax` 的 `0.13` 分歧。
@@ -81,12 +81,17 @@ dv report
 
 默认 `index.include` 为 `[]`（扫描全部非排除源码文件），常见测试/构建/依赖目录已自动排除。
 
+!!! tip "将 `.divergence/` 加入 `.gitignore`"
+    `dv scan` 会在项目根目录生成 `.divergence/work/`（含二进制 `index.scip`）。建议将 `.divergence/` 加入 `.gitignore`，避免本地扫描弄脏 `git status`。
+
 ## 4. 选择评审方式
 
 - **本地配合 Coding Agent（推荐）**：让 Claude Code、Cursor、Codex 或 Antigravity 读取 `.divergence/work/REVIEW.md` 与 `40-bundles/<key>.md`。详见[配合 Coding Agent 使用](guides/coding-agents.md)。
-- **无人值守 CI / 调用 HTTP 接口**：
+- **无人值守 CI / 调用 HTTP 接口**（`--endpoint` 会自动拼接 `/chat/completions`）：
 
 === "本地 Ollama"
+
+    本地 Ollama 无需设置 `OPENAI_API_KEY`：
 
     ```sh
     dv judge \

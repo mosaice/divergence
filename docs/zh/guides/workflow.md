@@ -50,10 +50,11 @@ dv verdict 66e3d6b2744b15fd --clear
 
 ## 快照与两期对比
 
-把当前工作状态冻结到 `.divergence/snapshots/<YYYYMMDD>-<commit>/`：
+把当前工作状态冻结到 `.divergence/snapshots/<YYYYMMDD>-<sha10>/`：
 
-```sh
-dv snapshot
+```console
+$ dv snapshot
+已存档快照 20261224-a1b2c3d4e5（候选 1，stale 0，forced=false）
 ```
 
 如果扫描时的提交与当前 `HEAD` 不一致，`dv snapshot` 会拒绝写入（除非显式传 `--force`）。
@@ -61,7 +62,7 @@ dv snapshot
 用**实际快照名或提交前缀**对比任意两期快照：
 
 ```sh
-dv diff 20261224-a1b2c3d 20261224-e4f5g6h --format md
+dv diff 20261224-a1b2c3d4e5 20261224-0f9e8d7c6b --format md
 ```
 
 对比前，`dv diff` 会先检查可比性：

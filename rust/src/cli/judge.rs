@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 use std::process::ExitCode;
 
+use divergence::i18n::Lang;
 use divergence::judge::run::{run_judge, JudgeOptions};
 
 use super::{exit_code, load_cfg_and_layout, next_arg, split_csv};
@@ -81,7 +82,7 @@ fn parse_judge_args(args: &[String]) -> Result<ParsedJudgeArgs, String> {
     Ok(out)
 }
 
-pub fn cmd_judge(args: &[String]) -> ExitCode {
+pub fn cmd_judge(args: &[String], lang: Lang) -> ExitCode {
     let parsed = match parse_judge_args(args) {
         Ok(p) => p,
         Err(e) => {
@@ -116,17 +117,38 @@ pub fn cmd_judge(args: &[String]) -> ExitCode {
             } else if parsed.quiet {
                 // suppress stdout summary in quiet mode
             } else if summary.dry_run {
+                if lang.is_zh() {
+                    println!(
+                        "dv judge (dry-run): 总计 {} · 待判 {} · 缓存跳过 {} · 人工跳过 {} · 无材料包 {}",
+                        summary.total,
+                        summary.todo,
+                        summary.skipped_cached,
+                        summary.skipped_human,
+                        summary.missing
+                    );
+                } else {
+                    println!(
+                        "dv judge (dry-run): total {} · todo {} · cached {} · human-skipped {} · missing-bundle {}",
+                        summary.total,
+                        summary.todo,
+                        summary.skipped_cached,
+                        summary.skipped_human,
+                        summary.missing
+                    );
+                }
+            } else if lang.is_zh() {
                 println!(
-                    "dv judge (dry-run): 总计 {} · 待判 {} · 缓存跳过 {} · 人工跳过 {} · 无材料包 {}",
-                    summary.total,
+                    "dv judge: 待判 {} · 成功 {} · 失败 {} · 缓存跳过 {} · 人工跳过 {} · 无材料包 {}",
                     summary.todo,
+                    summary.ok,
+                    summary.failed,
                     summary.skipped_cached,
                     summary.skipped_human,
                     summary.missing
                 );
             } else {
                 println!(
-                    "dv judge: 待判 {} · 成功 {} · 失败 {} · 缓存跳过 {} · 人工跳过 {} · 无材料包 {}",
+                    "dv judge: todo {} · ok {} · failed {} · cached {} · human-skipped {} · missing-bundle {}",
                     summary.todo,
                     summary.ok,
                     summary.failed,
