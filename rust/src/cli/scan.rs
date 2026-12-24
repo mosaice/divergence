@@ -145,11 +145,17 @@ pub fn cmd_scan(args: &[String], lang: Lang) -> ExitCode {
                     summary.timings.bundles_ms,
                 );
                 for w in &summary.warnings {
-                    if lang.is_zh() && summary.docs > 0 && summary.units == 0 {
+                    if lang.is_zh()
+                        && w.starts_with("indexed ")
+                        && summary.docs > 0
+                        && summary.units == 0
+                    {
                         eprintln!(
                             "dv scan: 警告：已索引 {} 个文档但保留了 0 个单元（请运行 `dv config show` 检查 index.include / index.exclude）",
                             summary.docs
                         );
+                    } else if lang.is_zh() {
+                        eprintln!("dv scan: 警告：{w}");
                     } else {
                         eprintln!("dv scan: warning: {w}");
                     }

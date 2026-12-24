@@ -101,10 +101,18 @@ pub fn git(repo: &Path, args: &[&str]) -> Result<String, StoreError> {
         .map_err(|e| StoreError(format!("调用 git 失败：{e}")))?;
     if !out.status.success() {
         let stderr = String::from_utf8_lossy(&out.stderr);
+        let trimmed = stderr.trim();
+        if trimmed
+            .to_ascii_lowercase()
+            .contains("not a git repository")
+        {
+            return Err(StoreError(
+                "not a git repository (required only for snapshot and --changed; use `dv report` or `--files` for non-git workflows)".to_string(),
+            ));
+        }
         return Err(StoreError(format!(
-            "git {} 失败：{}",
-            args.join(" "),
-            stderr.trim()
+            "git {} 失败：{trimmed}",
+            args.join(" ")
         )));
     }
     Ok(String::from_utf8_lossy(&out.stdout).to_string())

@@ -50,7 +50,7 @@ class ScipPython(Adapter):
         t0 = time.time()
         scip_file = os.path.join(out_dir, "index.scip")
         project_name = os.path.basename(os.path.abspath(repo)) or "project"
-        cmd = [idx, "index", "--output", scip_file, "--project-name=" + project_name]
+        cmd = [idx, "index", "--output", scip_file, "--project-name=" + project_name, "--project-version=0.0.0"]
         run_tool(cmd, repo, node_env(cfg), log, timeout=7200)
         if not os.path.exists(scip_file):
             raise AdapterError("scip-python 没有产出 %s" % scip_file)

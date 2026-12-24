@@ -120,7 +120,7 @@ jobs:
       - name: Build release binary (cross)
         if: ${{ matrix.cross }}
         run: cargo build --release --target "${{ matrix.target }}" --manifest-path rust/Cargo.toml --locked
-      - name: Smoke test and package (Unix)
+      - name: Smoke test packaged archive (Unix)
         if: runner.os != 'Windows'
         shell: bash
         env:
@@ -128,21 +128,30 @@ jobs:
           BIN: ${{ matrix.bin }}
           CROSS: ${{ matrix.cross }}
         run: |
+          mkdir -p stage dist
           if [ "$CROSS" = "true" ]; then
             BIN_PATH="./rust/target/${TARGET}/release/${BIN}"
             file "$BIN_PATH"
             file "$BIN_PATH" | grep -qi "arm64"
+            cp "$BIN_PATH" LICENSE README.md stage/
+            tar -czf "dist/dv-${TARGET}.tar.gz" -C stage .
           else
             BIN_PATH="./rust/target/release/${BIN}"
-            "$BIN_PATH" --version
-            "$BIN_PATH" --help >/dev/null
-            "$BIN_PATH" scan --help >/dev/null
+            cp "$BIN_PATH" LICENSE README.md stage/
+            tar -czf "dist/dv-${TARGET}.tar.gz" -C stage .
+            # Smoke-test the EXTRACTED release archive binary, not the build target dir
+            EXT="$(mktemp -d)"
+            SHOP="$(mktemp -d)/shop"
+            tar -xzf "dist/dv-${TARGET}.tar.gz" -C "$EXT"
+            "$EXT/$BIN" --version
+            "$EXT/$BIN" --lang en doctor --json >/dev/null
+            cp -R examples/shop "$SHOP"
+            "$EXT/$BIN" --lang en scan --repo "$SHOP" --index "$SHOP/index.scip" --quiet
+            "$EXT/$BIN" --lang en report --repo "$SHOP" | grep -q "numeric_diff(0.08)"
+            rm -rf "$EXT" "$(dirname "$SHOP")"
           fi
-          mkdir -p stage dist
-          cp "$BIN_PATH" LICENSE README.md stage/
-          tar -czf "dist/dv-${TARGET}.tar.gz" -C stage .
           ls -lh dist/
-      - name: Smoke test and package (Windows)
+      - name: Smoke test packaged archive (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
         env:
@@ -150,12 +159,20 @@ jobs:
           BIN: ${{ matrix.bin }}
         run: |
           $binPath = ".\rust\target\release\$env:BIN"
-          & $binPath --version
-          & $binPath --help | Out-Null
-          & $binPath scan --help | Out-Null
           New-Item -ItemType Directory -Force -Path stage, dist | Out-Null
           Copy-Item $binPath, LICENSE, README.md -Destination stage
           Compress-Archive -Path stage\* -DestinationPath "dist\dv-$env:TARGET.zip" -Force
+          # Smoke-test the EXTRACTED release archive binary, not the build target dir
+          $ext = Join-Path $env:RUNNER_TEMP "dv-ext"
+          $shop = Join-Path $env:RUNNER_TEMP "dv-shop"
+          Remove-Item -Recurse -Force $ext, $shop -ErrorAction SilentlyContinue
+          Expand-Archive -Path "dist\dv-$env:TARGET.zip" -DestinationPath $ext -Force
+          & "$ext\$env:BIN" --version
+          & "$ext\$env:BIN" --lang en doctor --json | Out-Null
+          Copy-Item -Recurse "examples\shop" $shop
+          & "$ext\$env:BIN" --lang en scan --repo $shop --index "$shop\index.scip" --quiet
+          $rep = & "$ext\$env:BIN" --lang en report --repo $shop
+          if (-not ($rep -match "numeric_diff\(0\.08\)")) { throw "missing numeric_diff badge in Windows smoke test" }
           Get-ChildItem dist
       - uses: actions/upload-artifact@v4
         with:
@@ -163,8 +180,46 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
-  publish:
+  e2e-release-artifact:
     needs: [check, build]
+    if: needs.check.outputs.should_release == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rust-analyzer
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist-x86_64-unknown-linux-gnu
+          path: ${{ runner.temp }}/release-dist
+      - name: Install real SCIP indexers (scip-python + scip-typescript)
+        run: |
+          npm install -g pnpm@12.30.1
+          TC="$RUNNER_TEMP/tc"
+          mkdir -p "$TC/node"
+          printf '{"private":true}\n' > "$TC/node/package.json"
+          (cd "$TC/node" && pnpm add @sourcegraph/scip-python@0.6.8 @sourcegraph/scip-typescript@0.6.2)
+          echo "$TC/node/node_modules/.bin" >> "$GITHUB_PATH"
+      - name: Extract release tarball and run full L2 E2E acceptance suite
+        env:
+          DIVERGENCE_TOOLCHAIN: ${{ runner.temp }}/tc
+        run: |
+          DIST="$RUNNER_TEMP/release-dist"
+          EXT="$RUNNER_TEMP/release-ext"
+          rm -rf "$EXT"
+          mkdir -p "$EXT"
+          (cd "$DIST" && sha256sum dv-x86_64-unknown-linux-gnu.tar.gz > SHA256SUMS)
+          tar -xzf "$DIST/dv-x86_64-unknown-linux-gnu.tar.gz" -C "$EXT"
+          python3 scripts/e2e_acceptance.py --bin "$EXT/dv" --dist-dir "$DIST"
+
+  publish:
+    needs: [check, build, e2e-release-artifact]
     if: needs.check.outputs.should_release == 'true'
     runs-on: ubuntu-24.04
     permissions:

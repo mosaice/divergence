@@ -137,40 +137,72 @@ fn has_ext(kept_files: &[String], lang_id: &str) -> bool {
     })
 }
 
-/// 按仓库内口径命中的源码文件自动探测需要运行的适配器（规范排序）。
-pub fn detect_adapters(repo: &Path, cfg: &Config) -> Vec<String> {
-    let kept = scan_kept_files(repo, cfg);
-    let mut found = Vec::new();
-    if has_ext(&kept, "py") {
-        found.push("scip-python".to_string());
-    }
-    if has_ext(&kept, "rs") && !scip_rust::discover_cargo_roots(repo, &kept).is_empty() {
-        found.push("scip-rust".to_string());
-    }
-    if has_ext(&kept, "ts") {
-        found.push("scip-typescript".to_string());
-    }
-    found.sort();
-    found
+#[derive(Debug, Clone)]
+pub struct ResolvedAdapters {
+    pub names: Vec<String>,
+    pub warnings: Vec<String>,
 }
 
-pub fn resolve_names(
+/// 按仓库内口径命中的源码文件自动探测需要运行的适配器与显式跳过告警（规范排序）。
+pub fn detect_adapters_with_warnings(repo: &Path, cfg: &Config) -> ResolvedAdapters {
+    let kept = scan_kept_files(repo, cfg);
+    let mut names = Vec::new();
+    let mut warnings = Vec::new();
+    if has_ext(&kept, "py") {
+        names.push("scip-python".to_string());
+    }
+    if has_ext(&kept, "rs") {
+        if !scip_rust::discover_cargo_roots(repo, &kept).is_empty() {
+            names.push("scip-rust".to_string());
+        } else {
+            warnings.push(
+                "skipped scip-rust: found .rs files but no Cargo.toml (add Cargo.toml or pass --index)"
+                    .to_string(),
+            );
+        }
+    }
+    if has_ext(&kept, "ts") {
+        if !scip_typescript::discover_ts_roots(repo, &kept).is_empty() {
+            names.push("scip-typescript".to_string());
+        } else {
+            warnings.push(
+                "skipped scip-typescript: found TS/JS files but no tsconfig.json/jsconfig.json (add tsconfig.json or pass --index)"
+                    .to_string(),
+            );
+        }
+    }
+    names.sort();
+    ResolvedAdapters { names, warnings }
+}
+
+/// 按仓库内口径命中的源码文件自动探测需要运行的适配器（规范排序）。
+pub fn detect_adapters(repo: &Path, cfg: &Config) -> Vec<String> {
+    detect_adapters_with_warnings(repo, cfg).names
+}
+
+pub fn resolve_adapters(
     repo: &Path,
     cfg: &Config,
     override_name: Option<&str>,
-) -> Result<Vec<String>, AdapterError> {
+) -> Result<ResolvedAdapters, AdapterError> {
     if !cfg.adapter.path.is_empty() && override_name.is_none() {
-        return Ok(vec!["prebuilt".to_string()]);
+        return Ok(ResolvedAdapters {
+            names: vec!["prebuilt".to_string()],
+            warnings: Vec::new(),
+        });
     }
     let raw = override_name.unwrap_or(cfg.adapter.name.as_str()).trim();
     if raw.is_empty() || raw == "auto" {
-        let found = detect_adapters(repo, cfg);
-        if found.is_empty() {
+        let resolved = detect_adapters_with_warnings(repo, cfg);
+        if resolved.names.is_empty() {
+            if !resolved.warnings.is_empty() {
+                return Err(AdapterError::usage(resolved.warnings.join("; ")));
+            }
             return Err(AdapterError::missing(
                 "auto 未在 index.include/exclude 口径内探测到支持的源码文件（py/ts/js/rs）；请检查配置或显式传入 --index / --adapter",
             ));
         }
-        return Ok(found);
+        return Ok(resolved);
     }
     let mut set = BTreeSet::new();
     for part in raw.split(',').map(str::trim).filter(|s| !s.is_empty()) {
@@ -187,7 +219,18 @@ pub fn resolve_names(
     if set.is_empty() {
         return Err(AdapterError::usage("adapter.name 不能为空"));
     }
-    Ok(set.into_iter().collect())
+    Ok(ResolvedAdapters {
+        names: set.into_iter().collect(),
+        warnings: Vec::new(),
+    })
+}
+
+pub fn resolve_names(
+    repo: &Path,
+    cfg: &Config,
+    override_name: Option<&str>,
+) -> Result<Vec<String>, AdapterError> {
+    resolve_adapters(repo, cfg, override_name).map(|r| r.names)
 }
 
 fn build_one(
@@ -300,18 +343,19 @@ pub fn check_scip(path: &Path) -> Result<(), AdapterError> {
     if size == 0 {
         return Err(AdapterError::usage(format!("索引为空：{}", path.display())));
     }
-    let mut iter = iter_documents(path).map_err(|e| AdapterError::usage(e.to_string()))?;
-    match iter.next() {
-        Some(Ok(_)) => Ok(()),
-        Some(Err(e)) => Err(AdapterError::usage(format!(
-            "索引不合法：{}（{e}）",
-            path.display()
-        ))),
-        None => Err(AdapterError::usage(format!(
+    let iter = iter_documents(path).map_err(|e| AdapterError::usage(e.to_string()))?;
+    let mut docs: usize = 0;
+    for item in iter {
+        item.map_err(|e| AdapterError::usage(format!("索引不合法：{}（{e}）", path.display())))?;
+        docs += 1;
+    }
+    if docs == 0 {
+        return Err(AdapterError::usage(format!(
             "索引里没有任何 documents：{}",
             path.display()
-        ))),
+        )));
     }
+    Ok(())
 }
 
 fn is_executable_file(path: &Path) -> bool {
@@ -382,24 +426,111 @@ pub fn find_tool(cfg: &Config, name: &str, rel: &str) -> Option<PathBuf> {
     None
 }
 
-pub fn tool_version(bin: &Path, cfg: &Config) -> String {
+pub fn probe_tool_version(bin: &Path, cfg: &Config) -> Result<String, String> {
     let mut cmd = Command::new(bin);
     cmd.arg("--version")
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .env_clear()
         .envs(cfg.clean_env());
-    match cmd.output() {
-        Ok(out) => {
-            let text = String::from_utf8_lossy(&out.stdout);
-            text.lines()
-                .last()
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .unwrap_or("?")
-                .to_string()
+    let out = cmd
+        .output()
+        .map_err(|e| format!("failed to invoke {}: {e}", bin.display()))?;
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    if !out.status.success() {
+        let code = out.status.code().unwrap_or(-1);
+        let detail = stderr
+            .lines()
+            .chain(stdout.lines())
+            .map(str::trim)
+            .find(|l| !l.is_empty())
+            .unwrap_or("non-zero exit");
+        return Err(format!("--version exited {code}: {detail}"));
+    }
+    let ver = stdout
+        .lines()
+        .rev()
+        .map(str::trim)
+        .find(|s| !s.is_empty())
+        .or_else(|| stderr.lines().rev().map(str::trim).find(|s| !s.is_empty()))
+        .ok_or_else(|| "--version returned empty output".to_string())?;
+    Ok(ver.to_string())
+}
+
+pub fn tool_version(bin: &Path, cfg: &Config) -> String {
+    probe_tool_version(bin, cfg).unwrap_or_else(|_| "?".to_string())
+}
+
+fn truncate_chars(s: &str, max_chars: usize) -> String {
+    let mut chars = s.chars();
+    let out: String = chars.by_ref().take(max_chars).collect();
+    if chars.next().is_some() {
+        format!("{out}...")
+    } else {
+        out
+    }
+}
+
+/// 从子进程 stderr/stdout 提取可读根因（截断 `Stack backtrace:` 之后帧并附带工作目录）。
+pub fn format_tool_failure(
+    tool_name: &str,
+    code: i32,
+    cwd: &Path,
+    stderr: &str,
+    stdout: &str,
+) -> String {
+    let err_before_bt = stderr
+        .lines()
+        .take_while(|line| {
+            let low = line.trim().to_ascii_lowercase();
+            !low.starts_with("stack backtrace:")
+        })
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .collect::<Vec<_>>();
+
+    let picked: Vec<&str> = if !err_before_bt.is_empty() {
+        let key_lines: Vec<&str> = err_before_bt
+            .iter()
+            .copied()
+            .filter(|line| {
+                line.starts_with("Error:")
+                    || line.starts_with("Caused by:")
+                    || line.starts_with("error:")
+                    || line.starts_with("error[")
+                    || line.starts_with("TypeError:")
+                    || line.starts_with("fatal:")
+                    || line.contains("no targets specified")
+                    || line.contains("missing tsconfig.json")
+                    || line.contains("no files got indexed")
+                    || line.contains("Failed to load")
+            })
+            .collect();
+        if !key_lines.is_empty() {
+            key_lines.into_iter().take(6).collect()
+        } else {
+            let n = err_before_bt.len();
+            err_before_bt[n.saturating_sub(5)..].to_vec()
         }
-        Err(_) => "?".to_string(),
+    } else {
+        let out_lines: Vec<&str> = stdout
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty())
+            .collect();
+        let n = out_lines.len();
+        out_lines[n.saturating_sub(5)..].to_vec()
+    };
+
+    let summary = truncate_chars(&picked.join(" | "), 500);
+    if summary.is_empty() {
+        format!("{tool_name} 退出码 {code} (cwd: {})", cwd.display())
+    } else {
+        format!(
+            "{tool_name} 退出码 {code} (cwd: {}): {summary}",
+            cwd.display()
+        )
     }
 }
 
@@ -443,12 +574,13 @@ pub fn run_tool<S: AsRef<OsStr>>(
         .unwrap_or("tool")
         .to_string();
 
-    let (status, stderr_buf) = std::thread::scope(|s| {
+    let (status, stdout_buf, stderr_buf) = std::thread::scope(|s| {
         let out_h = s.spawn(move || {
             let mut buf = Vec::new();
             if let Some(mut r) = stdout_pipe.take() {
                 let _ = r.read_to_end(&mut buf);
             }
+            buf
         });
         let err_h = s.spawn(move || {
             let mut buf = Vec::new();
@@ -458,18 +590,18 @@ pub fn run_tool<S: AsRef<OsStr>>(
             buf
         });
         let status = wait_with_timeout(&mut child, start, timeout, &tool_name);
-        let _ = out_h.join();
+        let out = out_h.join().unwrap_or_default();
         let err = err_h.join().unwrap_or_default();
-        (status, err)
+        (status, out, err)
     });
 
     let status = status?;
     if !status.success() {
         let stderr = String::from_utf8_lossy(&stderr_buf);
-        let tail = stderr.lines().last().unwrap_or("").trim();
+        let stdout = String::from_utf8_lossy(&stdout_buf);
         let code = status.code().unwrap_or(-1);
-        return Err(AdapterError::usage(format!(
-            "{tool_name} 退出码 {code} {tail}"
+        return Err(AdapterError::usage(format_tool_failure(
+            &tool_name, code, cwd, &stderr, &stdout,
         )));
     }
     Ok(())

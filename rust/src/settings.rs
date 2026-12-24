@@ -558,13 +558,26 @@ pub fn describe_adapters_lang(repo: &Path, cfg: &Config, lang: Lang) -> Vec<Adap
             continue;
         }
         match adapters::find_tool(cfg, bin_name, rel) {
-            Some(bin) => out.push(AdapterInfo {
-                name,
-                help,
-                available: true,
-                reason: String::new(),
-                version: format!("{bin_name}={}", adapters::tool_version(&bin, cfg)),
-            }),
+            Some(bin) => match adapters::probe_tool_version(&bin, cfg) {
+                Ok(ver) => out.push(AdapterInfo {
+                    name,
+                    help,
+                    available: true,
+                    reason: String::new(),
+                    version: format!("{bin_name}={ver}"),
+                }),
+                Err(err) => out.push(AdapterInfo {
+                    name,
+                    help,
+                    available: false,
+                    reason: if lang.is_zh() {
+                        format!("{bin_name} 健康检查失败：{err}")
+                    } else {
+                        format!("{bin_name} health check failed: {err}")
+                    },
+                    version: "?".to_string(),
+                }),
+            },
             None => out.push(AdapterInfo {
                 name,
                 help,

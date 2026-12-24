@@ -108,13 +108,13 @@ dv diff <A> <B> [--repo <dir>] [--config <file>] [--feedback <path>]
 ```console
 $ dv config show
 config: (default)
-fingerprint: a7b5363fc210
+fingerprint: 108952a3d89d
 layers: samename@1 (ed6208bbfd87), fieldset@7 (015bed1bd34c)
 merge: overlap@7 (d98e5ca73a60)
 adapter.name: auto (node_heap_mb=8192 toolchain=- path=-)
 index.profile: auto
 index.include: []
-index.exclude: ["\\.test\\.", "\\.spec\\.", "/__tests__/", "/e2e/", "\\.generated\\.", "\\.d\\.ts$", "/node_modules/", "/dist/", "/target/", "/build/", "/__pycache__/", "/\\.venv/", "/venv/", "/vendor/", "/site/", "(^|/)test_[^/]+\\.py$", "_test\\.(py|go|rs)$", "\\.test-support\\."]
+index.exclude: ["\\.test\\.", "\\.spec\\.", "/__tests__/", "/e2e/", "\\.generated\\.", "\\.d\\.ts$", "/node_modules/", "/dist/", "/target/", "/build/", "/__pycache__/", "/\\.venv/", "/venv/", "/vendor/", "/site/", "^/fixtures/", "(^|/)test_[^/]+\\.py$", "_test\\.(py|go|rs)$", "\\.test-support\\."]
 bundle: context=15 member_lines=120 max_members=16 max_lines=900 types=true limit=0
 judge: endpoint=- model=- api_key_env=OPENAI_API_KEY parallel=4 timeout_sec=120 retries=1
 ledger.feedback_path: (default)

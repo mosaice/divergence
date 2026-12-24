@@ -124,7 +124,7 @@ mv -f "$TMP_BIN" "${DV_INSTALL_DIR}/dv"
 TMP_BIN=""
 
 say "installed to ${DV_INSTALL_DIR}/dv"
-"${DV_INSTALL_DIR}/dv" --version || true
+"${DV_INSTALL_DIR}/dv" --version
 
 case ":${PATH}:" in
   *":${DV_INSTALL_DIR}:"*) ;;
