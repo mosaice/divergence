@@ -39,7 +39,7 @@ def _write_exec(path, text):
 
 class RegistryTest(unittest.TestCase):
     def test_names_and_unknown(self):
-        self.assertEqual(adapters.names(), ["prebuilt", "scip-python", "scip-typescript"])
+        self.assertEqual(adapters.names(), ["prebuilt", "scip-python", "scip-rust", "scip-typescript"])
         a = adapters.get("prebuilt")
         self.assertIsInstance(a, adapters.Adapter)
         with self.assertRaises(adapters.AdapterError) as ctx:

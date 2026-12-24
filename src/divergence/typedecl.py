@@ -57,6 +57,28 @@ def _cached_lines(repo, path, cache):
     return lines
 
 
+def _for_path(prof, path):
+    if isinstance(prof, profiles.AutoProfile):
+        return prof.for_path(path)
+    return prof
+
+
+def _match_decl(file_prof, lines, start, end, name):
+    """在定义起点附近匹配类型声明（兼容 Rust 属性 `#[derive(...)]` / 文档注释 `///` 写在定义行上方）。"""
+    lo = max(1, start)
+    hi = min(len(lines), max(lo, end), lo + 8)
+    for ln in range(lo, hi + 1):
+        text = lines[ln - 1]
+        kind, decl_name = file_prof.type_decl(text)
+        if kind and decl_name == name:
+            return kind, decl_name
+        stripped = text.strip()
+        if not stripped or stripped.startswith(("#[", "#![", "///", "//!", "//")):
+            continue
+        break
+    return None, None
+
+
 def _index_defs(repo, iter_docs, keep, profile, log=None):
     """第一趟：本仓库内类型定义 -> {symbol: {path, start, end, name, kind}}。"""
     defs = {}
@@ -68,6 +90,7 @@ def _index_defs(repo, iter_docs, keep, profile, log=None):
         path = doc.get("relative_path") or ""
         if not keep(path):
             continue
+        file_prof = _for_path(profile, path)
         for o in doc.get("occurrences") or []:
             if not ((o.get("symbol_roles") or 0) & 1):
                 continue
@@ -81,7 +104,7 @@ def _index_defs(repo, iter_docs, keep, profile, log=None):
             lines = _cached_lines(repo, path, cache)
             if not span or not lines or span[0] > len(lines):
                 continue
-            kind, decl_name = profile.type_decl(lines[span[0] - 1])
+            kind, decl_name = _match_decl(file_prof, lines, span[0], span[1], name)
             if not kind or decl_name != name:
                 continue
             defs[sym] = {"path": path, "start": span[0],
@@ -129,7 +152,7 @@ class TypeIndex(object):
         self.defs = defs
         self.occ = occ
         self.owners = owners or {}
-        self.profile = profile or profiles.get("ts")
+        self.profile = profile or profiles.get("auto")
         self._cache = OrderedDict()
 
     def lines(self, path):
@@ -156,12 +179,13 @@ class TypeIndex(object):
         if not lines or start > len(lines):
             return set()
         start_line = start - 1
-        kind, _ = self.profile.type_decl(lines[start_line])
+        file_prof = _for_path(self.profile, path)
+        kind, _ = file_prof.type_decl(lines[start_line])
         if kind == "type":
             last = min(end, len(lines)) - 1
             hi = (last, len(lines[last]))
         else:
-            hi = self.profile.scan_signature(lines, start_line, min(end, len(lines)))
+            hi = file_prof.scan_signature(lines, start_line, min(end, len(lines)))
         return self.refs_in(path, (start_line, 0), hi)
 
 
@@ -169,7 +193,7 @@ def build(repo, scip_json, member_paths, keep, iter_docs=None, log=None, profile
     """建索引：成员文件 + type alias 定义文件的 occurrence 才留。"""
     if iter_docs is None:
         iter_docs = lambda: indexfile.iter_documents(scip_json)  # noqa: E731
-    prof = profile or profiles.get("ts")
+    prof = profile or profiles.get("auto")
     defs = _index_defs(repo, iter_docs, keep, prof, log=log)
     watch = set(member_paths)
     watch.update(d["path"] for d in defs.values() if d["kind"] == "type")

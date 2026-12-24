@@ -18,6 +18,7 @@ _TS_HINT = "<toolchain>/node/node_modules/.bin/scip-typescript"
 class ScipTypeScript(Adapter):
     name = "scip-typescript"
     help = "SCIP 索引（TS/JS）：scip-typescript index → scip print --json；需要工具链目录"
+    extensions = (".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs")
 
     def available(self, cfg):
         _idx, _scip, missing = toolchain_bins(cfg, _TS_INDEXER, _TS_REL, _TS_HINT)

@@ -254,7 +254,7 @@ class GateTierTest(unittest.TestCase):
                      "src/divergence/model.py", "src/divergence/eval.py"):
             self.assertEqual(gate.classify({path})[0], "deep", path)
         self.assertEqual(
-            gate.classify({"src/divergence/algorithms/fieldset/v6.py"})[0], "deep")
+            gate.classify({"src/divergence/algorithms/fieldset/v7.py"})[0], "deep")
         self.assertEqual(
             gate.classify({"src/divergence/judge/run.py", "docs/workflow.md"})[0], "deep")
 

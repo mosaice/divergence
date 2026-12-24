@@ -66,7 +66,7 @@ python3 scripts/self_check.py --update-baseline        # 把当前候选接受�
 | `self_check.py` 自己又定义 `EXIT_*`/`ROOT` | 复用 `protocol` 与 `_repo` |
 | 测试夹具 `tests/fixtures/tiny_py` 的 `src/` 被当源码扫进来 | 自检配置 `exclude` 加 `/tests/` |
 
-**当前基线（71 个候选）**：在升级 `fieldset@6`（候选级 AST 规则门控 + SCIP `is_implementation` 软信号）与 `overlap@7` 后，
+**当前基线（77 个候选）**：在升级 `fieldset@7`（候选级 AST 规则门控 + SCIP `is_implementation` 软信号 + Rust 词法与常见 trait 过滤）与 `overlap@7` 及 `auto` 多语言适配器支持后（已消除 `resolve_scip_paths` 真实重复），
 13 组纯 getter / CLI `argparse` 接线 / 工具胶水噪声被自动消除（尽管本轮新增了 `ast_engine.py`、`ast_shape/v1.py`、`overlap_v7.py` 等模块，总量仍降至 **71**），
 且 `stdlib-ast` 与 `tree-sitter` 双后端产出完全一致。
 这些候选主要是工具仓库中大量小函数之间的同名异义、并行 API 或共享字面量/校验形状；

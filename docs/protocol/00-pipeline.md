@@ -59,7 +59,7 @@
             "types": true, "limit": 0},
  "index": {"include": ["src/", "scripts/"], "exclude": ["…"], "profile": "ts"},
  "counts": {"candidates": 1, "bundles": 1},
- "timings": {"index_sec": 0.0, "layers_sec": {"samename@1": 0.0, "fieldset@6": 0.0},
+ "timings": {"index_sec": 0.0, "layers_sec": {"samename@1": 0.0, "fieldset@7": 0.0},
              "merge_sec": 0.0, "bundles_sec": 0.0, "total_sec": 0.0},
  "peak_rss_mb": 27.8,
  "finished_at": "…"

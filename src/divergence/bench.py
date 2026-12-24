@@ -66,13 +66,20 @@ def _rename_symbol(sym, old_path, new_path, new_name):
     desc = desc_of(s)
     if not desc:
         return s
-    if desc.endswith("()."):
-        new_desc = desc[:-3] + "_clone()."
-    elif desc.endswith("."):
-        new_desc = desc[:-1] + "_clone."
+    prefix = s[:len(s) - len(desc)]
+    # 无反引号路径的 SCIP 描述符（如 Rust `mod_a/fn().`）：给命名空间段加 __clone 隔离
+    if "`/" not in s and "/" in desc:
+        ns, leaf = desc.rsplit("/", 1)
+        desc_body = ns + "__clone/" + leaf
+    else:
+        desc_body = desc
+    if desc_body.endswith("()."):
+        new_desc = desc_body[:-3] + "_clone()."
+    elif desc_body.endswith("."):
+        new_desc = desc_body[:-1] + "_clone."
     else:
         return s
-    return s[:len(s) - len(desc)] + new_desc
+    return prefix + new_desc
 
 
 def _rename_feature_symbol(sym):
@@ -207,13 +214,24 @@ def _labels(layout):
     }
 
 
+def _resolve_index_paths(index_path):
+    """接受单个 SCIP JSON 文件，或含 `meta.json` / `scip.json` 的 `10-index/` 目录。"""
+    if not os.path.exists(index_path):
+        raise BenchError("索引不存在：%s" % index_path)
+    if os.path.isdir(index_path):
+        paths = indexfile.resolve_scip_paths(index_path)
+        if not paths:
+            raise BenchError("索引目录里找不到合法的 scip.json 或 meta.json[scip_files]：%s" % index_path)
+        return paths
+    return [index_path]
+
+
 def run(repo, index_path, layers=None, clone_count=24, seed=0, log=None):
     """跑一次 benchmark；返回可 JSON 序列化的报告 dict。"""
     cfg = config_mod.load(repo)
     kept = cfg.kept
-    if not os.path.exists(index_path):
-        raise BenchError("索引不存在：%s" % index_path)
-    docs = list(indexfile.iter_documents(index_path))
+    index_paths = _resolve_index_paths(index_path)
+    docs = list(indexfile.iter_documents(index_paths))
 
     if layers:
         resolved = []

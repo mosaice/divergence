@@ -18,6 +18,7 @@ import subprocess
 
 from .. import indexfile
 from ..jsonio import write_json
+from ..layout import WORKDIR_NAME
 
 REGISTRY = {}
 
@@ -44,6 +45,13 @@ class AdapterError(Exception):
 class Adapter(object):
     name = ""
     help = ""
+    extensions = ()
+
+    def detect(self, repo, kept_files):
+        """判断当前仓库口径内是否包含本适配器负责的源码文件。"""
+        return bool(self.extensions) and any(
+            f.lower().endswith(self.extensions) for f in kept_files
+        )
 
     def available(self, cfg):
         return True, ""
@@ -54,6 +62,120 @@ class Adapter(object):
     def build(self, repo, out_dir, cfg, log):
         """在 out_dir 里写出 scip.json + meta.json；返回 meta dict。"""
         raise NotImplementedError
+
+
+_PRUNE_DIRS = frozenset({
+    ".git", WORKDIR_NAME, "node_modules", "target", "__pycache__",
+    ".venv", "venv", "dist", "build", ".tox", ".mypy_cache", ".pytest_cache",
+})
+
+
+def scan_kept_files(repo, kept_fn):
+    """遍历仓库（剪枝大目录）并返回符合 `kept_fn` 口径的相对路径列表（POSIX 斜杠，有序）。"""
+    out = []
+    root = os.path.abspath(os.path.expanduser(repo))
+    if not os.path.isdir(root):
+        return out
+    for cur_dir, dirs, files in os.walk(root):
+        dirs[:] = sorted(d for d in dirs if d not in _PRUNE_DIRS and not d.startswith("."))
+        rel_dir = os.path.relpath(cur_dir, root)
+        for fname in files:
+            rel = fname if rel_dir == "." else os.path.join(rel_dir, fname)
+            rel_posix = rel.replace(os.sep, "/")
+            if kept_fn(rel_posix):
+                out.append(rel_posix)
+    out.sort()
+    return out
+
+
+def supported_extensions():
+    exts = set()
+    for cls in REGISTRY.values():
+        for ext in getattr(cls, "extensions", ()):
+            exts.add(ext)
+    return sorted(exts)
+
+
+def detect_adapters(repo, cfg):
+    """按 `index.include/exclude` 口径内的源码文件自动探测需要启用的全部适配器（有序）。"""
+    kept_files = scan_kept_files(repo, cfg.kept)
+    found = []
+    for name in names():
+        adapter = get(name)
+        if adapter.detect(repo, kept_files):
+            found.append(name)
+    return found
+
+
+def resolve_names(repo, cfg):
+    """解析要运行的适配器列表：支持 prebuilt / auto / 单个 / 逗号分隔多适配器。"""
+    if cfg.get("adapter.path"):
+        return ["prebuilt"]
+    raw = (cfg.get("adapter.name") or "auto").strip()
+    if raw == "auto":
+        found = detect_adapters(repo, cfg)
+        if not found:
+            raise AdapterError(
+                "auto 未在 index.include/exclude 口径内探测到支持的源码文件"
+                "（支持扩展名：%s）；请检查 index.include 或显式指定 --adapter / --index"
+                % ", ".join(supported_extensions())
+            )
+        return found
+    parts = [p.strip() for p in raw.split(",") if p.strip()]
+    if not parts:
+        raise AdapterError("adapter.name 不能为空；可用：auto, %s" % ", ".join(names()))
+    ordered = list(dict.fromkeys(parts))
+    for n in ordered:
+        get(n)
+    return ordered
+
+
+def index_scip_paths(index_dir):
+    """读取 10-index/ 下的一个或多个 SCIP JSON 路径（委托 L0 indexfile.resolve_scip_paths）。"""
+    return indexfile.resolve_scip_paths(index_dir)
+
+
+def _clear_dir(path):
+    os.makedirs(path, exist_ok=True)
+    for name in os.listdir(path):
+        full = os.path.join(path, name)
+        if os.path.isdir(full) and not os.path.islink(full):
+            shutil.rmtree(full)
+        else:
+            os.remove(full)
+
+
+def build_all(repo, index_dir, adapter_names, cfg, log):
+    """构建一个或多个适配器索引；多适配器按规范排序写入 `10-index/<name>/scip.json`。"""
+    ordered = sorted(dict.fromkeys(adapter_names))
+    if not ordered:
+        raise AdapterError("没有指定任何适配器")
+    _clear_dir(index_dir)
+    if len(ordered) == 1:
+        return get(ordered[0]).build(repo, index_dir, cfg, log)
+    sub_metas = []
+    scip_files = []
+    total_sec = 0.0
+    for name in ordered:
+        sub_dir = os.path.join(index_dir, name)
+        os.makedirs(sub_dir, exist_ok=True)
+        log.info("  - 构建子索引：%s" % name)
+        m = get(name).build(repo, sub_dir, cfg, log)
+        sub_metas.append(m)
+        scip_files.append("%s/scip.json" % name)
+        total_sec += float(m.get("elapsed_sec") or 0.0)
+    merged_meta = {
+        "adapter": "+".join(ordered),
+        "adapter_version": "; ".join(
+            "%s[%s]" % (m.get("adapter") or "?", m.get("adapter_version") or "?")
+            for m in sub_metas
+        ),
+        "adapters": sub_metas,
+        "scip_files": scip_files,
+        "elapsed_sec": round(total_sec, 1),
+    }
+    write_meta(index_dir, merged_meta)
+    return merged_meta
 
 
 def write_meta(out_dir, meta):
@@ -155,5 +277,6 @@ def run_tool(cmd, cwd, env, log, timeout, stdout_path=None):
 from . import (  # noqa: E402
     prebuilt,  # noqa: F401
     scip_python,  # noqa: F401
+    scip_rust,  # noqa: F401
     scip_typescript,  # noqa: F401
 )

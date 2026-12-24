@@ -75,15 +75,18 @@ def main(argv=None):
     log = Logger(quiet=True)
 
     if not args.index:
-        name = "prebuilt" if cfg.get("adapter.path") else (cfg.get("adapter.name") or "scip-typescript")
         try:
-            adapter = adapters.get(name)
+            adapter_names = adapters.resolve_names(repo, cfg)
         except adapters.AdapterError as exc:
             sys.stderr.write("self_check: %s\n" % exc)
             return EXIT_MISSING
-        ok, reason = adapter.available(cfg)
-        if not ok:
-            msg = "适配器 %s 不可用：%s" % (name, reason)
+        missing = []
+        for name in adapter_names:
+            ok, reason = adapters.get(name).available(cfg)
+            if not ok:
+                missing.append("%s：%s" % (name, reason))
+        if missing:
+            msg = "适配器不可用：%s" % "；".join(missing)
             if args.allow_missing:
                 if not args.json:
                     sys.stderr.write("self_check: 跳过（%s）\n" % msg)

@@ -1,6 +1,15 @@
 # 变更日志
 
-## 未发布（2026-12-23：核心算法升级 — 统一跨语言 AST + SCIP 继承信号）
+## 未发布（2026-12-24：多语言混合仓 `auto` 默认探测 + Rust 语言支持）
+
+- **默认多语言自动探测（`adapter.name = "auto"`、`index.profile = "auto"`）**：各适配器自报 `extensions` 与 `detect()`，扫描 `index.include/exclude` 口径内文件自动驱动一个或多个 SCIP 适配器（支持多子索引 `10-index/<name>/scip.json` 流式合并与 `--skip-index`）；缺工具显式报错不静默漏扫；默认 `index.exclude` 新增 `r"/target/"`；`meta["adapter"]` 规范化排序（如 `scip-python+scip-rust`）。
+- **Rust 语言支持**：新增 `adapters/scip_rust.py`（支持根目录与子目录 `Cargo.toml` 并归一化 `relative_path`）；新增 `RustProfile`（`rs`）与 `AutoProfile`（`auto`，按文件扩展名路由），`typedecl.py` 兼容 Rust `#[derive(...)]` 属性与文档注释。
+- **`scipdesc.py`**：支持无反引号模块前缀的 Rust 符号（`mod_a/fn().`、`mod_a/Struct#`）与 5 段式描述符保留反引号内空格。
+- **`ast_engine.py` + `pyproject.toml`**：可选依赖组 `divergence[ast]` 新增 `tree-sitter-rust`；映射 Rust 节点至同一规范 IR，解锁 Rust `ast_gate` / `producer_consumer` 及 Python ↔ Rust 跨语言 AST 骨架比对。
+- **`fieldset@7`（替换 `v6`）**：`literal_tokens` 区分 Rust 词法模式（生命周期 `'a`、原始串 `r#"..."#`、嵌套块注释、`#[...]` 属性跳过、区间 `1..10`、数值后缀 `0.13_f64`）；`_COMMON_IMPL_BASES` 补充 Rust 标准库与 serde 常见 trait。
+- **离线夹具与测试**：新增 `tests/fixtures/tiny_rs/` 与 `tests/test_rust_polyglot.py`（覆盖 Rust 单仓与 Python+Rust 混合仓端到端扫描）。
+
+## 已合并（PR #19：核心算法升级 — 统一跨语言 AST + SCIP 继承信号）
 
 - **统一跨语言 AST 引擎（`algorithms/ast_engine.py`）**：新增可选依赖组 `divergence[ast]`（`tree-sitter`，覆盖 Python/TS/TSX/JS，不入 git 二进制）；未安装时 Python 自动回退标准库 `ast`，双后端降维到同一精简规范 IR；`ast_backends` 记入 `work/meta.json` 与 `snapshot.meta` 并在 `diff.comparability` 作软提示（不进口径指纹）。
 - **`fieldset@6`**：新增 `scipdesc.method_owners` 零碰撞提取 SCIP `relationships.is_implementation` → 软信号 `same_base_impl`；新增严格数值常量分歧 `numeric_diff` / `diff_numbers`（保留 `literal_diff` 兼容）；候选级按需 AST 规则门控（`ast_gate=True`，自动剔除纯 getter / CLI 接线壳），`self-check` 双后端一致并降至 **71**。

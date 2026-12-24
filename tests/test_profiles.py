@@ -6,10 +6,11 @@ from tests.helpers import SRC  # noqa: F401
 
 class ProfileRegistryTest(unittest.TestCase):
     def test_names_and_get(self):
-        self.assertEqual(profiles.names(), ["py", "ts"])
+        self.assertEqual(profiles.names(), ["auto", "py", "rs", "ts"])
         self.assertEqual(profiles.get("ts").name, "ts")
         self.assertEqual(profiles.get("py").name, "py")
-        self.assertEqual(profiles.get(None).name, "ts")
+        self.assertEqual(profiles.get("rs").name, "rs")
+        self.assertEqual(profiles.get(None).name, "auto")
         with self.assertRaises(profiles.ProfileError) as ctx:
             profiles.get("cobol")
         self.assertIn("ts", str(ctx.exception))

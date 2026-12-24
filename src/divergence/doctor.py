@@ -49,18 +49,31 @@ def check(repo, cfg):
     except Exception as exc:
         rows.append(("tree-sitter", None, "可选：探测失败（%s）" % exc))
 
-    name = cfg.get("adapter.name") or "scip-typescript"
+    configured = (cfg.get("adapter.name") or "auto").strip()
     if cfg.get("adapter.path"):
-        name = "prebuilt"
+        configured = "prebuilt"
     try:
-        adapter = adapters.get(name)
+        adapter_names = adapters.resolve_names(repo, cfg)
     except adapters.AdapterError as exc:
-        rows.append(("adapter", False, str(exc)))
+        if configured == "auto" and "未在" in str(exc):
+            rows.append(("adapter", None, str(exc)))
+        else:
+            rows.append(("adapter", False, str(exc)))
         return rows
-    ok, reason = adapter.available(cfg)
-    rows.append(("adapter", ok, "%s：%s" % (name, reason or "就绪")))
-    if ok:
-        rows.append(("adapter.version", True, adapter.version(cfg) or "(无版本)"))
+    all_ok = True
+    details = []
+    versions = []
+    for name in adapter_names:
+        adapter = adapters.get(name)
+        ok, reason = adapter.available(cfg)
+        if not ok:
+            all_ok = False
+        details.append("%s：%s" % (name, reason or "就绪"))
+        if ok:
+            versions.append("%s[%s]" % (name, adapter.version(cfg) or "无版本"))
+    rows.append(("adapter", all_ok, "；".join(details)))
+    if versions:
+        rows.append(("adapter.version", True, "; ".join(versions)))
 
     rows.append(("repo", True, repo))
     meta = commit_info(repo)

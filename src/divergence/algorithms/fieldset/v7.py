@@ -1,14 +1,9 @@
-"""同字段 + 字面量 + 候选级 AST 门控 + SCIP 继承软信号层（v6）。
+"""同字段 + 字面量 + 候选级 AST 门控 + SCIP 继承软信号层（v7）。
 
-v6 改动（基于实测与对抗审查定稿）：
-- 提取 SCIP `relationships.is_implementation`（经 `scipdesc.method_owners` 零碰撞归属，
-  排除 `object`/`Exception` 等基础类）→ 组级软标签 `extra["same_base_impl"]`（不硬删）；
-- 新增严格数值常量分歧 `extra["numeric_diff"]` 与 `extra["diff_numbers"]`
-  （保留原有 `literal_diff` / `literal_diff_signal` 语义兼容）；
-- 聚类后仅对候选组按需运行 `ast_engine`（规范 IR，支持 tree-sitter 与 stdlib-ast）：
-  新增 `ast_gate` 参数（默认 True），当 `ast_parsed >= 2` 且 `rule_members < 2` 时
-  丢弃非规则噪声组（纯 getter / CLI 接线壳），并把 `ast_skel_sim` / `ast_dec_shared` /
-  `ast_num_diff` / `rule_members` 写进 `extra`；无源码或解析失败不触发门控。
+v7 改动：
+- `literal_tokens` 区分 Rust 词法模式（生命周期 `'a`、原始串 `r#"..."#`、嵌套块注释、
+  `#[...]` 属性跳过、区间 `1..10` 与数值类型后缀 `0.13_f64` / `100u32`）；
+- `_COMMON_IMPL_BASES` 补充 Rust 标准库与 serde 常见 trait，避免无关类型误标同基类多态。
 """
 from ...params import Spec
 from .. import register_layer
@@ -26,9 +21,9 @@ _BASE = {
 
 
 @register_layer
-class FieldsetV6(object):
+class FieldsetV7(object):
     NAME = "fieldset"
-    VERSION = 6
+    VERSION = 7
     TITLE = "共享稀有字段/字面量 + AST 规则门控 + SCIP 继承信号"
     PARAMS = _BASE
     SOURCES = ("core.py", "../ast_engine.py")

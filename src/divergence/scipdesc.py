@@ -22,6 +22,9 @@ def desc_of(sym):
         return ""
     if "`/" in sym:
         return sym.split("`/", 1)[-1]
+    parts = sym.split(" ", 4)
+    if len(parts) == 5:
+        return parts[4]
     return sym.rsplit(" ", 1)[-1]
 
 
@@ -73,14 +76,19 @@ def range_lines(rng):
 
 
 def top_name(sym):
-    """顶层定义的短名；不是顶层定义（含命名空间/成员层级）返回 None。"""
+    """顶层定义的短名；不是顶层定义（含成员层级/匿名/模块）返回 None。
+
+    允许无反引号的模块命名空间前缀（如 Rust `mod_a/my_fn().` -> `my_fn`），
+    但拒绝类型成员（`Row#member.` / `Row#method().`）。
+    """
     if not sym or sym.startswith("local "):
         return None
     desc = desc_of(sym)
     # 以 '/' 结尾是模块符号，以 ':' 结尾是 SCIP meta 描述符（匿名成员），都不是定义
     if not desc or desc.endswith("/") or desc.endswith(":"):
         return None
-    parts = [x for x in _SPLIT.split(desc) if x]
+    leaf = desc.rsplit("/", 1)[-1] if "/" in desc else desc
+    parts = [x for x in _SPLIT.split(leaf) if x]
     if len(parts) != 1:
         return None
     name = parts[0].strip("`")
@@ -88,13 +96,14 @@ def top_name(sym):
 
 
 def type_name(sym):
-    """「文件下第一层的类型定义」的短名（描述符以 `#` 结尾）；否则 None。"""
+    """「模块/文件下第一层的类型定义」的短名（描述符以 `#` 结尾）；否则 None。"""
     if not sym or sym.startswith("local "):
         return None
     desc = desc_of(sym)
     if not desc.endswith("#"):
         return None
-    inner = desc[:-1]
+    leaf = desc.rsplit("/", 1)[-1] if "/" in desc else desc
+    inner = leaf[:-1]
     if not inner or inner.endswith("/"):
         return None
     if any(ch in inner for ch in _MEMBER_CHARS) or any(ch.isspace() for ch in inner):

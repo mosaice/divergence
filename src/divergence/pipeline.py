@@ -98,32 +98,42 @@ def run_scan(repo, cfg, layout, log, *, index=None, adapter=None, layers=None,
             settings_mod.SettingsError, ConfigError) as exc:
         raise ScanError(str(exc), 2)
 
-    adapter_name = st.adapter["name"]
-    adapter_path = st.adapter["path"]
-    if adapter_path:
-        adapter_name = "prebuilt"
     try:
-        adapter_obj = adapters.get(adapter_name)
+        adapter_names = adapters.resolve_names(repo, cfg)
     except adapters.AdapterError as exc:
         raise ScanError(str(exc), 3)
-    ok, reason = adapter_obj.available(cfg)
-    if not ok:
-        raise ScanError("适配器 %s 不可用：%s" % (adapter_name, reason), 3)
+    adapter_names = sorted(dict.fromkeys(adapter_names))
+    adapter_label = "+".join(adapter_names)
+    missing_msgs = []
+    for name in adapter_names:
+        ok, reason = adapters.get(name).available(cfg)
+        if not ok:
+            missing_msgs.append("%s：%s" % (name, reason))
+    if missing_msgs:
+        hint = ""
+        if len(adapter_names) > 1:
+            hint = "（或显式使用 --adapter <名称> 只扫已安装工具的语言）"
+        raise ScanError("适配器不可用：%s%s" % ("；".join(missing_msgs), hint), 3)
 
     # ---- 1/4 索引 ----
-    log.info("== 1/4 建索引（%s）" % adapter_name)
+    log.info("== 1/4 建索引（%s）" % adapter_label)
     t0 = time.time()
-    if skip_index and os.path.exists(layout.scip_json):
-        log.info("  复用已有索引：%s" % layout.scip_json)
+    scip_paths = adapters.index_scip_paths(layout.index_dir) if skip_index else []
+    if skip_index and scip_paths:
+        log.info("  复用已有索引：%s" % ", ".join(scip_paths))
     else:
         try:
-            adapter_obj.build(repo, layout.index_dir, cfg, log)
+            adapters.build_all(repo, layout.index_dir, adapter_names, cfg, log)
         except adapters.AdapterError as exc:
             raise ScanError("建索引失败：%s" % exc, 3)
         except indexfile.IndexError_ as exc:
             raise ScanError("索引格式非法：%s" % exc, 2)
+        scip_paths = adapters.index_scip_paths(layout.index_dir)
+    if not scip_paths:
+        raise ScanError("索引未产出任何 SCIP JSON：%s" % layout.index_dir, 3)
     timings["index_sec"] = round(time.time() - t0, 2)
     idx_meta = adapters.read_meta(layout.index_dir)
+    scip_input = scip_paths[0] if len(scip_paths) == 1 else tuple(scip_paths)
 
     # ---- 2/4 候选算法 ----
     log.info("== 2/4 候选算法：%s" % ", ".join("%s@%d" % (r.name, r.version)
@@ -135,7 +145,7 @@ def run_scan(repo, cfg, layout, log, *, index=None, adapter=None, layers=None,
         path = os.path.join(layout.layers_dir, name)
         if os.path.isdir(path) and name not in expected_dirs:
             shutil.rmtree(path, ignore_errors=True)    # 算法选择变了的旧层目录
-    data = Dataset(layout.scip_json, cfg.kept, repo=repo)
+    data = Dataset(scip_input, cfg.kept, repo=repo)
     if skip_index:
         try:
             next(data.documents(), None)
@@ -204,8 +214,8 @@ def run_scan(repo, cfg, layout, log, *, index=None, adapter=None, layers=None,
                     paths.append(p)
         try:
             type_index = typedecl.build(
-                repo, layout.scip_json, paths, cfg.kept,
-                iter_docs=lambda: indexfile.iter_documents(layout.scip_json),
+                repo, scip_input, paths, cfg.kept,
+                iter_docs=data.documents,
                 log=log, profile=st.profile)
         except Exception as exc:          # 类型定义拿不到不该拖垮扫描
             log.info("  （类型定义跳过：%s）" % exc)
@@ -223,8 +233,8 @@ def run_scan(repo, cfg, layout, log, *, index=None, adapter=None, layers=None,
         "repo": repo,
         "commit": (cinfo or {}).get("sha") or "",
         "branch": (cinfo or {}).get("branch") or "",
-        "adapter": adapter_name,
-        "adapter_version": idx_meta.get("adapter_version") or adapter_obj.version(cfg) or "",
+        "adapter": idx_meta.get("adapter") or adapter_label,
+        "adapter_version": idx_meta.get("adapter_version") or "",
         "ast_backends": ast_engine.active_backends(),
         "algorithms": st.algorithms_meta(),
         "fingerprint": st.fingerprint,
@@ -240,7 +250,7 @@ def run_scan(repo, cfg, layout, log, *, index=None, adapter=None, layers=None,
     return {
         "repo": repo,
         "commit": wmeta["commit"],
-        "adapter": adapter_name,
+        "adapter": wmeta["adapter"],
         "versions": dict(VERSIONS),
         "layers": layer_meta,
         "merge": st.merge.public(),

@@ -19,7 +19,7 @@ src/divergence/algorithms/
   samename/v1.py                  同名顶层定义
   ast_engine.py                   纯内存跨语言 AST 引擎（Tree-sitter 可选 + Python stdlib ast 回退，统一 canonical IR）
   fieldset/core.py                extract / extract_literals / build_features / score_pairs / cluster
-  fieldset/v6.py                  PARAMS（含 ast_gate）+ SCIP is_implementation + 调用 core（当前版本 v6）
+  fieldset/v7.py                  PARAMS（含 ast_gate）+ SCIP is_implementation + Rust 词法与常见 trait 过滤（当前版本 v7）
   ast_shape/v1.py                 归一化 AST 2-gram 骨架层（抗全改名副本，opt-in）
   merge/overlap_v7.py             cluster 级 complete-link 跨层合并（Jaccard）+ member_key 安全截断 + 分数归一化 + AST/SCIP 软信号排序 + cid/key
   name_sim/v2.py                  标识符 token containment 相似（含 max_token_df 上限，opt-in）
@@ -71,7 +71,7 @@ class X:
 当前各层的行为要点：
 
 - `samename@1`：同名顶层定义（跨文件 ≥ `min_files`）。
-- `fieldset@6`：跨单元共享**稀有符号特征 + 字面量特征**，按 df/IDF 过滤后配对（同文件
+- `fieldset@7`：跨单元共享**稀有符号特征 + 字面量特征**，按 df/IDF 过滤后配对（同文件
   两个单元也允许配对），再按 **complete-link** 聚类（组内任意两个成员都必须共享
   ≥ `min_shared` 个稀有特征，防止 A~B~C 链式混合）。字面量抽取（`literal_tokens`）支持
   数字（含 hex/下划线/科学计数、前导小数点 `.5`、保留负号）与字符串（准确解码常用转义）；
@@ -184,7 +184,7 @@ Spec(type, default, min=None, max=None, choices=None, doc="")   # params.py（L0
 | 拥有者 | 参数 | 默认 | 约束 / 说明 |
 |---|---|---|---|
 | `samename@1` | `min_files` | 2 | ≥2 |
-| `fieldset@6` | `min_shared` | 2 | ≥1（符号特征 + 字面量特征合计） |
+| `fieldset@7` | `min_shared` | 2 | ≥1（符号特征 + 字面量特征合计；区分 Py/TS/Rust 词法） |
 | | `max_df` | 0.0002 | ≥0（仅当单元数 > 40,000 时高于 `df_floor=8`） |
 | | `max_df_abs` | 500 | ≥1 |
 | | `df_floor` | 8 | ≥1 |
@@ -215,7 +215,7 @@ Spec(type, default, min=None, max=None, choices=None, doc="")   # params.py（L0
 }
 ```
 
-CLI 覆盖（不走配置文件也方便试）：`dv scan --layers fieldset@6,samename --merge overlap@7`；
+CLI 覆盖（不走配置文件也方便试）：`dv scan --layers fieldset@7,samename --merge overlap@7`；
 `dv diff A B --match-overlap-min 0.9`。CLI 覆盖的 `--layers`/`--merge` 只改选择
 （name/version）：配置里**同名算法**的 `params` 会保留并合并进来（`dv bench --layers`
 同理）。
@@ -246,7 +246,7 @@ CLI 覆盖（不走配置文件也方便试）：`dv scan --layers fieldset@6,sa
 ## 7. 基准 `dv bench`
 
 ```bash
-dv bench --repo R --index path/to/scip.json [--layers samename@1,fieldset@6] \
+dv bench --repo R --index path/to/scip.json [--layers samename@1,fieldset@7] \
          [--clones 24] [--seed 0] [--out bench.json] [--json]
 ```
 
@@ -282,9 +282,9 @@ dv bench --repo R --index path/to/scip.json [--layers samename@1,fieldset@6] \
 | 语料 | 层 | copy / rename / rename_fields / const_change / rename_fields_const |
 |---|---|---|
 | `tests/fixtures/tiny`（3 个函数单元） | `samename@1` | 1.0 / 0.0 / 0.0 / 0.0 / 0.0 |
-| `tests/fixtures/tiny` | `fieldset@6` | 0.6667 / 0.6667 / 0.6667 / 0.6667 / 0.6667 |
+| `tests/fixtures/tiny` | `fieldset@7` | 0.6667 / 0.6667 / 0.6667 / 0.6667 / 0.6667 |
 | `examples/shop`（4 个函数单元） | `samename@1` | 1.0 / 0.0 / 0.0 / 0.0 / 0.0 |
-| `examples/shop` | `fieldset@6` | 1.0 / 1.0 / 1.0 / 1.0 / 1.0 |
+| `examples/shop` | `fieldset@7` | 1.0 / 1.0 / 1.0 / 1.0 / 1.0 |
 | `examples/shop`（Tree-sitter） | `ast_shape@1` | 1.0 / 1.0 / 1.0 / 1.0 / 1.0 |
 
 字面量特征让 `rename_fields` / `const_change` 从「完全抓不到」变成「可抓」，
@@ -310,7 +310,7 @@ dv bench --repo R --index path/to/scip.json [--layers samename@1,fieldset@6] \
 - **字面量特征**：evidence 里带类型前缀（`num:0.13` / `str:CN`）；模板字符串（含跨行）
   整体跳过；TS 私有成员 `this.#x` 不当注释；`/.../` 正则字面量跳过；数字支持 `0xFF` /
   `1_000` / `1e3`，保留负号（`-0.13` ≠ `0.13`）。
-- **诊断**：`fieldset@6` 的 `diagnostics` 有 `literal_features`、
+- **诊断**：`fieldset@7` 的 `diagnostics` 有 `literal_features`、
   `literals_missing_files`（`Dataset.lines` 取不到源码的文件，不会静默当成「没字面量」）、
   `literals_truncated_units`（单元超过 400 行被截断的个数）、`ast_gate_dropped`
   （AST 规则门控过滤掉的纯 getter/CLI 样板组数）、`ast_parsed_groups`（成功解析 AST 的候选组数）、

@@ -179,7 +179,7 @@ def describe(kind):
 
 # 内置算法（导入即注册；显式列在这里 = 算法清单的唯一定义处）
 from .ast_shape import v1 as _ast_shape_v1  # noqa: E402,F401
-from .fieldset import v6 as _fieldset_v6  # noqa: E402,F401
+from .fieldset import v7 as _fieldset_v7  # noqa: E402,F401
 from .merge import overlap_v7 as _merge_overlap_v7  # noqa: E402,F401
 from .name_sim import v2 as _name_sim_v2  # noqa: E402,F401
 from .samename import v1 as _samename_v1  # noqa: E402,F401

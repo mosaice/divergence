@@ -21,6 +21,11 @@ from .. import ast_engine
 _COMMON_IMPL_BASES = frozenset({
     "builtins/object#", "builtins/Exception#", "builtins/BaseException#",
     "typing/Protocol#", "typing/Generic#", "abc/ABC#",
+    # 常见 Rust 标准库 / serde trait（避免无关类型仅因实现 Debug/Clone 被误标同基类多态）
+    "/Clone#", "/Copy#", "/Debug#", "/Display#", "/Default#",
+    "/PartialEq#", "/Eq#", "/Hash#", "/PartialOrd#", "/Ord#",
+    "/From#", "/Into#", "/TryFrom#", "/TryInto#", "/Drop#",
+    "/Send#", "/Sync#", "/Serialize#", "/Deserialize#",
 })
 
 
@@ -187,22 +192,84 @@ def bump_number(tok):
     return str(out)
 
 
-def literal_tokens(lines, hash_comments=False):
+_RS_SUFFIX_RE = re.compile(
+    r"(?:_?(?:usize|isize|u128|i128|u64|i64|u32|i32|u16|i16|f64|f32|u8|i8))\b"
+)
+
+
+def _rs_raw_start(line, j):
+    n = len(line)
+    k = j
+    if line[k] == "b" and k + 1 < n and line[k + 1] == "r":
+        k += 2
+    elif line[k] == "r":
+        k += 1
+    else:
+        return None
+    if j > 0 and (line[j - 1].isalnum() or line[j - 1] == "_"):
+        return None
+    hashes = 0
+    while k < n and line[k] == "#":
+        hashes += 1
+        k += 1
+    if k < n and line[k] == '"':
+        return k + 1, hashes
+    return None
+
+
+def _rs_char_end(line, j):
+    n = len(line)
+    if j >= n or line[j] != "'":
+        return None
+    if j + 1 < n and line[j + 1] == "\\":
+        k = j + 2
+        while k < n and k <= j + 12:
+            if line[k] == "'":
+                return k + 1
+            k += 1
+        return None
+    if j + 2 < n and line[j + 2] == "'":
+        return j + 3
+    return None
+
+
+def literal_tokens(lines, hash_comments=False, rust=False):
     """从一个单元源码行里取数字 / 字符串字面量集合。
 
     - `hash_comments=True`（Python 文件）时 `#` 才是行注释，并跳过三引号 docstring/字符串；
       TS 的 `this.#priv` 不当注释
+    - `rust=True`（Rust 文件）时：禁用 JS 正则扫描、支持嵌套块注释 `/* /* */ */`、
+      跳过 `#[...]`/`#![...]` 属性、支持原始串 `r#"..."#`/`br#"..."#`、区分生命周期 `'a` 与字符字面量、
+      支持区间 `1..10` 与数值类型后缀（`0.13_f64` / `100u32`）
     - 跳过正则字面量 `/.../`（避免 `/"/` 吞掉整行）
     - 支持 0xFF / 1_000 / 1e3 / .5；保留负号（`-0.13` 与 `0.13` 不同；`a-1` 不误判为 -1）
     - 模板字符串（含跨行）整体跳过，口径一致
     """
     out = set()
     in_block = False
+    block_depth = 0
     in_template = False
     in_triple = None
+    in_raw_hashes = None
+    raw_buf = []
+    attr_depth = 0
     for line in lines:
         j = 0
         n = len(line)
+        # Rust 跨行原始字符串
+        if in_raw_hashes is not None:
+            closer = '"' + ("#" * in_raw_hashes)
+            k = line.find(closer, 0)
+            if k < 0:
+                raw_buf.append(line)
+                continue
+            raw_buf.append(line[:k])
+            s = "\n".join(raw_buf)
+            if s and len(s) <= 120 and s.lower() not in _COMMON_LITERALS:
+                out.add("str:" + s)
+            raw_buf = []
+            in_raw_hashes = None
+            j = k + len(closer)
         # Python 跨行三引号字符串 / docstring：直接跳过
         if in_triple is not None:
             k = 0
@@ -233,6 +300,24 @@ def literal_tokens(lines, hash_comments=False):
                 continue
         while j < n:
             ch = line[j]
+            if rust and attr_depth > 0:
+                if ch == "[":
+                    attr_depth += 1
+                elif ch == "]":
+                    attr_depth -= 1
+                j += 1
+                continue
+            if rust and block_depth > 0:
+                if j + 1 < n and ch == "/" and line[j + 1] == "*":
+                    block_depth += 1
+                    j += 2
+                    continue
+                if j + 1 < n and ch == "*" and line[j + 1] == "/":
+                    block_depth -= 1
+                    j += 2
+                    continue
+                j += 1
+                continue
             if in_block:
                 k = line.find("*/", j)
                 if k < 0:
@@ -243,10 +328,13 @@ def literal_tokens(lines, hash_comments=False):
             if not hash_comments and ch == "/" and j + 1 < n and line[j + 1] == "/":
                 break
             if not hash_comments and ch == "/" and j + 1 < n and line[j + 1] == "*":
-                in_block = True
+                if rust:
+                    block_depth = 1
+                else:
+                    in_block = True
                 j += 2
                 continue
-            if not hash_comments and ch == "/":
+            if not hash_comments and not rust and ch == "/":
                 # 可能是正则字面量：看前一个非空白字符是否像表达式开头
                 k = j - 1
                 while k >= 0 and line[k] in " \t":
@@ -274,12 +362,37 @@ def literal_tokens(lines, hash_comments=False):
                             j += 1
                         continue
                     continue
+            if rust and ch == "#" and j + 1 < n and (
+                line[j + 1] == "[" or (line[j + 1] == "!" and j + 2 < n and line[j + 2] == "[")
+            ):
+                attr_depth = 1
+                j += 2 if line[j + 1] == "[" else 3
+                continue
             if ch == "#":
                 if hash_comments:
                     break
                 # TS 私有成员 `#name` 在标识符前：跳过 `#` 继续扫
                 j += 1
                 continue
+            if rust:
+                raw_info = _rs_raw_start(line, j)
+                if raw_info is not None:
+                    start_content, hashes = raw_info
+                    closer = '"' + ("#" * hashes)
+                    k = line.find(closer, start_content)
+                    if k >= 0:
+                        s = line[start_content:k]
+                        if s and len(s) <= 120 and s.lower() not in _COMMON_LITERALS:
+                            out.add("str:" + s)
+                        j = k + len(closer)
+                        continue
+                    in_raw_hashes = hashes
+                    raw_buf = [line[start_content:]]
+                    break
+                if ch == "'":
+                    ce = _rs_char_end(line, j)
+                    j = ce if ce is not None else (j + 1)
+                    continue
             if hash_comments and ch in "'\"" and line.startswith(ch * 3, j):
                 delim = ch * 3
                 j += 3
@@ -318,7 +431,7 @@ def literal_tokens(lines, hash_comments=False):
                 if s and len(s) <= 120 and s.lower() not in _COMMON_LITERALS:
                     out.add("str:" + s)
                 continue
-            if ch == "`":
+            if ch == "`" and not rust:
                 j += 1
                 closed = False
                 while j < n:
@@ -358,7 +471,10 @@ def literal_tokens(lines, hash_comments=False):
                         continue
                     neg = True
                     j += 1
-                if j > 0 and start_j == j and (line[j - 1].isalnum() or line[j - 1] in "_."):
+                prev_is_range = rust and j >= 2 and line[j - 2:j] == ".."
+                if j > 0 and start_j == j and not prev_is_range and (
+                    line[j - 1].isalnum() or line[j - 1] in "_."
+                ):
                     j += 1
                     continue
                 m = _NUM_RE.match(line, j)
@@ -367,6 +483,10 @@ def literal_tokens(lines, hash_comments=False):
                     if val is not None and val not in _COMMON_LITERALS:
                         out.add("num:" + ("-" if neg else "") + val)
                     j = m.end()
+                    if rust:
+                        sm = _RS_SUFFIX_RE.match(line, j)
+                        if sm:
+                            j = sm.end()
                     continue
                 j += 1
                 continue
@@ -391,12 +511,13 @@ def extract_literals(data, lines_fn):
             missing_files.append(path)
             continue
         hash_comments = path.endswith((".py", ".pyi"))
+        rust = path.endswith(".rs")
         for u, s0, e0 in rows:
             lo = max(0, min(s0, len(lines)))
             if e0 + 1 - lo > _MAX_UNIT_LINES:
                 truncated_units += 1
             hi = min(len(lines), max(lo, e0 + 1), lo + _MAX_UNIT_LINES)
-            out[u] = tuple(sorted(literal_tokens(lines[lo:hi], hash_comments=hash_comments)))
+            out[u] = tuple(sorted(literal_tokens(lines[lo:hi], hash_comments=hash_comments, rust=rust)))
     data["unit_literals"] = out
     data["literal_missing_files"] = missing_files
     data["literal_truncated_units"] = truncated_units

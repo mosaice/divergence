@@ -76,12 +76,12 @@ cli ─┬─ pipeline ─┬─ adapters ── indexfile
 | `algorithms/contract.py` | 输出格式合同：`normalize_group(s)`、`validate_candidate(s)` |
 | `algorithms/samename/v1.py` | 同名顶层定义层 |
 | `algorithms/ast_engine.py` | 纯内存跨语言 AST 引擎（Tree-sitter 可选 + Python stdlib `ast` 零依赖回退，输出统一 canonical IR） |
-| `algorithms/fieldset/core.py` + `v6.py` | 同字段 + 字面量 + 严格数值分歧 + SCIP `is_implementation`（`same_base_impl`）+ 候选级按需 `ast_gate` 规则门控 + 读写角色 `producer_consumer` 软信号 |
+| `algorithms/fieldset/core.py` + `v7.py` | 同字段 + 字面量（含 Rust 词法模式与常见 trait 排除）+ 严格数值分歧 + SCIP `is_implementation`（`same_base_impl`）+ 候选级按需 `ast_gate` 规则门控 + 读写角色 `producer_consumer` 软信号 |
 | `algorithms/ast_shape/v1.py` | 归一化 AST 2-gram 骨架层（抗全改名副本，opt-in，不进默认 layers） |
 | `algorithms/merge/overlap_v7.py` | merge：cluster 级 complete-link 跨层合并（Jaccard）、按 `member_key` 去重分层截断、来源内分数归一化、融合 AST/SCIP 软信号的排序、`cid/key`、`sources` |
 | `algorithms/name_sim/v2.py` | 标识符 token containment 相似层（带高频 token 上限 `max_token_df`，opt-in，不进默认 layers） |
-| `profiles.py` | 语言档案：类型声明识别 + 签名扫描（核心唯一允许语言语法的地方；内置 `ts` / `py`） |
-| `adapters/*` | 索引产出：`scip-typescript`、`scip-python`、`prebuilt`（共享 `run_tool` 跑外部命令） |
+| `adapters/*` | 索引产出：`scip-typescript`、`scip-python`、`scip-rust`、`prebuilt`（自报 `extensions` 与 `detect()`；默认 `adapter.name = "auto"` 按口径内文件自动探测并支持多子索引合并） |
+| `profiles.py` | 语言档案：类型声明识别 + 签名扫描（核心唯一允许语言语法的地方；内置 `ts` / `py` / `rs` / `auto`） |
 | `typedecl.py` | 材料包末尾「类型定义」一节（口径由 profile 决定） |
 | `bundle.py` | `PARAMS`（材料包参数）与渲染/落盘：`<key>.md` + `bundles.json` |
 | `judge/__init__.py` | 字段校验 `validate`、状态推导 `state_of`、回复 JSON 抽取 |

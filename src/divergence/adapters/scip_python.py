@@ -22,6 +22,7 @@ _PY_HINT = "scip-python（pnpm add -g @sourcegraph/scip-python）"
 class ScipPython(Adapter):
     name = "scip-python"
     help = "SCIP 索引（Python）：scip-python index → scip print --json；需要 scip-python 与 scip"
+    extensions = (".py", ".pyi")
 
     def available(self, cfg):
         _idx, _scip, missing = toolchain_bins(cfg, _PY_INDEXER, _PY_REL, _PY_HINT)
