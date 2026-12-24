@@ -16,8 +16,8 @@ struct ParsedScanArgs {
     config_path: Option<PathBuf>,
     out_dir: Option<PathBuf>,
     layers_override: Option<Vec<String>>,
-    types: bool,
-    bundles_limit: usize,
+    types_cli: Option<bool>,
+    bundles_limit_cli: Option<usize>,
     as_json: bool,
 }
 
@@ -29,8 +29,8 @@ fn parse_scan_args(args: &[String]) -> Result<ParsedScanArgs, String> {
     let mut config_path = None;
     let mut out_dir = None;
     let mut layers_override = None;
-    let mut types = true;
-    let mut bundles_limit = 0usize;
+    let mut types_cli = None;
+    let mut bundles_limit_cli = None;
     let mut as_json = false;
 
     let mut i = 0usize;
@@ -44,9 +44,10 @@ fn parse_scan_args(args: &[String]) -> Result<ParsedScanArgs, String> {
             "--out" => out_dir = Some(PathBuf::from(next_arg(args, &mut i, "--out")?)),
             "--bundles" => {
                 let raw = next_arg(args, &mut i, "--bundles")?;
-                bundles_limit = raw
-                    .parse::<usize>()
-                    .map_err(|_| format!("--bundles 必须是非负整数：{raw}"))?;
+                bundles_limit_cli = Some(
+                    raw.parse::<usize>()
+                        .map_err(|_| format!("--bundles 必须是非负整数：{raw}"))?,
+                );
             }
             "--layers" => {
                 let raw = next_arg(args, &mut i, "--layers")?;
@@ -61,7 +62,7 @@ fn parse_scan_args(args: &[String]) -> Result<ParsedScanArgs, String> {
                 }
                 layers_override = Some(parsed);
             }
-            "--no-types" => types = false,
+            "--no-types" => types_cli = Some(false),
             "--json" => as_json = true,
             "--quiet" | "-q" => {}
             other => return Err(format!("未知参数：{other}")),
@@ -77,8 +78,8 @@ fn parse_scan_args(args: &[String]) -> Result<ParsedScanArgs, String> {
         config_path,
         out_dir,
         layers_override,
-        types,
-        bundles_limit,
+        types_cli,
+        bundles_limit_cli,
         as_json,
     })
 }
@@ -108,10 +109,10 @@ pub fn cmd_scan(args: &[String]) -> ExitCode {
         skip_index: parsed.skip_index,
         out_dir: parsed.out_dir,
         layers,
-        bundle: BundleParams {
-            types: parsed.types,
-            limit: parsed.bundles_limit,
-            ..Default::default()
+        bundle: BundleParams::default(),
+        bundle_cli: settings::BundleCliOverrides {
+            types: parsed.types_cli,
+            limit: parsed.bundles_limit_cli,
         },
     };
     match run_scan(&cfg, &opts) {
@@ -208,8 +209,28 @@ pub fn cmd_config(args: &[String]) -> ExitCode {
         }
     };
     if as_json {
-        if let Ok(s) = serde_json::to_string_pretty(&resolved) {
-            println!("{s}");
+        let spec = divergence::protocol::spec();
+        let out = serde_json::json!({
+            "versions": {
+                "candidates": spec.versions.candidates,
+                "bundle": spec.versions.bundle,
+                "judge": spec.versions.judge,
+                "snapshot": spec.versions.snapshot,
+            },
+            "fingerprint": resolved.fingerprint,
+            "algorithms": resolved.algorithms,
+            "bundle": resolved.bundle,
+            "index": resolved.index,
+            "adapter": cfg.adapter,
+            "judge": cfg.judge,
+            "ledger": cfg.ledger,
+        });
+        match serde_json::to_string_pretty(&out) {
+            Ok(s) => println!("{s}"),
+            Err(e) => {
+                eprintln!("dv config show: JSON 序列化失败：{e}");
+                return exit_code("usage");
+            }
         }
     } else {
         println!("fingerprint: {}", resolved.fingerprint);

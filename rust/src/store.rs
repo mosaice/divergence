@@ -167,6 +167,9 @@ pub fn git_diff_u0(repo: &Path, base_ref: &str) -> Result<String, StoreError> {
             ],
         )?;
         for rel in untracked.lines().map(str::trim).filter(|s| !s.is_empty()) {
+            if rel.contains(['\n', '\r']) {
+                continue;
+            }
             let full = repo.join(rel);
             let lines = fs::read_to_string(&full)
                 .map_or(1, |t| t.lines().count())
@@ -256,14 +259,13 @@ pub fn read_feedback(layout: &Layout) -> Result<BTreeMap<String, Value>, StoreEr
     let text = fs::read_to_string(&path)
         .map_err(|e| StoreError(format!("读 feedback.jsonl 失败：{e}")))?;
     let mut map = BTreeMap::new();
-    for line in text.lines() {
+    for (idx, line) in text.lines().enumerate() {
         let trimmed = line.trim();
         if trimmed.is_empty() {
             continue;
         }
-        let Ok(val) = serde_json::from_str::<Value>(trimmed) else {
-            continue;
-        };
+        let val: Value = serde_json::from_str(trimmed)
+            .map_err(|e| StoreError(format!("feedback.jsonl 第 {} 行解析失败：{e}", idx + 1)))?;
         if let Some(key) = val.get("key").and_then(Value::as_str) {
             if !key.is_empty() {
                 map.insert(key.to_string(), val);
@@ -284,11 +286,21 @@ pub fn append_feedback(layout: &Layout, entry: &Value) -> Result<PathBuf, StoreE
     let mut line =
         serde_json::to_string(entry).map_err(|e| StoreError(format!("序列化结论失败：{e}")))?;
     line.push('\n');
+    let mut need_leading_nl = false;
+    if let Ok(existing) = fs::read(&path) {
+        if !existing.is_empty() && !existing.ends_with(b"\n") {
+            need_leading_nl = true;
+        }
+    }
     let mut fh = OpenOptions::new()
         .create(true)
         .append(true)
         .open(&path)
         .map_err(|e| StoreError(format!("写 feedback.jsonl 失败：{e}")))?;
+    if need_leading_nl {
+        fh.write_all(b"\n")
+            .map_err(|e| StoreError(format!("补换行符失败：{e}")))?;
+    }
     fh.write_all(line.as_bytes())
         .map_err(|e| StoreError(format!("追加 feedback.jsonl 失败：{e}")))?;
     fh.flush()
@@ -387,7 +399,12 @@ pub fn collect(layout: &Layout, forks: &[Fork]) -> Result<(), StoreError> {
             .filter(|s| !s.is_empty())
             .or_else(|| f.ai.get("verdict").and_then(Value::as_str))
             .unwrap_or("");
-        let consistent = if f.human.get("verdict").and_then(Value::as_str).is_some() {
+        let consistent = if f
+            .human
+            .get("verdict")
+            .and_then(Value::as_str)
+            .is_some_and(|s| !s.is_empty())
+        {
             f.human.get("consistent").and_then(Value::as_str)
         } else {
             f.ai.get("consistent").and_then(Value::as_str)
@@ -540,7 +557,8 @@ pub fn save_snapshot(repo: &Path, layout: &Layout, force: bool) -> Result<Value,
 
     let forks_json = serde_json::to_vec(&forks)
         .map_err(|e| StoreError(format!("序列化 forks.json.gz 失败：{e}")))?;
-    atomic_write_gzip(&snap_dir.join("forks.json.gz"), &forks_json)?;
+    let gz_path = snap_dir.join("forks.json.gz");
+    atomic_write_gzip(&gz_path, &forks_json)?;
 
     let counts: BTreeMap<String, usize> =
         protocol::count_states(forks.iter().map(|f| Some(f.state.as_str())))
@@ -579,8 +597,10 @@ pub fn save_snapshot(repo: &Path, layout: &Layout, force: bool) -> Result<Value,
     });
     let meta_txt = serde_json::to_string_pretty(&meta)
         .map_err(|e| StoreError(format!("序列化快照 meta.json 失败：{e}")))?;
-    atomic_write_text(&snap_dir.join("meta.json"), &(meta_txt + "\n"))
-        .map_err(|e| StoreError(format!("写快照 meta.json 失败：{e}")))?;
+    if let Err(e) = atomic_write_text(&snap_dir.join("meta.json"), &(meta_txt + "\n")) {
+        let _ = fs::remove_file(&gz_path);
+        return Err(StoreError(format!("写快照 meta.json 失败：{e}")));
+    }
 
     let mut idx = read_snapshot_index(layout)?;
     let entry = SnapshotEntry {

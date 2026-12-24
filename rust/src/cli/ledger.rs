@@ -24,13 +24,9 @@ struct ParsedVerdictArgs {
 }
 
 fn parse_verdict_args(args: &[String]) -> Result<ParsedVerdictArgs, String> {
-    let target = args
-        .first()
-        .filter(|s| !s.starts_with('-'))
-        .cloned()
-        .ok_or_else(|| "用法：dv verdict <cid|key> [--verdict ...] [--clear]".to_string())?;
+    let mut target: Option<String> = None;
     let mut out = ParsedVerdictArgs {
-        target,
+        target: String::new(),
         repo: PathBuf::from("."),
         config_path: None,
         feedback: None,
@@ -42,7 +38,7 @@ fn parse_verdict_args(args: &[String]) -> Result<ParsedVerdictArgs, String> {
         clear: false,
         as_json: false,
     };
-    let mut i = 1usize;
+    let mut i = 0usize;
     while i < args.len() {
         match args[i].as_str() {
             "--repo" => out.repo = PathBuf::from(next_arg(args, &mut i, "--repo")?),
@@ -59,10 +55,18 @@ fn parse_verdict_args(args: &[String]) -> Result<ParsedVerdictArgs, String> {
             "--author" => out.author = next_arg(args, &mut i, "--author")?.to_string(),
             "--clear" => out.clear = true,
             "--json" => out.as_json = true,
-            other => return Err(format!("未知参数：{other}")),
+            other if other.starts_with('-') => return Err(format!("未知参数：{other}")),
+            pos => {
+                if target.is_some() {
+                    return Err(format!("多余的位置参数：{pos}"));
+                }
+                target = Some(pos.to_string());
+            }
         }
         i += 1;
     }
+    out.target =
+        target.ok_or_else(|| "用法：dv verdict <cid|key> [--verdict ...] [--clear]".to_string())?;
     Ok(out)
 }
 
@@ -72,6 +76,9 @@ fn is_hex_key(s: &str) -> bool {
 
 fn validate_verdict_fields(p: &ParsedVerdictArgs) -> Result<(), String> {
     if p.clear {
+        if p.verdict.is_some() || p.consistent.is_some() || p.severity.is_some() {
+            return Err("--clear 不能与 --verdict / --consistent / --severity 同用".to_string());
+        }
         return Ok(());
     }
     let spec = protocol::spec();

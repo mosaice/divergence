@@ -27,7 +27,7 @@ pub fn prompt_sha() -> &'static str {
 
 fn range_re() -> Option<&'static Regex> {
     RANGE_RE
-        .get_or_init(|| Regex::new(r#"([^\s`'"()（），,]+):(\d+)(?:-(\d+))?"#).ok())
+        .get_or_init(|| Regex::new(r#"([^\s`'"()\[\]（）【】，,；;、：]+):(\d+)(?:-(\d+))?"#).ok())
         .as_ref()
 }
 
@@ -36,9 +36,13 @@ pub fn parse_json_reply(text: &str) -> Result<Value, String> {
     let mut s = text.trim();
     if let Some(start_fence) = s.find("```") {
         let after = &s[start_fence + 3..];
-        let after = after.strip_prefix("json").unwrap_or(after);
+        let after = if after.len() >= 4 && after[..4].eq_ignore_ascii_case("json") {
+            &after[4..]
+        } else {
+            after
+        };
         let after = after.trim_start_matches(['\r', '\n']);
-        if let Some(end_fence) = after.rfind("```") {
+        if let Some(end_fence) = after.find("```") {
             s = after[..end_fence].trim();
         }
     }
@@ -79,11 +83,16 @@ fn check_refs(text: &str, windows: &BTreeMap<String, Vec<(usize, usize)>>) -> Re
         let Some(spans) = windows.get(path) else {
             continue;
         };
-        let line: usize = cap[2].parse().unwrap_or(0);
-        let end_line: usize = cap
-            .get(3)
-            .and_then(|m| m.as_str().parse().ok())
-            .unwrap_or(line);
+        let line: usize = cap[2]
+            .parse()
+            .map_err(|_| format!("证据行号非法：{path}:{}", &cap[2]))?;
+        let end_line: usize = match cap.get(3) {
+            Some(m) => m
+                .as_str()
+                .parse()
+                .map_err(|_| format!("证据结束行号非法：{path}:{}", m.as_str()))?,
+            None => line,
+        };
         if end_line < line {
             return Err(format!("证据行范围非法：{path}:{line}-{end_line}"));
         }

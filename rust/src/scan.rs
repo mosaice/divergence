@@ -64,6 +64,7 @@ pub struct ScanOptions {
     pub out_dir: Option<PathBuf>,
     pub layers: Vec<String>,
     pub bundle: BundleParams,
+    pub bundle_cli: settings::BundleCliOverrides,
 }
 
 #[derive(Debug, Serialize)]
@@ -270,9 +271,117 @@ fn write_work_meta(
         .map_err(|e| ScanError::usage(format!("写 work/meta.json 失败：{e}")))
 }
 
+fn param_usize(
+    p: &std::collections::BTreeMap<String, serde_json::Value>,
+    key: &str,
+    def: usize,
+) -> usize {
+    p.get(key)
+        .and_then(serde_json::Value::as_u64)
+        .and_then(|n| usize::try_from(n).ok())
+        .unwrap_or(def)
+}
+
+fn param_f64(
+    p: &std::collections::BTreeMap<String, serde_json::Value>,
+    key: &str,
+    def: f64,
+) -> f64 {
+    p.get(key)
+        .and_then(serde_json::Value::as_f64)
+        .unwrap_or(def)
+}
+
+fn param_bool(
+    p: &std::collections::BTreeMap<String, serde_json::Value>,
+    key: &str,
+    def: bool,
+) -> bool {
+    p.get(key)
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(def)
+}
+
+fn build_fieldset_params(
+    p: &std::collections::BTreeMap<String, serde_json::Value>,
+) -> fieldset::FieldsetParams {
+    let d = fieldset::FieldsetParams::default();
+    fieldset::FieldsetParams {
+        min_shared: param_usize(p, "min_shared", d.min_shared),
+        max_df: param_f64(p, "max_df", d.max_df),
+        max_df_abs: param_usize(p, "max_df_abs", d.max_df_abs),
+        df_floor: param_usize(p, "df_floor", d.df_floor),
+        top: param_usize(p, "top", d.top),
+        max_group: param_usize(p, "max_group", d.max_group),
+        ast_gate: param_bool(p, "ast_gate", d.ast_gate),
+    }
+}
+
+fn build_ast_shape_params(
+    p: &std::collections::BTreeMap<String, serde_json::Value>,
+) -> ast_shape::AstShapeParams {
+    let d = ast_shape::AstShapeParams::default();
+    ast_shape::AstShapeParams {
+        min_shingles: param_usize(p, "min_shingles", d.min_shingles),
+        min_sim: param_f64(p, "min_sim", d.min_sim),
+        max_df: param_f64(p, "max_df", d.max_df),
+        max_df_abs: param_usize(p, "max_df_abs", d.max_df_abs),
+        df_floor: param_usize(p, "df_floor", d.df_floor),
+        top: param_usize(p, "top", d.top),
+        max_group: param_usize(p, "max_group", d.max_group),
+    }
+}
+
+fn build_overlap_params(
+    p: &std::collections::BTreeMap<String, serde_json::Value>,
+) -> overlap::OverlapParams {
+    let d = overlap::OverlapParams::default();
+    overlap::OverlapParams {
+        cross_layer_overlap_min: param_f64(p, "cross_layer_overlap_min", d.cross_layer_overlap_min),
+        max_members: param_usize(p, "max_members", d.max_members),
+    }
+}
+
+fn run_layers(
+    data: &Dataset,
+    resolved: &settings::ResolvedSettings,
+    ast_cache: &AstCache,
+) -> Result<(Vec<Group>, Vec<LayerDiagnostics>), ScanError> {
+    let mut all_groups: Vec<Group> = Vec::new();
+    let mut layer_diags: Vec<LayerDiagnostics> = Vec::new();
+    for rec in &resolved.algorithms.layers {
+        match rec.name.as_str() {
+            "samename" => {
+                let min_files = param_usize(&rec.params, "min_files", 2);
+                let (groups, diag) = samename::run(data, min_files);
+                all_groups.extend(groups);
+                layer_diags.push(diag);
+            }
+            "fieldset" => {
+                let params = build_fieldset_params(&rec.params);
+                let (groups, diag) = fieldset::run(data, &params, ast_cache);
+                all_groups.extend(groups);
+                layer_diags.push(diag);
+            }
+            "ast_shape" => {
+                let params = build_ast_shape_params(&rec.params);
+                let (groups, diag) = ast_shape::run(data, &params, ast_cache);
+                all_groups.extend(groups);
+                layer_diags.push(diag);
+            }
+            other => {
+                return Err(ScanError::usage(format!(
+                    "未知算法层：{other}（可用：samename, fieldset, ast_shape）"
+                )));
+            }
+        }
+    }
+    Ok((all_groups, layer_diags))
+}
+
 pub fn run_scan(cfg: &Config, opts: &ScanOptions) -> Result<ScanSummary, ScanError> {
     let t_total = Instant::now();
-    let eff_bundle = settings::resolve_bundle_params(cfg, &opts.bundle)
+    let eff_bundle = settings::resolve_bundle_params_with_cli(cfg, &opts.bundle, &opts.bundle_cli)
         .map_err(|e| ScanError::usage(e.to_string()))?;
     let resolved = settings::resolve_settings(cfg, Some(&opts.layers), None, &eff_bundle)
         .map_err(|e| ScanError::usage(e.to_string()))?;
@@ -309,39 +418,12 @@ pub fn run_scan(cfg: &Config, opts: &ScanOptions) -> Result<ScanSummary, ScanErr
 
     let ast_cache = AstCache::new();
     let t_layers = Instant::now();
-    let mut all_groups: Vec<Group> = Vec::new();
-    let mut layer_diags: Vec<LayerDiagnostics> = Vec::new();
-    for name in &opts.layers {
-        let base = name.split('@').next().unwrap_or(name).trim();
-        match base {
-            "samename" => {
-                let (groups, diag) = samename::run(&data, 2);
-                all_groups.extend(groups);
-                layer_diags.push(diag);
-            }
-            "fieldset" => {
-                let (groups, diag) =
-                    fieldset::run(&data, &fieldset::FieldsetParams::default(), &ast_cache);
-                all_groups.extend(groups);
-                layer_diags.push(diag);
-            }
-            "ast_shape" => {
-                let (groups, diag) =
-                    ast_shape::run(&data, &ast_shape::AstShapeParams::default(), &ast_cache);
-                all_groups.extend(groups);
-                layer_diags.push(diag);
-            }
-            other => {
-                return Err(ScanError::usage(format!(
-                    "未知算法层：{other}（可用：samename, fieldset, ast_shape）"
-                )));
-            }
-        }
-    }
+    let (all_groups, layer_diags) = run_layers(&data, &resolved, &ast_cache)?;
     let layers_ms = t_layers.elapsed().as_millis() as u64;
 
     let t_merge = Instant::now();
-    let candidates = overlap::run(all_groups, &overlap::OverlapParams::default());
+    let merge_params = build_overlap_params(&resolved.algorithms.merge.params);
+    let candidates = overlap::run(all_groups, &merge_params);
     let merge_ms = t_merge.elapsed().as_millis() as u64;
     write_layer_diagnostics(&layers_dir, &layer_diags, candidates.len())?;
     let candidates_path = write_candidates(&candidates_dir, &candidates)?;

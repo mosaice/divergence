@@ -355,3 +355,48 @@ fn readonly_commands_create_no_workdir() {
     assert_eq!(run_dv(&["adapters", "--repo", &repo_s]).0, 0);
     assert!(!tmp.path().join(".divergence").exists());
 }
+
+#[test]
+fn redteam_regressions_settings_judge_and_cli() {
+    // 1) 无效 @ver 与未知参数必须报错
+    let mut cfg = divergence::config::Config::default();
+    cfg.bundle.insert("types".into(), json!(true));
+    assert!(divergence::settings::resolve_settings(
+        &cfg,
+        Some(&["fieldset@6".to_string()]),
+        None,
+        &divergence::bundle::BundleParams::default(),
+    )
+    .is_err());
+
+    // 2) CLI --no-types 必须覆盖 cfg.bundle.types = true
+    let cli = divergence::settings::BundleCliOverrides {
+        types: Some(false),
+        limit: Some(5),
+    };
+    let eff = divergence::settings::resolve_bundle_params_with_cli(
+        &cfg,
+        &divergence::bundle::BundleParams::default(),
+        &cli,
+    )
+    .unwrap();
+    assert!(!eff.types);
+    assert_eq!(eff.limit, 5);
+
+    // 3) parse_json_reply 在回复包含多个代码块时只取第一个 JSON 块
+    let reply = "```JSON\n{\"verdict\":\"unrelated\"}\n```\n说明：\n```text\nextra\n```";
+    let parsed = judge::parse_json_reply(reply).unwrap();
+    assert_eq!(parsed["verdict"], "unrelated");
+
+    // 4) 方括号包裹的越界引用不能绕过 check_refs
+    let members = vec!["src/a.rs:1-5:f".to_string()];
+    let bad = json!({
+        "verdict": "unrelated",
+        "consistent": "unknown",
+        "confidence": "high",
+        "fact": "无关",
+        "evidence": ["[src/a.rs:999] out", "src/a.rs:2 ok"],
+        "extra_reads": 0
+    });
+    assert!(judge::validate(&bad, &members, 15).is_err());
+}

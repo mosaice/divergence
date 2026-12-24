@@ -148,7 +148,7 @@ pub fn render_json(snapshot_meta: &Value, forks: &[Fork]) -> Result<String, Stri
         .map_err(|e| format!("JSON 序列化失败：{e}"))
 }
 
-fn scan_priority(f: &Fork) -> (usize, usize, i64) {
+fn scan_priority(f: &Fork) -> (usize, usize) {
     let pc = f.extra.producer_consumer == Some(true);
     let num_diff = f.extra.numeric_diff == Some(true);
     let same_base = f.extra.same_base_impl == Some(true);
@@ -161,8 +161,7 @@ fn scan_priority(f: &Fork) -> (usize, usize, i64) {
     } else {
         2
     };
-    let score_ord = -(f.score * 10_000.0) as i64;
-    (bucket, pc_pen, score_ord)
+    (bucket, pc_pen)
 }
 
 fn format_signal_badges(f: &Fork) -> String {
@@ -195,6 +194,7 @@ fn render_pr_md_scan_only(forks: &[Fork]) -> String {
     ordered.sort_by(|a, b| {
         scan_priority(a)
             .cmp(&scan_priority(b))
+            .then_with(|| b.score.total_cmp(&a.score))
             .then_with(|| a.key.cmp(&b.key))
     });
 

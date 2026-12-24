@@ -72,6 +72,7 @@ fn scan_shop_fixture_end_to_end_and_bundle_invariants() {
             "ast_shape".to_string(),
         ],
         bundle: BundleParams::default(),
+        bundle_cli: Default::default(),
     };
     let summary = run_scan(&cfg, &opts).unwrap();
     assert!(summary.candidates >= 1, "expected shop candidates");
@@ -108,6 +109,7 @@ fn scan_tiny_rs_fixture_detects_numeric_diff_and_rust_types() {
         out_dir: Some(tmp.path().to_path_buf()),
         layers: vec!["samename".to_string(), "fieldset".to_string()],
         bundle: BundleParams::default(),
+        bundle_cli: Default::default(),
     };
     let summary = run_scan(&cfg, &opts).unwrap();
     assert_eq!(summary.candidates, 1);
@@ -140,6 +142,7 @@ fn scan_is_byte_for_byte_deterministic() {
             out_dir: Some(tmp1.path().to_path_buf()),
             layers: vec!["samename".to_string(), "fieldset".to_string()],
             bundle: BundleParams::default(),
+            bundle_cli: Default::default(),
         },
     )
     .unwrap();
@@ -153,6 +156,7 @@ fn scan_is_byte_for_byte_deterministic() {
             out_dir: Some(tmp2.path().to_path_buf()),
             layers: vec!["samename".to_string(), "fieldset".to_string()],
             bundle: BundleParams::default(),
+            bundle_cli: Default::default(),
         },
     )
     .unwrap();

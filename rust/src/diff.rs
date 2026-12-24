@@ -315,12 +315,42 @@ pub fn has_action(summary: &DiffSummary) -> bool {
         .any(|i| i.state == action)
 }
 
+fn unescape_git_quoted(inner: &str) -> String {
+    let bytes = inner.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'\\' && i + 1 < bytes.len() {
+            i += 1;
+            match bytes[i] {
+                b'"' => out.push(b'"'),
+                b'\\' => out.push(b'\\'),
+                b't' => out.push(b'\t'),
+                b'n' => out.push(b'\n'),
+                b'r' => out.push(b'\r'),
+                b'0'..=b'7' if i + 2 < bytes.len() => {
+                    let s = &inner[i..i + 3];
+                    if let Ok(val) = u8::from_str_radix(s, 8) {
+                        out.push(val);
+                        i += 2;
+                    } else {
+                        out.push(bytes[i]);
+                    }
+                }
+                other => out.push(other),
+            }
+        } else {
+            out.push(bytes[i]);
+        }
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).to_string()
+}
+
 fn unquote_git_path(raw: &str) -> String {
     let s = raw.trim();
     let s = if s.starts_with('"') && s.ends_with('"') && s.len() >= 2 {
-        s[1..s.len() - 1]
-            .replace("\\\"", "\"")
-            .replace("\\\\", "\\")
+        unescape_git_quoted(&s[1..s.len() - 1])
     } else {
         s.to_string()
     };
@@ -353,7 +383,7 @@ pub fn parse_unified_diff(diff_text: &str) -> BTreeMap<String, Vec<(usize, usize
                     .unwrap_or(1);
                 let span = if count == 0 {
                     let pt = start.max(1);
-                    (pt, pt)
+                    (pt, pt.saturating_add(1))
                 } else {
                     (start.max(1), start.saturating_add(count - 1).max(1))
                 };
@@ -422,15 +452,13 @@ pub fn annotate_baseline(forks: &mut [Fork], baseline: &[Fork], match_overlap_mi
             .iter()
             .map(|(i, bs)| (overlap_ratio(&fset, bs), *i))
             .max_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
-        if let Some((r, idx)) = best.filter(|(r, _)| *r >= match_overlap_min) {
+        if let Some((_r, idx)) = best.filter(|(r, _)| *r >= match_overlap_min) {
             let bf = &baseline[idx];
             f.baseline_state = Some(bf.state.clone());
             let status = if f.state == action && bf.state != action {
                 "regressed"
-            } else if r >= 0.0 {
-                "changed"
             } else {
-                "unchanged"
+                "changed"
             };
             f.baseline_status = Some(status.to_string());
         } else {

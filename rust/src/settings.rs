@@ -166,6 +166,111 @@ pub fn validate_ops(cfg: &Config) -> Result<(), SettingsError> {
     Ok(())
 }
 
+#[derive(Debug, Clone, Default)]
+pub struct BundleCliOverrides {
+    pub types: Option<bool>,
+    pub limit: Option<usize>,
+}
+
+fn to_usize(v: &Value, label: &str, min: usize) -> Result<usize, SettingsError> {
+    let raw = v
+        .as_u64()
+        .ok_or_else(|| SettingsError(format!("{label} 必须是非负整数")))?;
+    let n = usize::try_from(raw).map_err(|_| SettingsError(format!("{label} 数值过大")))?;
+    if n < min {
+        return Err(SettingsError(format!("{label} 必须 >= {min}")));
+    }
+    Ok(n)
+}
+
+fn to_f64(v: &Value, label: &str, min: f64, max: Option<f64>) -> Result<f64, SettingsError> {
+    let f = v
+        .as_f64()
+        .filter(|x| x.is_finite())
+        .ok_or_else(|| SettingsError(format!("{label} 必须是有限数字")))?;
+    if f < min {
+        return Err(SettingsError(format!("{label} 必须 >= {min}")));
+    }
+    if let Some(hi) = max {
+        if f > hi {
+            return Err(SettingsError(format!("{label} 必须 <= {hi}")));
+        }
+    }
+    Ok(f)
+}
+
+fn validate_algo_param(algo: &str, key: &str, val: &Value) -> Result<(), SettingsError> {
+    let label = format!("{algo}.{key}");
+    match (algo, key) {
+        ("samename", "min_files") => {
+            let _ = to_usize(val, &label, 2)?;
+        }
+        ("fieldset", "min_shared")
+        | ("fieldset", "max_df_abs")
+        | ("fieldset", "df_floor")
+        | ("fieldset", "top")
+        | ("ast_shape", "min_shingles")
+        | ("ast_shape", "max_df_abs")
+        | ("ast_shape", "df_floor")
+        | ("ast_shape", "top") => {
+            let _ = to_usize(val, &label, 1)?;
+        }
+        ("fieldset", "max_group") | ("ast_shape", "max_group") | ("overlap", "max_members") => {
+            let _ = to_usize(val, &label, 2)?;
+        }
+        ("fieldset", "max_df") | ("ast_shape", "max_df") => {
+            let _ = to_f64(val, &label, 0.0, None)?;
+        }
+        ("fieldset", "ast_gate") => {
+            if !val.is_boolean() {
+                return Err(SettingsError(format!("{label} 必须是布尔值")));
+            }
+        }
+        ("ast_shape", "min_sim") | ("overlap", "cross_layer_overlap_min") => {
+            let _ = to_f64(val, &label, 0.0, Some(1.0))?;
+        }
+        _ => return Err(SettingsError(format!("{algo} 含未知参数：{key}"))),
+    }
+    Ok(())
+}
+
+fn parse_algo_ref(raw: &str, kind_label: &str) -> Result<(String, u32), SettingsError> {
+    let trimmed = raw.trim();
+    let (name, ver_opt) = match trimmed.split_once('@') {
+        Some((n, v)) => (n.trim(), Some(v.trim())),
+        None => (trimmed, None),
+    };
+    let cur =
+        algo_version(name).ok_or_else(|| SettingsError(format!("未知{kind_label}：{name}")))?;
+    if let Some(vs) = ver_opt {
+        let parsed: u32 = vs
+            .parse()
+            .map_err(|_| SettingsError(format!("非法的{kind_label}版本：{raw}")))?;
+        if parsed != cur {
+            return Err(SettingsError(format!(
+                "{kind_label} {name} 没有版本 {parsed}（当前版本：{cur}）"
+            )));
+        }
+    }
+    Ok((name.to_string(), cur))
+}
+
+/// 将 `defaults -> cfg.bundle -> cli_overrides` 按正确优先级合并。
+pub fn resolve_bundle_params_with_cli(
+    cfg: &Config,
+    base: &BundleParams,
+    cli: &BundleCliOverrides,
+) -> Result<BundleParams, SettingsError> {
+    let mut out = resolve_bundle_params(cfg, base)?;
+    if let Some(types) = cli.types {
+        out.types = types;
+    }
+    if let Some(limit) = cli.limit {
+        out.limit = limit;
+    }
+    Ok(out)
+}
+
 /// 将 `BundleParams` 与配置 `cfg.bundle` 合并。
 pub fn resolve_bundle_params(
     cfg: &Config,
@@ -174,41 +279,16 @@ pub fn resolve_bundle_params(
     let mut out = overrides.clone();
     for (k, v) in &cfg.bundle {
         match k.as_str() {
-            "context" => {
-                out.context = v
-                    .as_u64()
-                    .ok_or_else(|| SettingsError("bundle.context 必须是非负整数".into()))?
-                    as usize;
-            }
-            "member_lines" => {
-                out.member_lines =
-                    v.as_u64().filter(|&n| n >= 1).ok_or_else(|| {
-                        SettingsError("bundle.member_lines 必须是 >= 1 的整数".into())
-                    })? as usize;
-            }
-            "max_members" => {
-                out.max_members =
-                    v.as_u64().filter(|&n| n >= 1).ok_or_else(|| {
-                        SettingsError("bundle.max_members 必须是 >= 1 的整数".into())
-                    })? as usize;
-            }
-            "max_lines" => {
-                out.max_lines =
-                    v.as_u64().filter(|&n| n >= 1).ok_or_else(|| {
-                        SettingsError("bundle.max_lines 必须是 >= 1 的整数".into())
-                    })? as usize;
-            }
+            "context" => out.context = to_usize(v, "bundle.context", 0)?,
+            "member_lines" => out.member_lines = to_usize(v, "bundle.member_lines", 1)?,
+            "max_members" => out.max_members = to_usize(v, "bundle.max_members", 1)?,
+            "max_lines" => out.max_lines = to_usize(v, "bundle.max_lines", 1)?,
             "types" => {
                 out.types = v
                     .as_bool()
                     .ok_or_else(|| SettingsError("bundle.types 必须是布尔值".into()))?;
             }
-            "limit" => {
-                out.limit = v
-                    .as_u64()
-                    .ok_or_else(|| SettingsError("bundle.limit 必须是非负整数".into()))?
-                    as usize;
-            }
+            "limit" => out.limit = to_usize(v, "bundle.limit", 0)?,
             other => {
                 return Err(SettingsError(format!(
                     "bundle 含未知参数：{other}（可用：context, member_lines, max_members, max_lines, types, limit）"
@@ -265,47 +345,61 @@ pub fn resolve_settings(
     };
     let mut layer_records = Vec::with_capacity(selected_layers.len());
     for raw in &selected_layers {
-        let name = raw.split('@').next().unwrap_or(raw).trim();
-        let ver = algo_version(name).ok_or_else(|| {
-            SettingsError(format!(
-                "未知算法层：{name}（可用：samename, fieldset, ast_shape）"
-            ))
-        })?;
-        let sha = algo_impl_sha(name).unwrap_or_default();
-        let mut params = default_layer_params(name);
+        let (name, ver) = parse_algo_ref(raw, "算法层")?;
+        if name == "overlap" {
+            return Err(SettingsError("overlap 是 merge 算法，不是 layer".into()));
+        }
+        let sha = algo_impl_sha(&name).unwrap_or_default();
+        let mut params = default_layer_params(&name);
         if let Some(entry) = cfg.layers.iter().find(|l| l.name == name) {
+            if let Some(ev) = entry.version {
+                if ev != ver {
+                    return Err(SettingsError(format!(
+                        "算法层 {name} 没有版本 {ev}（当前版本：{ver}）"
+                    )));
+                }
+            }
             for (k, v) in &entry.params {
+                validate_algo_param(&name, k, v)?;
                 params.insert(k.clone(), v.clone());
             }
         }
         layer_records.push(AlgoRecord {
-            name: name.to_string(),
+            name,
             version: ver,
             params,
             impl_sha: sha,
         });
     }
 
-    let merge_name = merge_override
-        .unwrap_or(cfg.merge.name.as_str())
-        .split('@')
-        .next()
-        .unwrap_or("overlap")
-        .trim();
-    let merge_ver = algo_version(merge_name)
-        .filter(|_| merge_name == "overlap")
-        .ok_or_else(|| SettingsError(format!("未知 merge 算法：{merge_name}（可用：overlap）")))?;
-    let mut merge_params = default_layer_params(merge_name);
+    let (merge_name, merge_ver) = parse_algo_ref(
+        merge_override.unwrap_or(cfg.merge.name.as_str()),
+        "merge 算法",
+    )?;
+    if merge_name != "overlap" {
+        return Err(SettingsError(format!(
+            "未知 merge 算法：{merge_name}（可用：overlap）"
+        )));
+    }
+    if let Some(ev) = cfg.merge.version {
+        if ev != merge_ver {
+            return Err(SettingsError(format!(
+                "merge 算法 {merge_name} 没有版本 {ev}（当前版本：{merge_ver}）"
+            )));
+        }
+    }
+    let mut merge_params = default_layer_params(&merge_name);
     if cfg.merge.name == merge_name {
         for (k, v) in &cfg.merge.params {
+            validate_algo_param(&merge_name, k, v)?;
             merge_params.insert(k.clone(), v.clone());
         }
     }
     let merge_record = AlgoRecord {
-        name: merge_name.to_string(),
+        name: merge_name.clone(),
         version: merge_ver,
         params: merge_params,
-        impl_sha: algo_impl_sha(merge_name).unwrap_or_default(),
+        impl_sha: algo_impl_sha(&merge_name).unwrap_or_default(),
     };
 
     let bundle_map = bundle_to_map(bundle);
