@@ -15,7 +15,8 @@
       "\\.test-support\\.",
       "/tests/",
       "scripts/historical_bench.py",
-      "scripts/judge_calib.py"
+      "scripts/judge_calib.py",
+      "^/rust/"
     ],
     "include": [
       "src/",

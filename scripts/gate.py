@@ -47,6 +47,7 @@ HIGH_RISK = (
     "src/divergence/scipdesc.py",
     "src/divergence/files.py",
     "src/divergence/langs.py",
+    "src/divergence/spec/",
     "src/divergence/dataset.py",
     "src/divergence/typedecl.py",
     "src/divergence/adapters/",

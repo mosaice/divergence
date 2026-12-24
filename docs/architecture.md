@@ -198,6 +198,20 @@ cli ─┬─ pipeline ─┬─ adapters ── indexfile
 - 换 TS 的远期理由：直接读 SCIP protobuf，省掉 `scip print --json`；运行时基线 Node 22，
   Bun 只作可选目标。
 
+## 9. Rust-First 单二进制主干演进
+
+项目主干交付方向已切换为 **Rust 单二进制（`rust/`，命令 `dv`）**，Python（`src/divergence/`）
+保留在同仓作为算法快速原型验证台：
+
+- **跨语言共享边界**：仅共享声明式规范 JSON（`src/divergence/spec/{protocol,languages,ast_ir}.json`，
+  Rust 编译期 `include_str!` 直接内嵌）与离线样本仓（`examples/shop`、`tests/fixtures/tiny_rs`）；
+  不强求 Rust 逐字复刻 Python 语言细节，也不背跨运行时快照兼容包袱。
+- **Phase 1（当前已落地）**：`rust/` L0 内核（`protocol` / `langs` / `scipdesc` / `model` /
+  `pathutil` / `config` / `layout`）+ **一等流式二进制 `.scip` Protobuf 解码器**
+  （`indexfile.rs`，无需 `protoc` 与 `scip` CLI，同时兼容 `.json` 离线 fixture）。
+- **后续阶段**：Phase 2（核心扫描引擎 + 静态编译 `tree-sitter`）→ Phase 3（完整 CLI 闭环）→
+  Phase 4（GitHub Releases 多平台单二进制分发）。
+
 ## 9. 约束如何被执行（`tests/test_architecture.py`）
 
 | 规则 | 测试 |
