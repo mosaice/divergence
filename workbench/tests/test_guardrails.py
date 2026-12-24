@@ -3,7 +3,7 @@
 做法：把 src/、docs/、README.md、AGENTS.md 与 tests/test_architecture.py 拷到临时目录，
 往受保护位置注入一条已知违规，运行对应 fitness 测试，断言它失败且错误信息指向那条规则。
 `test_every_fitness_rule_has_mutation_case` 保证 test_architecture 里**每条规则**
-至少有一个注入用例——这就是本仓库的 mutation gate（对应 docs/workflow.md L5）。
+至少有一个注入用例——这就是本仓库的 mutation gate（对应 docs/zh/contributing/quality-gates.md）。
 """
 import concurrent.futures
 import os
@@ -76,10 +76,11 @@ MUTATIONS = [
      "tests.test_architecture.SingleSourceTest.test_layer_and_adapter_contracts",
      "samename_x"),
     # ---- DocsTest ----
-    ("missing-doc", "docs/algorithm.md", "", None,
+    ("missing-doc", "docs/en/contributing/algorithms.md", "", None,
      "tests.test_architecture.DocsTest.test_required_docs_exist", "缺文档"),
-    ("readme-missing-link", "README.md", "docs/architecture.md", "docs/removed.md",
-     "tests.test_architecture.DocsTest.test_readme_links_core_docs", "docs/architecture.md"),
+    ("readme-missing-link", "README.md", "docs/en/contributing/architecture.md", "docs/removed.md",
+     "tests.test_architecture.DocsTest.test_readme_links_core_docs",
+     "docs/en/contributing/architecture.md"),
 ]
 
 COPY_FILES = ("README.md", "README.zh-CN.md", "AGENTS.md", "LICENSE")
@@ -186,7 +187,9 @@ class WorkflowFilesTest(unittest.TestCase):
             self.assertTrue(os.access(path, os.X_OK), "缺可执行位：" + rel)
 
     def test_workflow_docs_exist(self):
-        for rel in ("docs/workflow.md", ".github/workflows/ci.yml",
+        for rel in ("docs/en/contributing/quality-gates.md",
+                    "docs/zh/contributing/quality-gates.md",
+                    ".github/workflows/ci.yml",
                     ".github/workflows/release.yml",
                     ".github/workflows/docs.yml",
                     ".github/workflows/divergence-pr.yml",
@@ -250,7 +253,7 @@ class GateTierTest(unittest.TestCase):
         gate = self._gate()
         self.assertEqual(gate.classify(None)[0], "full")
         self.assertEqual(gate.classify(set())[0], "full")
-        self.assertEqual(gate.classify({"docs/workflow.md", "README.md"})[0], "fast")
+        self.assertEqual(gate.classify({"docs/zh/contributing/quality-gates.md", "README.md"})[0], "fast")
         self.assertEqual(gate.classify({"workbench/tests/test_cli.py", "README.md"})[0], "full")
         self.assertEqual(gate.classify({"rust/src/protocol.rs"})[0], "deep")
         self.assertEqual(gate.classify({"spec/protocol.json"})[0], "deep")
@@ -259,7 +262,8 @@ class GateTierTest(unittest.TestCase):
                      "workbench/tests/test_architecture.py", "workbench/tests/test_guardrails.py",
                      "workbench/tests/test_invariants.py", "workbench/src/divergence/bundle.py",
                      "workbench/src/divergence/diff.py", "workbench/src/divergence/render.py",
-                     "AGENTS.md", "docs/architecture.md",
+                     "AGENTS.md", "docs/en/contributing/architecture.md",
+                     "docs/zh/contributing/architecture.md",
                      ".github/workflows/ci.yml", ".githooks/pre-commit",
                      "examples/self-check/baseline.json",
                      "workbench/src/divergence/model.py", "workbench/src/divergence/eval.py",
@@ -268,7 +272,8 @@ class GateTierTest(unittest.TestCase):
         self.assertEqual(
             gate.classify({"workbench/src/divergence/algorithms/fieldset/v7.py"})[0], "deep")
         self.assertEqual(
-            gate.classify({"workbench/src/divergence/judge/run.py", "docs/workflow.md"})[0], "deep")
+            gate.classify({"workbench/src/divergence/judge/run.py",
+                           "docs/zh/contributing/quality-gates.md"})[0], "deep")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,157 @@
+# CLI Reference
+
+Every command supports `--help` / `-h` and accepts `--flag=value` syntax.
+
+## Global Options
+
+| Flag | Env var | Description |
+|---|---|---|
+| `--lang <en\|zh>` | `DV_LANG` | Override output language (auto-detected from `LC_ALL` / `LC_MESSAGES` / `LANG` when unset) |
+| `--version` | — | Print version and exit |
+| `--help` | — | Print command help and exit |
+
+## Exit Codes
+
+| Code | Name | Meaning |
+|---|---|---|
+| `0` | `OK` | Success, no `action` items requiring attention |
+| `1` | `FINDINGS` | Success, at least one candidate is in `action` state |
+| `2` | `USAGE` | Invalid flags, config error, unknown field, or algorithm contract violation |
+| `3` | `MISSING` | Missing required external tool (e.g., SCIP indexer) |
+| `4` | `JUDGE_FAIL` | LLM endpoint failure or invalid reply after retries |
+
+## Read-Only Guarantees
+
+The following commands never create `.divergence/` or modify repository files (except `dv bench --out`):
+`report`, `diff`, `eval`, `config show`, `layers`, `adapters`, `doctor`.
+
+## Commands
+
+### `dv scan`
+
+Build or load binary `.scip` indexes, run candidate layers and merge, and generate self-contained evidence packs.
+
+```sh
+dv scan [--repo <dir>] [--index <path.scip|dir>]
+        [--adapter <auto|scip-rust|scip-python|scip-typescript|prebuilt>]
+        [--skip-index] [--config <file>] [--out <dir>]
+        [--layers <samename,fieldset,ast_shape>] [--bundles <N>]
+        [--no-types] [--quiet] [--json]
+```
+
+### `dv judge`
+
+Evaluate candidates strictly from their evidence packs using an OpenAI-compatible `/chat/completions` API.
+
+```sh
+dv judge [--repo <dir>] [--config <file>] [--feedback <path>]
+         [--endpoint <url>] [--model <name>] [--only <c001,key>]
+         [--changed <ref>] [--files <a,b>] [--parallel <N>]
+         [--timeout <sec>] [--retries <N>] [--force] [--dry-run]
+         [--quiet] [--json]
+```
+
+API keys are read only from the environment variable named by `judge.api_key_env` (default `OPENAI_API_KEY`).
+
+### `dv verdict`
+
+Record or clear a human verdict in the append-only `feedback.jsonl` ledger.
+
+```sh
+dv verdict <cid|key> [--repo <dir>] [--config <file>] [--feedback <path>]
+           [--verdict <fork|shared-shape|unrelated|unsure>]
+           [--consistent <yes|no|unknown>] [--severity <high|medium|low>]
+           [--note <text>] [--author <name>] [--clear] [--json]
+```
+
+### `dv snapshot`
+
+Freeze the current working state into `.divergence/snapshots/<YYYYMMDD>-<commit>/`. Fails if scanned commit != `HEAD` unless `--force` is passed.
+
+```sh
+dv snapshot [--repo <dir>] [--config <file>] [--feedback <path>] [--force] [--json]
+```
+
+### `dv diff`
+
+Compare any two archived snapshots by snapshot name or commit prefix. Verifies comparability before pairing candidates.
+
+```sh
+dv diff <A> <B> [--repo <dir>] [--config <file>] [--feedback <path>]
+        [--match-overlap-min <f>] [--format <text|md|json>]
+```
+
+Flags may appear before or after the two positional arguments.
+
+### `dv report`
+
+Render a five-state report for a snapshot or working directory (`--work`). Use `--format pr-md` with `--changed` for compact PR comments.
+
+```sh
+dv report [--repo <dir>] [--config <file>] [--feedback <path>]
+          [--snapshot <name> | --work] [--changed <ref>] [--files <a,b>]
+          [--baseline <ref>] [--format <text|md|json|pr-md>]
+```
+
+### `dv config show`
+
+Print the effective configuration, fingerprint, algorithms, and paths.
+
+```console
+$ dv config show
+fingerprint: b73c78736a38
+layers: samename@1 (ed6208bbfd87), fieldset@7 (015bed1bd34c)
+merge: overlap@7 (d98e5ca73a60)
+index.profile: auto
+adapter.name: auto
+index.include: ["src/", "scripts/"]
+judge: endpoint=- model=-
+ledger.feedback_path: (default)
+```
+
+### `dv layers`
+
+List registered layer and merge algorithms with their versions and implementation revisions.
+
+```console
+$ dv layers
+[layer] samename@1 (ed6208bbfd87) — 同名顶层定义（跨文件）
+[layer] fieldset@7 (015bed1bd34c) — 同字段 + 字面量 + AST 规则门控 + SCIP 继承软信号
+[layer] ast_shape@1 (4577d1a51abe) — 归一化 AST 2-gram 结构骨架（opt-in，抗全改名）
+[merge] overlap@7 (d98e5ca73a60) — cluster 级 complete-link 跨层合并（Jaccard）
+```
+
+### `dv adapters`
+
+Show available SCIP index adapters and their detected tool versions.
+
+```console
+$ dv adapters
+scip-typescript  OK      scip-typescript=0.6.2  — TS/JS 索引器（直接产出 index.scip）
+scip-python      OK      scip-python=0.6.8  — Python 索引器（直接产出 index.scip）
+scip-rust        OK      rust-analyzer=rust-analyzer 1.100.1 (20ddd0171 2026-11-25)  — Rust 索引器（rust-analyzer scip）
+prebuilt         MISSING 找不到 ./index.scip  — 复用现成二进制 index.scip
+```
+
+### `dv doctor`
+
+Verify config, `git`, built-in `tree-sitter`, repository state, and SCIP indexers (printing exact install commands for anything missing).
+
+### `dv eval`
+
+Evaluate a snapshot's precision against a `labels.jsonl` file (and optional `--second-labels` for inter-annotator agreement / Cohen's kappa).
+
+```sh
+dv eval [--repo <dir>] [--config <file>] [--snapshot <name>]
+        [--labels <path>] [--second-labels <path>] [--json]
+```
+
+### `dv bench`
+
+Run the offline synthetic-clone recall regression benchmark against a binary `.scip` index.
+
+```sh
+dv bench [--repo <dir>] [--config <file>] [--index <path.scip>]
+         [--layers <l1,l2>] [--clones <N>] [--seed <N>]
+         [--out <file>] [--json]
+```

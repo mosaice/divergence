@@ -2,13 +2,13 @@
 
 **Find the same business rule written in several places — before the copies drift apart.**
 
-[Documentation](https://mosaice.github.io/divergence/) · [中文文档](README.zh-CN.md) · [MIT License](LICENSE)
+[Documentation](https://mosaice.github.io/divergence/) · [中文文档](README.zh-CN.md) · [Getting Started](docs/en/getting-started.md) · [MIT License](LICENSE)
 
 > **Positioning**: `divergence` (`dv`) is a **candidate queue + human review ledger**, not a
 > fully automated bug finder. Deterministic algorithms surface candidate duplicates; a model or
 > human reviews one self-contained evidence pack; verdicts are tracked per commit. See
-> [evaluation notes](docs/eval.md) and [`examples/real/`](examples/real/) for measured precision
-> and limitations on 6 open-source repos.
+> [Benchmarks & Limitations](docs/en/benchmarks.md) for measured precision across 6 open-source
+> repositories.
 
 ## The problem
 
@@ -69,7 +69,8 @@ Run the workflow in any repository:
 dv doctor                                     # check git, tree-sitter, and indexers (with install hints)
 dv scan                                       # auto-detect languages -> candidates -> evidence packs
 dv judge --endpoint http://localhost:11434/v1 \
-         --model qwen2.5-coder:7b             # judge only from the pack (OpenAI-compatible API)
+         --model qwen2.5-coder:7b             # local Ollama (OpenAI-compatible)
+# Or cloud API: export OPENAI_API_KEY="sk-..." && dv judge --endpoint https://api.openai.com/v1 --model gpt-4o-mini
 dv snapshot && dv report --format md          # freeze per commit; compare any two with `dv diff`
 ```
 
@@ -81,23 +82,24 @@ dv judge --changed origin/main                # optional
 dv report --work --changed origin/main --format pr-md
 ```
 
+Use `--lang en` / `--lang zh` (or `DV_LANG=en|zh`) to override CLI output language.
 No SCIP indexer installed yet? Try the offline fixture in [`examples/shop`](examples/shop) with
-`dv scan --index index.scip`. Run `dv <command> --help` for flags and examples on every command.
+`dv scan --index index.scip`. Run `dv <command> --help` for flags and examples.
 
 ## Limitations
 
 - **Supported languages**: `auto` detection covers Rust (`rust-analyzer scip`), Python (`scip-python`), and TS/JS (`scip-typescript`). Any other language can feed a binary SCIP index via `dv scan --index index.scip`.
-- **Candidate generation is a queue, not truth**: `samename` misses renamed copies; `fieldset` misses rules without shared field/literal signals. Measured top-10 precision across 6 open-source repos (independent agent double-annotation) was 13/60 (21.67%); see [docs/eval.md](docs/eval.md).
+- **Candidate generation is a queue, not truth**: `samename` misses renamed copies; `fieldset` misses rules without shared field/literal signals. Measured top-10 precision across 6 open-source repos (independent double-annotation) was 13/60 (21.67%); see [Benchmarks & Limitations](docs/en/benchmarks.md).
 - **AI judgement is advisory**: keep automated PR reviews in `shadow` mode; human verdicts (`dv verdict`) always win.
 - **No auto-fix & no legacy migration**: data formats are versioned; structure/behavior changes bump versions instead of migrating old snapshots.
 
 ## Documentation & contributing
 
-- Online docs: <https://mosaice.github.io/divergence/>
-- [Design rationale, adoption guide & Python workbench](docs/guide.md)
-- [Architecture & constraints](docs/architecture.md) · [Algorithms, versions & bench](docs/algorithm.md)
-- [Judge protocol & five states](docs/protocol/30-judge.md) · [Quality gates & workflow](docs/workflow.md)
-- [Agent rules](AGENTS.md) · [Python self-check](docs/self-check.md)
+- Online docs (English): <https://mosaice.github.io/divergence/>
+- Online docs (中文): <https://mosaice.github.io/divergence/zh/>
+- [Quick Start](docs/en/getting-started.md) · [CLI Reference](docs/en/reference/cli.md) · [PR Audit CI](docs/en/guides/pr-audit.md)
+- [Architecture](docs/en/contributing/architecture.md) · [Algorithms & Parameters](docs/en/contributing/algorithms.md) · [Data & Judge Protocols](docs/en/reference/protocols.md)
+- [Quality Gates & CI](docs/en/contributing/quality-gates.md) · [Agent Rules](AGENTS.md)
 
 Background essays (Chinese): [From Source Constraints to Divergence Tracking](https://mosaice.github.io/Blog/posts/89/) · [Humans Wish, Machines Fulfill](https://mosaice.github.io/Blog/posts/90/).
 
