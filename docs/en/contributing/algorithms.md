@@ -1,8 +1,55 @@
-# Algorithms & Parameters
+# How Detection Works & Parameters
+
+`dv` combines a few deterministic signals to find places that may implement the same business rule, then ranks the most suspicious ones to the top. Everything runs locally with sensible defaults — no tuning required to get started.
+
+## What Each Detection Layer Looks For
+
+| Layer | Default? | Plain-language summary |
+|---|---|---|
+| `samename` | Yes | **Same function name**: Matches functions/methods with identical names across ≥2 files (e.g., `calculate_tax` in multiple modules). |
+| `fieldset` | Yes | **Shared fields & constants**: Even if a function was renamed, it links functions that touch the same fields, enum values, or numeric literals (e.g., `subtotal`/`region` and `0.13`), while filtering out trivial getters and CLI wiring. |
+| `ast_shape` | Opt-in | **Similar control-flow skeleton**: Even if both function names and variable names were changed, it catches longer functions with very similar branching structure. |
+
+## When Should You Enable `ast_shape`?
+
+Turn on `ast_shape` when you suspect **copy-pasted multi-branch logic where identifiers and field names were renamed**.
+
+It is opt-in by default because boilerplate-heavy or CRUD codebases often share similar `if/else` shapes, which adds noise. Keeping `samename` + `fieldset` as the default gives a better signal-to-noise ratio.
+
+=== "One-off run"
+
+    ```sh
+    dv scan --layers samename,fieldset,ast_shape
+    ```
+
+=== "In `divergence.json`"
+
+    ```json
+    {
+      "layers": [
+        { "name": "samename" },
+        { "name": "fieldset" },
+        { "name": "ast_shape" }
+      ]
+    }
+    ```
+
+## How Candidates Are Merged & Ranked
+
+The merger (`overlap`) combines heavily overlapping groups from different layers into one candidate, then ranks them using three simple rules:
+
+1. **Stronger evidence first**: `fieldset` / `ast_shape` matches rank ahead of name-only matches, and cross-file groups rank ahead of same-file groups.
+2. **Numeric or literal differences float up**: When two similar functions disagree on a number or constant (`[numeric_diff]`), they are much more likely to be a real drift.
+3. **Boilerplate & normal wiring sink**: Pure getters, shared base-class implementations, and producer/consumer pairs are pushed down to cut noise.
+
+---
+
+<details markdown="1">
+<summary>Internal implementation, ranking formula & default parameters (for contributors)</summary>
 
 Algorithms are pure functions taking `(data, params)` and returning contract-validated groups or candidates. Only the current version of each algorithm is kept in the tree.
 
-## Current Implementations
+### Current Implementations
 
 | Kind | Name@Version | Rust path | Python workbench path | Default? |
 |---|---|---|---|---|
@@ -12,12 +59,12 @@ Algorithms are pure functions taking `(data, params)` and returning contract-val
 | Layer | `name_sim@2` | — *(Python workbench only; not in `dv layers`)* | `workbench/src/divergence/algorithms/name_sim/v2.py` | Opt-in (workbench) |
 | Merge | `overlap@7` | `rust/src/algo/overlap.rs` | `workbench/src/divergence/algorithms/merge/overlap_v7.py` | Yes |
 
-## Implementation Revisions
+### Implementation Revisions
 
 - **Rust (`rust/src/settings.rs`)**: Uses explicit semantic `*_IMPL_REV` constants (`samename@1:rev1`, `fieldset@7:rev1`, `ast_shape@1:rev1`, `overlap@7:rev1`) hashed into the revision ID so formatting or doc-comment edits do not silently invalidate snapshot comparability.
 - **Python workbench**: Computes `impl_sha` from the module source plus declared `SOURCES`.
 
-## `overlap@7` Ranking Formula
+### `overlap@7` Ranking Formula
 
 Cross-layer groups merge via cluster-level **complete-link** Jaccard overlap (`>= cross_layer_overlap_min`). Ranking orders by:
 
@@ -36,7 +83,7 @@ Cross-layer groups merge via cluster-level **complete-link** Jaccard overlap (`>
    ```
 4. Tie-breakers: `numeric_diff`, literal presence, `literal_diff`, normalized per-source score, ascending `size`, sorted member strings.
 
-## Default Parameter Table
+### Default Parameter Table
 
 | Owner | Parameter | Default | Constraint / Notes |
 |---|---|---|---|
@@ -54,8 +101,10 @@ Cross-layer groups merge via cluster-level **complete-link** Jaccard overlap (`>
 | `bundle` | `context` / `member_lines` / `max_members` / `max_lines` / `types` / `limit` | `15` / `120` / `16` / `900` / `true` / `0` | `limit` does not enter fingerprint |
 | `diff` | `match_overlap_min` | `0.5` | 0..1 |
 
-## Changing an Algorithm
+### Changing an Algorithm
 
 1. Behavior changed → bump `VERSION` and replace the old version (do not keep legacy versions side by side).
 2. In Rust, bump the corresponding `*_IMPL_REV` constant in `rust/src/settings.rs` when semantics change.
 3. Schema changed → bump `spec/protocol.json` `versions.*` and update tests/docs in the same PR.
+
+</details>

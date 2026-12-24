@@ -20,7 +20,7 @@
 
     `dv scan` 会在 `.divergence/work/` 下准备好两份关键材料：
     - `40-bundles/<key>.md`：每条候选的一页自包含案卷（源码切片 ±15 行、类型定义、`numeric_diff` / `ast_skel` 等确定性信号）。
-    - `REVIEW.md`：自动从编译内嵌的 `spec/judge-prompt.md` 生成的裁定口径（附 `prompt_sha` 与 R-A / R-B / R-C 规则）。
+    - `REVIEW.md`：自动从编译内嵌的 `spec/judge-prompt.md` 生成的裁定规则（附 `prompt_sha` 与 [R-A / R-B / R-C 判定口径](../reference/protocols.md)）。
 
 2. **看清单挑重点**（纯只读）：
 
