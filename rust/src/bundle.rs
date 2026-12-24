@@ -224,7 +224,7 @@ pub fn render(
     for (i, member) in cand.members.iter().take(shown_count).enumerate() {
         let (block, snippet_len) =
             render_member_block(i, cand.members.len(), member, params, sources);
-        if body_lines + snippet_len > params.max_lines && i > 0 {
+        if snippet_len > 0 && body_lines + snippet_len > params.max_lines && i > 0 {
             out.push(block[0].clone());
             out.push("…（整包行数达到上限，后续成员省略）".to_string());
             out.push(String::new());

@@ -84,12 +84,11 @@ fn langs_spec_and_byte_lexers() {
     assert!(!is_common_impl_base(
         "scip-python python pkg 0.1.0 mod/MyBase#"
     ));
-
-    // rs_raw_start（字节偏移，含非 ASCII 前缀不 panic）
 }
 
 #[test]
 fn langs_rust_raw_and_char_lexers() {
+    // rs_raw_start（字节偏移，含非 ASCII 前缀不 panic）
     assert_eq!(rs_raw_start(br#""plain""#, 0), None);
     assert_eq!(rs_raw_start(br#"r"hello""#, 0), Some((2, 0)));
     assert_eq!(rs_raw_start(br##"r#"hello"#"##, 0), Some((3, 1)));
@@ -116,12 +115,11 @@ fn langs_rust_raw_and_char_lexers() {
     assert_eq!(rs_char_end("'中'".as_bytes(), 0), Some(5));
     assert_eq!(rs_char_end(b"'static", 0), None);
     assert_eq!(rs_char_end(b"fn f<'a>(x: &'a str)", 5), None);
-
-    // 数值后缀剥离与原生数值解析（含十六进制 f32/f64 不误剥与 i64::MIN）
 }
 
 #[test]
 fn langs_numeric_parsing_and_suffixes() {
+    // 数值后缀剥离与原生数值解析（含十六进制 f32/f64 不误剥与 i64::MIN）
     assert_eq!(strip_num_suffix("0.13_f64"), "0.13");
     assert_eq!(strip_num_suffix("100u32"), "100");
     assert_eq!(strip_num_suffix("1_000_usize"), "1000");

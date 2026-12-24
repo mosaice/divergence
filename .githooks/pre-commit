@@ -27,9 +27,11 @@ if ! PYTHONPATH=src "$PY" -m unittest tests.test_architecture tests.test_guardra
 fi
 
 # 3) 若改动涉及 rust/ 或 spec/，且本机装有 cargo，自动运行 rustfmt + clippy
-RUST_FILES="$(git diff --cached --name-only --diff-filter=ACM -- 'rust/' 'src/divergence/spec/' || true)"
+RUST_FILES="$(git diff --cached --name-only --diff-filter=ACMD -- 'rust/' 'src/divergence/spec/' || true)"
 if [ -n "$RUST_FILES" ]; then
-  PATH="$HOME/.cargo/bin:$PATH"
+  if [ -n "${HOME:-}" ]; then
+    PATH="$HOME/.cargo/bin:$PATH"
+  fi
   if command -v cargo >/dev/null 2>&1; then
     if ! cargo fmt --manifest-path rust/Cargo.toml --check; then
       echo "pre-commit: rustfmt 格式检查未通过（先跑 cargo fmt --manifest-path rust/Cargo.toml）。" >&2
