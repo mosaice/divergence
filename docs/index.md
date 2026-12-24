@@ -56,8 +56,8 @@ return Math.round(base * (region === "CN"       return Math.round(base * (region
 ```sh
 dv doctor                                            # 检查 git、tree-sitter 与语言索引器
 dv scan                                              # 自动探测语言 → 生成候选与材料包
-dv judge --endpoint http://localhost:11434/v1 \      # 读取材料包做结构化判断（不读仓库）
-         --model qwen2.5-coder:7b
+# 读取材料包做结构化判断（不读仓库）
+dv judge --endpoint http://localhost:11434/v1 --model qwen2.5-coder:7b
 dv snapshot && dv report --format md                 # 按 HEAD 提交冻结快照并生成报告
 ```
 

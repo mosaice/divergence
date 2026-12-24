@@ -15,7 +15,7 @@
     如需自定义安装目录或指定版本，可通过环境变量控制：
 
     ```sh
-    DV_INSTALL_DIR=/usr/local/bin curl -fsSL https://raw.githubusercontent.com/mosaice/divergence/main/scripts/install.sh | sh
+    curl -fsSL https://raw.githubusercontent.com/mosaice/divergence/main/scripts/install.sh | DV_INSTALL_DIR=/usr/local/bin sh
     ```
 
 === "手动下载 Releases"
@@ -91,13 +91,13 @@ dv doctor
 克隆本仓库后，无需安装任何 Node/SCIP 索引器，直接用预置的 `examples/shop/index.scip` 跑完完整闭环：
 
 ```sh
-cd examples/shop
+cp -r examples/shop /tmp/dv-shop && cd /tmp/dv-shop
 git init && git add . && git commit -m "init"   # 快照需绑定 git HEAD
 
 dv scan --index index.scip                      # 生成 1 组候选与 1 份自包含材料包
 ls .divergence/work/40-bundles/                 # 查看材料包 *.md（不含展示 cid）
-dv verdict c001 --verdict fork --consistent no \ # 模拟人工复核结论（按稳定 key 存储）
-              --note "US 税率 cart/invoice=8, checkout=13"
+# 模拟人工复核结论（按稳定 key 存储）
+dv verdict c001 --verdict fork --consistent no --note "US 税率 cart/invoice=8, checkout=13"
 dv snapshot                                     # 冻结为不可变快照
 dv report --format md                           # 生成 Markdown 报告
 ```
@@ -111,8 +111,8 @@ dv report --format md                           # 生成 Markdown 报告
 
 ```sh
 dv scan                                         # 自动探测语言 → 建索引 → 候选 → 材料包
-dv judge --endpoint http://localhost:11434/v1 \ # 兼容任何 OpenAI /chat/completions 接口
-         --model qwen2.5-coder:7b
+# 兼容任何 OpenAI /chat/completions 接口
+dv judge --endpoint http://localhost:11434/v1 --model qwen2.5-coder:7b
 dv snapshot && dv report --format md
 ```
 

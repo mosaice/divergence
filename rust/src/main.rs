@@ -14,7 +14,12 @@ fn main() -> ExitCode {
             cli::usage();
             ExitCode::SUCCESS
         }
-        Some(cmd) if args[1..].iter().any(|a| a == "--help" || a == "-h") => {
+        Some(cmd)
+            if args[1..]
+                .iter()
+                .take_while(|a| a.as_str() != "--")
+                .any(|a| a == "--help" || a == "-h") =>
+        {
             if let Some(txt) = cli::help::subcommand_help(cmd) {
                 println!("{txt}");
                 ExitCode::SUCCESS
