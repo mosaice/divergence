@@ -2,6 +2,7 @@ pub mod judge;
 pub mod ledger;
 pub mod report;
 pub mod scan;
+pub mod tools;
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -61,6 +62,10 @@ pub fn usage() {
   dv config show [--repo <dir>] [--config <file>] [--json]
   dv layers [--json]
   dv adapters [--repo <dir>] [--config <file>] [--json]
+  dv doctor [--repo <dir>] [--config <file>] [--json]
+  dv eval [--repo <dir>] [--snapshot <name>] [--labels <path>] [--second-labels <path>] [--json]
+  dv demo [--examples <dir>] [--keep <dir>]
+  dv bench [--repo <dir>] [--index <path.scip>] [--layers <l1,l2>] [--clones <N>] [--seed <N>] [--out <file>] [--json]
   dv --version
   dv --help",
         env!("CARGO_PKG_VERSION")

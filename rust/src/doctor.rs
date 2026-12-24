@@ -1,0 +1,141 @@
+//! 环境自检（`dv doctor`，只读 INV-7）。
+
+use std::path::Path;
+use std::process::Command;
+
+use serde::Serialize;
+
+use crate::adapters;
+use crate::bundle::BundleParams;
+use crate::config::Config;
+use crate::settings;
+use crate::store;
+
+#[derive(Debug, Clone, Serialize)]
+pub struct CheckRow {
+    pub name: String,
+    /// `Some(true)` = OK，`Some(false)` = FAIL（触发 exit 3），`None` = WARN。
+    pub ok: Option<bool>,
+    pub detail: String,
+}
+
+fn check_git() -> CheckRow {
+    match Command::new("git").arg("--version").output() {
+        Ok(out) if out.status.success() => {
+            let line = String::from_utf8_lossy(&out.stdout)
+                .lines()
+                .next()
+                .unwrap_or("ok")
+                .trim()
+                .to_string();
+            CheckRow {
+                name: "git".into(),
+                ok: Some(true),
+                detail: line,
+            }
+        }
+        Ok(_) => CheckRow {
+            name: "git".into(),
+            ok: Some(false),
+            detail: "git --version 退出非零".into(),
+        },
+        Err(e) => CheckRow {
+            name: "git".into(),
+            ok: Some(false),
+            detail: format!("找不到 git：{e}"),
+        },
+    }
+}
+
+pub fn run(repo: &Path, cfg: &Config) -> Vec<CheckRow> {
+    let mut rows = Vec::new();
+    match settings::resolve_bundle_params(cfg, &BundleParams::default())
+        .and_then(|b| settings::resolve_settings(cfg, None, None, &b))
+    {
+        Ok(resolved) => rows.push(CheckRow {
+            name: "config".into(),
+            ok: Some(true),
+            detail: format!("fingerprint={}", resolved.fingerprint),
+        }),
+        Err(e) => rows.push(CheckRow {
+            name: "config".into(),
+            ok: Some(false),
+            detail: e.to_string(),
+        }),
+    }
+
+    rows.push(check_git());
+    rows.push(CheckRow {
+        name: "tree-sitter".into(),
+        ok: Some(true),
+        detail: "内置静态编译（py/js/ts/tsx/rs）".into(),
+    });
+
+    if repo.is_dir() {
+        rows.push(CheckRow {
+            name: "repo".into(),
+            ok: Some(true),
+            detail: repo.display().to_string(),
+        });
+        match store::commit_info(repo, "HEAD") {
+            Ok(info) => rows.push(CheckRow {
+                name: "repo.git".into(),
+                ok: Some(true),
+                detail: format!("HEAD={} ({})", info.short, info.branch),
+            }),
+            Err(_) => rows.push(CheckRow {
+                name: "repo.git".into(),
+                ok: None,
+                detail: "不是 git 仓库（snapshot 不可用）".into(),
+            }),
+        }
+    } else {
+        rows.push(CheckRow {
+            name: "repo".into(),
+            ok: Some(false),
+            detail: format!("目录不存在：{}", repo.display()),
+        });
+    }
+
+    match adapters::resolve_names(repo, cfg, None) {
+        Ok(names) => {
+            for info in settings::describe_adapters(repo, cfg) {
+                if !names.iter().any(|n| n == info.name) {
+                    continue;
+                }
+                rows.push(CheckRow {
+                    name: format!("adapter.{}", info.name),
+                    ok: Some(info.available),
+                    detail: if info.available {
+                        info.version
+                    } else {
+                        info.reason
+                    },
+                });
+            }
+        }
+        Err(e) => rows.push(CheckRow {
+            name: "adapter".into(),
+            ok: None,
+            detail: e.message,
+        }),
+    }
+    rows
+}
+
+pub fn has_failure(rows: &[CheckRow]) -> bool {
+    rows.iter().any(|r| r.ok == Some(false))
+}
+
+pub fn render_text(rows: &[CheckRow]) -> String {
+    let mut lines = Vec::with_capacity(rows.len());
+    for r in rows {
+        let tag = match r.ok {
+            Some(true) => "OK  ",
+            Some(false) => "FAIL",
+            None => "WARN",
+        };
+        lines.push(format!("[{tag}] {:<24} {}", r.name, r.detail));
+    }
+    lines.join("\n") + "\n"
+}
