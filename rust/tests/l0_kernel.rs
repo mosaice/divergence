@@ -347,7 +347,7 @@ fn indexfile_reads_binary_fixtures_and_streaming_protobuf() {
         .unwrap();
     assert_eq!(shop_docs.len(), 5);
 
-    let tiny_rs = root.join("tests/fixtures/tiny_rs/index.scip");
+    let tiny_rs = root.join("fixtures/tiny_rs/index.scip");
     let rs_docs: Vec<ScipDocument> = iter_documents(&tiny_rs)
         .unwrap()
         .collect::<Result<_, _>>()

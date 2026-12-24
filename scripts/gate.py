@@ -2,9 +2,9 @@
 """风险分级门禁（L1 入口，本地与 CI 同一份）：按改动范围决定跑多深。
 
 tier:
-  fast  compileall + 架构 fitness + 护栏自测 + 规则编号一致性
-  full  fast + 全部单测 + cli smoke                      （默认：判断不了改动时）
-  deep  full + dv bench smoke（+ 配了 AI review 端点时跑 reviewer 回归集）
+  fast  compileall + 架构 fitness + 护栏自测 + 规则编号一致性（Rust 改动另跑 fmt/clippy）
+  full  fast + 全部 Python 验证台单测 + cli smoke（默认：判断不了改动时）
+  deep  full + Rust cargo test + dv bench smoke + self_check.py
 
 规则（docs/workflow.md「风险分级」）：
   * 改到 HIGH_RISK 路径        → deep
@@ -19,57 +19,36 @@ tier:
 import argparse
 import os
 import re
+import shutil
 import subprocess
 import sys
 
 _SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 if _SCRIPT_DIR not in sys.path:
     sys.path.insert(0, _SCRIPT_DIR)
-from _repo import ROOT, SRC  # noqa: E402
+from _repo import ROOT, SRC, WORKBENCH  # noqa: E402
 
 HIGH_RISK = (
-    "src/divergence/protocol.py",
-    "src/divergence/config.py",
-    "src/divergence/store.py",
-    "src/divergence/settings.py",
-    "src/divergence/pipeline.py",
-    "src/divergence/cli.py",
-    "src/divergence/bundle.py",
-    "src/divergence/diff.py",
-    "src/divergence/render.py",
-    "src/divergence/profiles.py",
-    "src/divergence/model.py",
-    "src/divergence/eval.py",
-    "src/divergence/layout.py",
-    "src/divergence/params.py",
-    "src/divergence/indexfile.py",
-    "src/divergence/jsonio.py",
-    "src/divergence/scipdesc.py",
-    "src/divergence/files.py",
-    "src/divergence/langs.py",
-    "src/divergence/spec/",
-    "src/divergence/dataset.py",
-    "src/divergence/typedecl.py",
-    "src/divergence/adapters/",
-    "src/divergence/judge/",
-    "src/divergence/algorithms/",
+    # 主干交付（Rust）与跨语言规范/夹具
+    "rust/",
+    "spec/",
+    "fixtures/",
+    # Python 算法验证台
+    "workbench/src/divergence/",
     # 规则/护栏/门禁自身：改它们必须跑满
     "AGENTS.md",
     "docs/architecture.md",
     ".github/workflows/",
     ".githooks/",
     "examples/self-check/",
-    "tests/test_architecture.py",
-    "tests/test_guardrails.py",
-    "tests/test_invariants.py",
-    "tests/test_review_tooling.py",
+    "workbench/tests/test_architecture.py",
+    "workbench/tests/test_guardrails.py",
+    "workbench/tests/test_invariants.py",
     "scripts/ci.sh",
     "scripts/gate.py",
-    "scripts/ai_review.py",
-    "scripts/review_eval.py",
-    "scripts/review_eval_cases.jsonl",
     "scripts/self_check.py",
     "scripts/_repo.py",
+    "scripts/install.sh",
 )
 DOC_ONLY = re.compile(r"^(?:docs/|.*\.md$)")
 TIERS = ("fast", "full", "deep")
@@ -79,7 +58,8 @@ _TIER_RANK = {"fast": 0, "full": 1, "deep": 2}
 def _env():
     env = dict(os.environ)
     old = env.get("PYTHONPATH", "")
-    env["PYTHONPATH"] = SRC + (os.pathsep + old if old else "")
+    parts = [WORKBENCH, SRC] + ([old] if old else [])
+    env["PYTHONPATH"] = os.pathsep.join(parts)
     return env
 
 
@@ -127,7 +107,7 @@ def _run(title, cmd, env=None, quiet_stdout=False):
 
 def run_fast(py):
     env = _env()
-    _run("compile", [py, "-m", "compileall", "-q", "src", "tests", "scripts"])
+    _run("compile", [py, "-m", "compileall", "-q", "workbench/src", "workbench/tests", "scripts"])
     _run("fast checks（架构 fitness + 护栏自测 + 规则编号）",
          [py, "-m", "unittest", "tests.test_architecture", "tests.test_guardrails",
           "tests.test_invariants"], env=env)
@@ -135,7 +115,8 @@ def run_fast(py):
 
 def run_full(py):
     env = _env()
-    _run("tests（全部）", [py, "-m", "unittest", "discover", "-s", "tests", "-t", "."],
+    _run("tests（workbench 全部）",
+         [py, "-m", "unittest", "discover", "-s", "workbench/tests", "-t", "workbench"],
          env=env)
     _run("cli smoke", [py, "-m", "divergence", "--help"], env=env, quiet_stdout=True)
 
@@ -144,17 +125,16 @@ def run_deep(py):
     env = _env()
     _run("bench smoke（离线 fixture）",
          [py, "-m", "divergence", "bench", "--index",
-          "tests/fixtures/tiny/index.scip", "--quiet", "--json"], env=env,
+          "fixtures/tiny/index.scip", "--quiet", "--json"], env=env,
          quiet_stdout=True)
-    # scripts/self_check.py 已通过 _repo 添加 src；注入 PYTHONPATH=src 会改变
-    # scip-python (Pyright) 解析 scripts/*.py 的导入符号，与 CI self-check 不一致
+    # scripts/self_check.py 已通过 _repo 添加 workbench/src；注入 PYTHONPATH 会干扰 scip-python 解析
     _run("self-check（scip-python 自检；工具缺失时跳过）",
          [py, "scripts/self_check.py", "--quiet", "--allow-missing"])
-    if env.get("AI_REVIEW_BASE_URL") and env.get("AI_REVIEW_MODEL"):
-        _run("reviewer 回归集（review_eval）",
-             [py, "scripts/review_eval.py", "--json"], env=env)
-    else:
-        print("== reviewer 回归集：跳过（未配置 AI_REVIEW_BASE_URL / AI_REVIEW_MODEL）==")
+    if shutil.which("cargo") and os.environ.get("DV_SKIP_CARGO") != "1":
+        _run("rust fmt", ["cargo", "fmt", "--manifest-path", "rust/Cargo.toml", "--check"])
+        _run("rust clippy", ["cargo", "clippy", "--manifest-path", "rust/Cargo.toml",
+                             "--all-targets", "--locked", "--", "-D", "warnings"])
+        _run("rust test", ["cargo", "test", "--manifest-path", "rust/Cargo.toml", "--locked"])
 
 
 def main(argv=None):

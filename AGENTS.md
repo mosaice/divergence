@@ -11,37 +11,37 @@
 **交付架构（Rust-First）**：
 - **主干交付为 Rust 单二进制 `dv`**（`rust/`）：静态编译 `tree-sitter`、原生流式二进制 `.scip`
   Protobuf 解码、内置 `auto` 多语言索引适配器，零外部运行时与 Go `scip` CLI 依赖；
-  Phase 4 通过 GitHub Releases 分发多平台预编译二进制。
-- **Python（`src/divergence/`）同仓保留为算法快速验证台**：与 Rust 对齐同一原生二进制
-  `index.scip` 流水线，不再背负「零必需依赖」交付包袱；跨语言仅共享声明式规范
-  `src/divergence/spec/*.json`（Rust 编译期 `include_str!` 内嵌）与离线 `.scip` 样本夹具。
+  通过 GitHub Releases 自动分发多平台预编译二进制（版本唯一权威源为 `rust/Cargo.toml`）。
+- **跨语言共享规范与夹具在仓库根**：`spec/`（`protocol.json`、`languages.json`、`ast_ir.json`、`judge-prompt.md`，Rust 编译期 `include_str!` 直接内嵌）与 `fixtures/`（离线 `.scip` 夹具）。
+- **Python 算法验证台收编在 `workbench/`**：`workbench/src/divergence/`、`workbench/tests/`、`workbench/pyproject.toml`（与 Rust 对齐同一二进制 `.scip` 流水线，不再背负交付包袱）。
 
 ```bash
-# Rust 单二进制（主干交付）
+# Rust 单二进制（主干交付，每次 push/PR 必跑）
 cargo build --release --manifest-path rust/Cargo.toml --locked
 cargo fmt --manifest-path rust/Cargo.toml --check
 cargo clippy --manifest-path rust/Cargo.toml --all-targets --locked -- -D warnings
 cargo test --manifest-path rust/Cargo.toml --locked
 
-# Python 算法验证台
-PYTHONPATH=src python3 -m divergence --help
-PYTHONPATH=src python3 -m unittest discover -s tests -t .     # 必须全绿
+# Python 算法验证台（workbench/）
+PYTHONPATH=workbench/src python3 -m divergence --help
+PYTHONPATH=workbench:workbench/src python3 -m unittest discover -s workbench/tests -t workbench
 ```
 
 ## 分层与模块（详见 docs/architecture.md）
-
-Python 算法验证台（`src/divergence/`）：
-- L0 内核：`protocol params scipdesc model layout config log indexfile jsonio langs files`
-- L1 产出：`algorithms/* dataset profiles adapters/* typedecl`
-- L2 阶段：`bundle judge store diff render settings bench`
-- L3 编排：`pipeline cli doctor __main__`
 
 Rust 单二进制主干（`rust/src/`）：
 - L0 内核：`protocol langs scipdesc model pathutil config layout indexfile`
 - 引擎与适配器：`dataset ast_engine algo/{samename,fieldset,ast_shape,overlap} profiles typedecl bundle adapters/* scan`
 - 阶段、工具与 CLI：`settings judge store diff render doctor eval bench cli/{mod,help,scan,judge,ledger,report,tools} main`（分发版不带 `demo`，各子命令支持 `--help`）
+- 架构测试：`rust/tests/architecture.rs`（禁 `workbench/` 反向依赖、禁非 `provider.rs` 联网、禁非 `layout.rs` 硬编码 `.divergence`、禁非 `cli/` 打印与退出）
 
-静态文档站：根目录 `mkdocs.yml` + `docs/`（FastAPI 风格 `mkdocs-material`，单源复用 `docs/*.md`）。
+Python 算法验证台（`workbench/src/divergence/`）：
+- L0 内核：`protocol params scipdesc model layout config log indexfile jsonio langs files`
+- L1 产出：`algorithms/* dataset profiles adapters/* typedecl`
+- L2 阶段：`bundle judge store diff render settings bench`
+- L3 编排：`pipeline cli doctor __main__`
+
+静态文档站：根目录 `mkdocs.yml` + `docs/`（FastAPI 风格 `mkdocs-material`）。
 
 ## 入口速查（只改这里）
 

@@ -3,7 +3,7 @@ name: release
 # Scheme A automated release (zero manual tagging):
 # Triggers on push to main (and manual workflow_dispatch).
 # Releases ONLY when ALL three hold:
-#   1) rust/Cargo.toml version == pyproject.toml version
+#   1) rust/Cargo.toml contains a valid SemVer X.Y.Z version (sole authoritative version)
 #   2) CHANGELOG.md contains an exact "## [vX.Y.Z]" heading
 #   3) remote tag vX.Y.Z does not exist yet
 on:
@@ -42,13 +42,6 @@ jobs:
 
           with open("rust/Cargo.toml", "rb") as f:
               cargo_ver = tomllib.load(f)["package"]["version"]
-          with open("pyproject.toml", "rb") as f:
-              py_ver = tomllib.load(f)["project"]["version"]
-
-          if cargo_ver != py_ver:
-              raise SystemExit(
-                  f"Version mismatch: rust/Cargo.toml={cargo_ver} vs pyproject.toml={py_ver}"
-              )
           if not re.fullmatch(r"\d+\.\d+\.\d+", cargo_ver):
               raise SystemExit(f"Invalid SemVer version: {cargo_ver}")
 

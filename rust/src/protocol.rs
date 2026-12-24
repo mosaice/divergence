@@ -1,11 +1,11 @@
-//! 协议常量与版本的唯一加载处：编译期直接嵌入 `src/divergence/spec/protocol.json`。
+//! 协议常量与版本的唯一加载处：编译期直接嵌入 `spec/protocol.json`。
 
 use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
 use serde::Deserialize;
 
-const PROTOCOL_JSON: &str = include_str!("../../src/divergence/spec/protocol.json");
+const PROTOCOL_JSON: &str = include_str!("../../spec/protocol.json");
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct Versions {

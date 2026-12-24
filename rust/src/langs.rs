@@ -6,8 +6,8 @@ use std::sync::LazyLock;
 
 use serde::Deserialize;
 
-const LANGUAGES_JSON: &str = include_str!("../../src/divergence/spec/languages.json");
-const AST_IR_JSON: &str = include_str!("../../src/divergence/spec/ast_ir.json");
+const LANGUAGES_JSON: &str = include_str!("../../spec/languages.json");
+const AST_IR_JSON: &str = include_str!("../../spec/ast_ir.json");
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct LanguageEntry {

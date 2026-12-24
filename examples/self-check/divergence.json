@@ -14,12 +14,12 @@
       "/dist/",
       "\\.test-support\\.",
       "/tests/",
-      "scripts/historical_bench.py",
-      "scripts/judge_calib.py",
+      "^/examples/",
+      "^/fixtures/",
       "^/rust/"
     ],
     "include": [
-      "src/",
+      "workbench/src/",
       "scripts/"
     ],
     "profile": "py"

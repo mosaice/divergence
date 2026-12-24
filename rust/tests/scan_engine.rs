@@ -98,7 +98,7 @@ fn scan_shop_fixture_end_to_end_and_bundle_invariants() {
 #[test]
 fn scan_tiny_rs_fixture_detects_numeric_diff_and_rust_types() {
     let root = repo_root();
-    let tiny_rs = root.join("tests/fixtures/tiny_rs");
+    let tiny_rs = root.join("fixtures/tiny_rs");
     let tmp = tempfile::tempdir().unwrap();
     let cfg = Config::default();
     let opts = ScanOptions {
