@@ -142,7 +142,7 @@ fn end_to_end_scan_verdict_snapshot_diff_and_report() {
     assert!(!wmeta["commit"].as_str().unwrap_or("").is_empty());
 
     // 2) 未判断时 report --work 返回 0
-    let (rc, rep_txt, err) = run_dv(&["report", "--repo", &repo_s, "--work"]);
+    let (rc, rep_txt, err) = run_dv(&["report", "--repo", &repo_s, "--work", "--lang", "zh"]);
     assert_eq!(rc, 0, "stderr: {err}");
     assert!(rep_txt.contains("未判断"));
 

@@ -8,62 +8,90 @@ use divergence::diff::{
     annotate_baseline, comparability, diff_forks, filter_by_changes, filter_by_files, has_action,
     parse_unified_diff, render_diff_md, render_diff_text, DiffReport, DEFAULT_MATCH_OVERLAP_MIN,
 };
-use divergence::layout::Layout;
+use divergence::i18n::Lang;
 use divergence::protocol;
 use divergence::render;
 use divergence::store;
 
-use super::{exit_code, load_cfg_and_layout, next_arg};
+use super::{exit_code, load_cfg_and_layout, next_arg, split_csv};
 
-pub fn cmd_diff(args: &[String]) -> ExitCode {
-    if args.len() < 2 {
-        eprintln!("dv diff: 用法：dv diff <A> <B> [--repo <dir>] [--match-overlap-min <f>] [--format <text|md|json>]");
-        return exit_code("usage");
-    }
-    let q_a = args[0].clone();
-    let q_b = args[1].clone();
+struct ParsedDiffArgs {
+    q_a: String,
+    q_b: String,
+    repo: PathBuf,
+    config_path: Option<PathBuf>,
+    feedback: Option<String>,
+    overlap_min: f64,
+    format: String,
+}
+
+fn parse_diff_args(args: &[String]) -> Result<ParsedDiffArgs, String> {
     let mut repo = PathBuf::from(".");
+    let mut config_path = None;
+    let mut feedback = None;
     let mut overlap_min = DEFAULT_MATCH_OVERLAP_MIN;
     let mut format = "text".to_string();
-    let mut i = 2usize;
+    let mut positionals: Vec<String> = Vec::new();
+    let mut i = 0usize;
     while i < args.len() {
         match args[i].as_str() {
-            "--repo" => match next_arg(args, &mut i, "--repo") {
-                Ok(v) => repo = PathBuf::from(v),
-                Err(e) => {
-                    eprintln!("dv diff: {e}");
-                    return exit_code("usage");
-                }
-            },
-            "--match-overlap-min" => match next_arg(args, &mut i, "--match-overlap-min") {
-                Ok(v) => match v.parse::<f64>() {
+            "--repo" => repo = PathBuf::from(next_arg(args, &mut i, "--repo")?),
+            "--config" => config_path = Some(PathBuf::from(next_arg(args, &mut i, "--config")?)),
+            "--feedback" => feedback = Some(next_arg(args, &mut i, "--feedback")?.to_string()),
+            "--match-overlap-min" => {
+                let v = next_arg(args, &mut i, "--match-overlap-min")?;
+                match v.parse::<f64>() {
                     Ok(f) if (0.0..=1.0).contains(&f) => overlap_min = f,
-                    _ => {
-                        eprintln!("dv diff: --match-overlap-min 必须在 0..=1 之间：{v}");
-                        return exit_code("usage");
-                    }
-                },
-                Err(e) => {
-                    eprintln!("dv diff: {e}");
-                    return exit_code("usage");
+                    _ => return Err(format!("--match-overlap-min 必须在 0..=1 之间：{v}")),
                 }
-            },
-            "--format" => match next_arg(args, &mut i, "--format") {
-                Ok(v) => format = v.to_string(),
-                Err(e) => {
-                    eprintln!("dv diff: {e}");
-                    return exit_code("usage");
-                }
-            },
-            other => {
-                eprintln!("dv diff: 未知参数：{other}");
-                return exit_code("usage");
             }
+            "--format" => format = next_arg(args, &mut i, "--format")?.to_string(),
+            other if other.starts_with('-') => return Err(format!("未知参数：{other}")),
+            pos => positionals.push(pos.to_string()),
         }
         i += 1;
     }
+    if positionals.len() != 2 {
+        return Err(
+            "用法：dv diff <A> <B> [--repo <dir>] [--config <file>] [--feedback <path>] [--match-overlap-min <f>] [--format <text|md|json>]"
+                .to_string(),
+        );
+    }
+    Ok(ParsedDiffArgs {
+        q_a: positionals[0].clone(),
+        q_b: positionals[1].clone(),
+        repo,
+        config_path,
+        feedback,
+        overlap_min,
+        format,
+    })
+}
 
-    let layout = Layout::new(&repo, None);
+pub fn cmd_diff(args: &[String]) -> ExitCode {
+    let parsed = match parse_diff_args(args) {
+        Ok(p) => p,
+        Err(e) => {
+            eprintln!("dv diff: {e}");
+            return exit_code("usage");
+        }
+    };
+    let q_a = parsed.q_a;
+    let q_b = parsed.q_b;
+    let repo = parsed.repo;
+    let config_path = parsed.config_path;
+    let feedback = parsed.feedback;
+    let overlap_min = parsed.overlap_min;
+    let format = parsed.format;
+
+    let (_cfg, layout) =
+        match load_cfg_and_layout(&repo, config_path.as_deref(), feedback.as_deref()) {
+            Ok(pair) => pair,
+            Err(e) => {
+                eprintln!("dv diff: {e}");
+                return exit_code("usage");
+            }
+        };
     let (name_a, name_b) = match (
         store::resolve_snapshot(&layout, &q_a),
         store::resolve_snapshot(&layout, &q_b),
@@ -165,7 +193,7 @@ fn parse_report_args(args: &[String]) -> Result<ParsedReportArgs, String> {
     Ok(out)
 }
 
-pub fn cmd_report(args: &[String]) -> ExitCode {
+pub fn cmd_report(args: &[String], lang: Lang) -> ExitCode {
     let parsed = match parse_report_args(args) {
         Ok(p) => p,
         Err(e) => {
@@ -237,10 +265,8 @@ pub fn cmd_report(args: &[String]) -> ExitCode {
         }
     }
     if let Some(ref raw_files) = parsed.files {
-        let fset: BTreeSet<String> = raw_files
-            .split(',')
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
+        let fset: BTreeSet<String> = split_csv(raw_files)
+            .into_iter()
             .map(|s| s.replace('\\', "/"))
             .collect();
         forks = filter_by_files(&forks, &fset);
@@ -258,8 +284,8 @@ pub fn cmd_report(args: &[String]) -> ExitCode {
     }
 
     match parsed.format.as_str() {
-        "text" => print!("{}", render::render_text(&meta, &forks)),
-        "md" => print!("{}", render::render_md(&meta, &forks)),
+        "text" => print!("{}", render::render_text_lang(&meta, &forks, lang)),
+        "md" => print!("{}", render::render_md_lang(&meta, &forks, lang)),
         "pr-md" => print!("{}", render::render_pr_md(&forks)),
         "json" => match render::render_json(&meta, &forks) {
             Ok(s) => print!("{s}"),

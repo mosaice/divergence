@@ -33,7 +33,7 @@ impl fmt::Display for ConfigError {
 impl std::error::Error for ConfigError {}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct AdapterConfig {
     pub name: String,
     pub toolchain: String,
@@ -53,7 +53,7 @@ impl Default for AdapterConfig {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct IndexConfig {
     pub include: Vec<String>,
     pub exclude: Vec<String>,
@@ -82,6 +82,7 @@ impl Default for IndexConfig {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct LayerEntry {
     pub name: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -91,6 +92,7 @@ pub struct LayerEntry {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct MergeEntry {
     pub name: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -110,7 +112,7 @@ impl Default for MergeEntry {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct JudgeConfig {
     pub endpoint: String,
     pub model: String,
@@ -134,13 +136,13 @@ impl Default for JudgeConfig {
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct LedgerConfig {
     pub feedback_path: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct Config {
     pub adapter: AdapterConfig,
     pub index: IndexConfig,
@@ -290,7 +292,7 @@ impl Config {
                 {
                     continue;
                 }
-                if ks == "PATH" {
+                if upper == "PATH" {
                     path_val = Some(v);
                     continue;
                 }
@@ -322,5 +324,39 @@ impl Config {
             self.judge.api_key_env.as_str()
         };
         std::env::var(name).ok().filter(|v| !v.is_empty())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Config;
+    use serde_json::json;
+
+    #[test]
+    fn rejects_unknown_top_level_and_nested_fields() {
+        let bad_top = json!({"unknown_section": {}});
+        assert!(Config::from_json_value(bad_top, None).is_err());
+
+        let bad_nested = json!({"judge": {"endpont": "http://localhost:11434/v1"}});
+        assert!(Config::from_json_value(bad_nested, None).is_err());
+
+        let bad_index = json!({"index": {"exlude": ["/tests/"]}});
+        assert!(Config::from_json_value(bad_index, None).is_err());
+    }
+
+    #[test]
+    fn clean_env_has_single_path_entry_with_toolchain_prepended() {
+        let cfg = Config::from_json_value(json!({"adapter": {"toolchain": "/opt/dv-tc"}}), None);
+        assert!(cfg.is_ok());
+        if let Ok(cfg) = cfg {
+            let env = cfg.clean_env();
+            let path_entries: Vec<_> = env
+                .iter()
+                .filter(|(k, _)| k.to_str().is_some_and(|s| s.eq_ignore_ascii_case("PATH")))
+                .collect();
+            assert_eq!(path_entries.len(), 1);
+            let joined = path_entries[0].1.to_string_lossy();
+            assert!(joined.contains("dv-tc"));
+        }
     }
 }

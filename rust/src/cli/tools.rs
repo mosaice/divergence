@@ -6,12 +6,13 @@ use divergence::bundle::atomic_write_text;
 use divergence::config::Config;
 use divergence::doctor;
 use divergence::eval;
+use divergence::i18n::Lang;
 use divergence::layout::Layout;
 use divergence::store;
 
 use super::{exit_code, load_cfg_and_layout, next_arg};
 
-pub fn cmd_doctor(args: &[String]) -> ExitCode {
+pub fn cmd_doctor(args: &[String], lang: Lang) -> ExitCode {
     let mut repo = PathBuf::from(".");
     let mut config_path = None;
     let mut as_json = false;
@@ -47,7 +48,7 @@ pub fn cmd_doctor(args: &[String]) -> ExitCode {
             return exit_code("usage");
         }
     };
-    let rows = doctor::run(&repo, &cfg);
+    let rows = doctor::run_with_lang(&repo, &cfg, lang);
     if as_json {
         match serde_json::to_string_pretty(&rows) {
             Ok(s) => println!("{s}"),

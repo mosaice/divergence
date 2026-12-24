@@ -2,6 +2,7 @@
 
 use serde_json::{json, Value};
 
+use crate::i18n::Lang;
 use crate::protocol;
 use crate::store::Fork;
 
@@ -33,10 +34,34 @@ fn escape_md_cell(text: &str) -> String {
         .replace('>', "&gt;")
 }
 
+fn state_label(state: &str, lang: Lang) -> &str {
+    if lang.is_zh() {
+        return state;
+    }
+    let st = &protocol::spec().statuses;
+    if state == st.action {
+        "action"
+    } else if state == st.consistent {
+        "consistent"
+    } else if state == st.pending {
+        "review"
+    } else if state == st.not_fork {
+        "not-fork"
+    } else if state == st.unjudged {
+        "unjudged"
+    } else {
+        state
+    }
+}
+
 fn summary_counts(forks: &[Fork]) -> String {
+    summary_counts_lang(forks, Lang::Zh)
+}
+
+fn summary_counts_lang(forks: &[Fork], lang: Lang) -> String {
     protocol::count_states(forks.iter().map(|f| Some(f.state.as_str())))
         .into_iter()
-        .map(|(k, v)| format!("{k} {v}"))
+        .map(|(k, v)| format!("{} {v}", state_label(k, lang)))
         .collect::<Vec<_>>()
         .join(" · ")
 }
@@ -46,6 +71,10 @@ fn fork_title(f: &Fork) -> &str {
 }
 
 pub fn render_text(snapshot_meta: &Value, forks: &[Fork]) -> String {
+    render_text_lang(snapshot_meta, forks, Lang::Zh)
+}
+
+pub fn render_text_lang(snapshot_meta: &Value, forks: &[Fork], lang: Lang) -> String {
     let mut lines = Vec::new();
     let name = snapshot_meta
         .get("name")
@@ -57,22 +86,40 @@ pub fn render_text(snapshot_meta: &Value, forks: &[Fork]) -> String {
         .and_then(Value::as_str)
         .unwrap_or("");
     let short_commit: String = commit.chars().take(10).collect();
-    lines.push(format!("快照 {name}"));
+    lines.push(if lang.is_zh() {
+        format!("快照 {name}")
+    } else {
+        format!("Snapshot {name}")
+    });
     if !short_commit.is_empty() {
         let subj = snapshot_meta
             .get("commit_subject")
             .and_then(Value::as_str)
             .unwrap_or("");
-        lines.push(format!("提交 {short_commit}  {subj}"));
+        lines.push(if lang.is_zh() {
+            format!("提交 {short_commit}  {subj}")
+        } else {
+            format!("Commit {short_commit}  {subj}")
+        });
     }
-    lines.push(format!("候选 {}：{}", forks.len(), summary_counts(forks)));
+    let counts = summary_counts_lang(forks, lang);
+    lines.push(if lang.is_zh() {
+        format!("候选 {}：{counts}", forks.len())
+    } else {
+        format!("Candidates {}: {counts}", forks.len())
+    });
     let sorted = sorted_forks(forks);
     for st in protocol::statuses_in_order() {
         let group: Vec<&&Fork> = sorted.iter().filter(|f| f.state == st).collect();
         if group.is_empty() {
             continue;
         }
-        lines.push(format!("\n## {st}（{}）", group.len()));
+        let lbl = state_label(st, lang);
+        lines.push(if lang.is_zh() {
+            format!("\n## {lbl}（{}）", group.len())
+        } else {
+            format!("\n## {lbl} ({})", group.len())
+        });
         for f in group {
             let title = fork_title(f);
             let label = if title.is_empty() {
@@ -80,7 +127,7 @@ pub fn render_text(snapshot_meta: &Value, forks: &[Fork]) -> String {
             } else {
                 title
             };
-            lines.push(format!("  - [{st}] {label}  {}", f.key));
+            lines.push(format!("  - [{lbl}] {label}  {}", f.key));
             if let Some(impact) = f.ai.get("impact").and_then(Value::as_str) {
                 if !impact.is_empty() {
                     lines.push(format!("      impact: {impact}"));
@@ -95,26 +142,42 @@ pub fn render_text(snapshot_meta: &Value, forks: &[Fork]) -> String {
 }
 
 pub fn render_md(snapshot_meta: &Value, forks: &[Fork]) -> String {
+    render_md_lang(snapshot_meta, forks, Lang::Zh)
+}
+
+pub fn render_md_lang(snapshot_meta: &Value, forks: &[Fork], lang: Lang) -> String {
     let mut lines = Vec::new();
     let name = snapshot_meta
         .get("name")
         .and_then(Value::as_str)
         .unwrap_or("work");
-    lines.push(format!("# divergence 报告（`{}`）", escape_md_cell(name)));
+    let escaped_name = escape_md_cell(name);
+    lines.push(if lang.is_zh() {
+        format!("# divergence 报告（`{escaped_name}`）")
+    } else {
+        format!("# divergence report (`{escaped_name}`)")
+    });
     lines.push(String::new());
-    lines.push(format!(
-        "- 候选 **{}**：{}",
-        forks.len(),
-        summary_counts(forks)
-    ));
+    let counts = summary_counts_lang(forks, lang);
+    lines.push(if lang.is_zh() {
+        format!("- 候选 **{}**：{counts}", forks.len())
+    } else {
+        format!("- Candidates **{}**: {counts}", forks.len())
+    });
     let sorted = sorted_forks(forks);
     for st in protocol::statuses_in_order() {
         let group: Vec<&&Fork> = sorted.iter().filter(|f| f.state == st).collect();
         if group.is_empty() {
             continue;
         }
-        lines.push(format!("\n## {st}（{}）\n", group.len()));
-        lines.push("| key | 摘要 | 层 | 成员 |".to_string());
+        let lbl = state_label(st, lang);
+        if lang.is_zh() {
+            lines.push(format!("\n## {lbl}（{}）\n", group.len()));
+            lines.push("| key | 摘要 | 层 | 成员 |".to_string());
+        } else {
+            lines.push(format!("\n## {lbl} ({})\n", group.len()));
+            lines.push("| key | summary | layers | members |".to_string());
+        }
         lines.push("|---|---|---|---|".to_string());
         for f in group {
             let title = fork_title(f);
@@ -335,5 +398,60 @@ pub fn render_pr_md(forks: &[Fork]) -> String {
         render_pr_md_scan_only(forks)
     } else {
         render_pr_md_judged(forks)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{escape_md_cell, render_md_lang, render_text_lang};
+    use crate::algo::GroupExtra;
+    use crate::i18n::Lang;
+    use crate::store::Fork;
+    use serde_json::json;
+
+    fn sample_fork() -> Fork {
+        Fork {
+            key: "0123456789abcdef".to_string(),
+            cid: "c001".to_string(),
+            layers: vec!["fieldset".to_string()],
+            sources: Vec::new(),
+            score: 0.9,
+            size: 2,
+            evidence: "a|b\nc".to_string(),
+            members: vec!["src/a.ts:1-5:f".to_string(), "src/b.ts:1-5:f".to_string()],
+            omitted: Vec::new(),
+            state: "要处理".to_string(),
+            stale: false,
+            ai: json!({"title": "US tax rate | mismatch"}),
+            human: json!({}),
+            extra: GroupExtra::default(),
+            baseline_status: None,
+            baseline_state: None,
+        }
+    }
+
+    #[test]
+    fn escape_md_cell_sanitizes_pipes_newlines_and_html() {
+        assert_eq!(escape_md_cell("a|b\nc<d>`e`"), "a\\|b c&lt;d&gt;\\`e\\`");
+    }
+
+    #[test]
+    fn render_supports_english_and_chinese() {
+        let meta =
+            json!({"name": "snap-1", "commit_short": "abcdef1234", "commit_subject": "init"});
+        let forks = vec![sample_fork()];
+
+        let en_txt = render_text_lang(&meta, &forks, Lang::En);
+        assert!(en_txt.contains("Snapshot snap-1"));
+        assert!(en_txt.contains("Candidates 1: action 1"));
+        assert!(en_txt.contains("## action (1)"));
+
+        let zh_txt = render_text_lang(&meta, &forks, Lang::Zh);
+        assert!(zh_txt.contains("快照 snap-1"));
+        assert!(zh_txt.contains("## 要处理（1）"));
+
+        let en_md = render_md_lang(&meta, &forks, Lang::En);
+        assert!(en_md.contains("| key | summary | layers | members |"));
+        assert!(en_md.contains("US tax rate \\| mismatch"));
     }
 }

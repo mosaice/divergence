@@ -1,5 +1,160 @@
-/// 返回指定子命令的帮助文本与示例；未知命令返回 `None`。
-pub fn subcommand_help(cmd: &str) -> Option<&'static str> {
+use divergence::i18n::Lang;
+
+/// Return bilingual help text and practical examples for each subcommand.
+pub fn subcommand_help(cmd: &str, lang: Lang) -> Option<&'static str> {
+    if lang.is_zh() {
+        subcommand_help_zh(cmd)
+    } else {
+        subcommand_help_en(cmd)
+    }
+}
+
+fn subcommand_help_en(cmd: &str) -> Option<&'static str> {
+    let text = match cmd {
+        "scan" => {
+            "dv scan — Build or read binary SCIP indexes, run candidate layers, and emit evidence packs
+
+Usage:
+  dv scan [--repo <dir>] [--index <path.scip|dir>]
+          [--adapter <auto|scip-rust|scip-python|scip-typescript|prebuilt>]
+          [--skip-index] [--config <file>] [--out <dir>]
+          [--layers <samename,fieldset,ast_shape>] [--bundles <N>] [--no-types] [--quiet] [--json]
+
+Examples:
+  dv scan                                # Auto-detect language indexers and scan current repo
+  dv scan --index ./index.scip           # Reuse an existing binary SCIP index
+  dv scan --layers samename,fieldset     # Run only specific candidate layers"
+        }
+        "judge" => {
+            "dv judge — Evaluate evidence packs via an OpenAI-compatible endpoint (never reads repo files)
+
+Usage:
+  dv judge [--repo <dir>] [--config <file>] [--feedback <path>]
+           [--endpoint <url>] [--model <name>] [--only <c001,key>]
+           [--changed <ref>] [--files <a,b>] [--parallel <N>] [--timeout <sec>]
+           [--retries <N>] [--force] [--dry-run] [--quiet] [--json]
+
+Examples:
+  dv judge --endpoint http://localhost:11434/v1 --model qwen2.5-coder:7b
+  dv judge --changed origin/main --dry-run   # Preview candidates touched by PR diff
+  dv judge --only c001,c002 --force          # Force re-evaluation for specific candidates"
+        }
+        "verdict" => {
+            "dv verdict — Record or clear a human review verdict (keyed by stable key; overrides AI)
+
+Usage:
+  dv verdict <cid|key> [--repo <dir>] [--config <file>] [--feedback <path>]
+             [--verdict <fork|shared-shape|unrelated|unsure>]
+             [--consistent <yes|no|unknown>] [--severity <high|medium|low>]
+             [--note <text>] [--author <name>] [--clear] [--json]
+
+Examples:
+  dv verdict c001 --verdict fork --consistent no --note \"US tax rate differs\"
+  dv verdict c002 --verdict shared-shape --note \"Parallel implementation\"
+  dv verdict c001 --clear"
+        }
+        "snapshot" => {
+            "dv snapshot — Freeze current findings into an immutable snapshot bound to HEAD
+
+Usage:
+  dv snapshot [--repo <dir>] [--config <file>] [--feedback <path>] [--force] [--json]
+
+Examples:
+  dv snapshot                # Verify workdir commit matches HEAD and save snapshot
+  dv snapshot --force --json # Save even if HEAD moved and print JSON metadata"
+        }
+        "diff" => {
+            "dv diff — Compare two snapshots after checking comparability (versions/params/fingerprint)
+
+Usage:
+  dv diff <A> <B> [--repo <dir>] [--config <file>] [--feedback <path>]
+          [--match-overlap-min <f>] [--format <text|md|json>]
+
+Examples:
+  dv diff prev latest
+  dv diff --repo . prev latest --format md"
+        }
+        "report" => {
+            "dv report — Render a snapshot or current workdir report (read-only)
+
+Usage:
+  dv report [--repo <dir>] [--config <file>] [--feedback <path>]
+            [--snapshot <name> | --work] [--changed <ref>] [--files <a,b>]
+            [--baseline <ref>] [--format <text|md|json|pr-md>]
+
+Examples:
+  dv report --format md
+  dv report --work --changed origin/main --format pr-md
+  dv report --snapshot latest --format json"
+        }
+        "config" => {
+            "dv config — Inspect merged configuration and fingerprint (read-only)
+
+Usage:
+  dv config show [--repo <dir>] [--config <file>] [--json]
+
+Examples:
+  dv config show
+  dv config show --config divergence.json --json"
+        }
+        "layers" => {
+            "dv layers — List built-in candidate layers, merge algorithms, and parameter specs (read-only)
+
+Usage:
+  dv layers [--json]
+
+Examples:
+  dv layers
+  dv layers --json"
+        }
+        "adapters" => {
+            "dv adapters — List SCIP index adapters and local availability (read-only)
+
+Usage:
+  dv adapters [--repo <dir>] [--config <file>] [--json]
+
+Examples:
+  dv adapters --repo .
+  dv adapters --json"
+        }
+        "doctor" => {
+            "dv doctor — Check git, built-in tree-sitter, config, repo, and SCIP indexers (read-only)
+
+Usage:
+  dv doctor [--repo <dir>] [--config <file>] [--json]
+
+Examples:
+  dv doctor
+  dv doctor --repo /path/to/repo --json"
+        }
+        "eval" => {
+            "dv eval — Evaluate snapshot precision and Cohen's kappa against labeled JSONL (read-only)
+
+Usage:
+  dv eval [--repo <dir>] [--config <file>] [--snapshot <name>]
+          [--labels <path>] [--second-labels <path>] [--json]
+
+Examples:
+  dv eval --labels labels.jsonl
+  dv eval --snapshot latest --labels a.jsonl --second-labels b.jsonl --json"
+        }
+        "bench" => {
+            "dv bench — Inject 5 synthetic mutation families on an index to measure recall offline
+
+Usage:
+  dv bench [--repo <dir>] [--config <file>] [--index <path.scip>]
+           [--layers <l1,l2>] [--clones <N>] [--seed <N>] [--out <file>] [--json]
+
+Examples:
+  dv bench --repo examples/shop --index examples/shop/index.scip --clones 24 --seed 0
+  dv bench --layers samename,fieldset --out bench.json --json"
+        }
+        _ => return None,
+    };
+    Some(text)
+}
+
+fn subcommand_help_zh(cmd: &str) -> Option<&'static str> {
     let text = match cmd {
         "scan" => {
             "dv scan — 构建/读取 SCIP 二进制索引，运行候选算法并生成自包含材料包
@@ -8,7 +163,7 @@ pub fn subcommand_help(cmd: &str) -> Option<&'static str> {
   dv scan [--repo <dir>] [--index <path.scip|dir>]
           [--adapter <auto|scip-rust|scip-python|scip-typescript|prebuilt>]
           [--skip-index] [--config <file>] [--out <dir>]
-          [--layers <samename,fieldset,ast_shape>] [--bundles <N>] [--no-types] [--json]
+          [--layers <samename,fieldset,ast_shape>] [--bundles <N>] [--no-types] [--quiet] [--json]
 
 示例：
   dv scan                                # 自动探测语言索引器并扫描当前仓库
@@ -20,9 +175,9 @@ pub fn subcommand_help(cmd: &str) -> Option<&'static str> {
 
 用法：
   dv judge [--repo <dir>] [--config <file>] [--feedback <path>]
-           [--endpoint <url>] [--model <name>] [--only <c1,k2>]
-           [--changed <ref>] [--files <a,b>] [--parallel <N>]
-           [--timeout <sec>] [--retries <N>] [--force] [--dry-run] [--json]
+           [--endpoint <url>] [--model <name>] [--only <c001,key>]
+           [--changed <ref>] [--files <a,b>] [--parallel <N>] [--timeout <sec>]
+           [--retries <N>] [--force] [--dry-run] [--quiet] [--json]
 
 示例：
   dv judge --endpoint http://localhost:11434/v1 --model qwen2.5-coder:7b
@@ -57,11 +212,12 @@ pub fn subcommand_help(cmd: &str) -> Option<&'static str> {
             "dv diff — 对比两期快照（先检查协议/算法/实现指纹可比性）
 
 用法：
-  dv diff <A> <B> [--repo <dir>] [--match-overlap-min <f>] [--format <text|md|json>]
+  dv diff <A> <B> [--repo <dir>] [--config <file>] [--feedback <path>]
+          [--match-overlap-min <f>] [--format <text|md|json>]
 
 示例：
   dv diff prev latest
-  dv diff 20261220-abc12345 20261224-def67890 --format md"
+  dv diff --repo . prev latest --format md"
         }
         "report" => {
             "dv report — 输出快照或当前工作区报告（只读，不创建 .divergence/）

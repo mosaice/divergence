@@ -14,11 +14,11 @@ use crate::config::Config;
 use crate::protocol;
 
 const VALID_PROFILES: &[&str] = &["auto", "ts", "py", "rs"];
-const SAMENAME_SRC: &str = include_str!("algo/samename.rs");
-const FIELDSET_MOD_SRC: &str = include_str!("algo/fieldset/mod.rs");
-const FIELDSET_LIT_SRC: &str = include_str!("algo/fieldset/literals.rs");
-const AST_SHAPE_SRC: &str = include_str!("algo/ast_shape.rs");
-const OVERLAP_SRC: &str = include_str!("algo/overlap.rs");
+// Explicit semantic implementation revisions so formatting/comment/test edits never invalidate `dv diff`.
+const SAMENAME_IMPL_REV: &str = "samename@1:rev1";
+const FIELDSET_IMPL_REV: &str = "fieldset@7:rev1";
+const AST_SHAPE_IMPL_REV: &str = "ast_shape@1:rev1";
+const OVERLAP_IMPL_REV: &str = "overlap@7:rev1";
 
 #[derive(Debug, Clone)]
 pub struct SettingsError(pub String);
@@ -101,10 +101,10 @@ pub fn algo_version(name: &str) -> Option<u32> {
 
 pub fn algo_impl_sha(name: &str) -> Option<String> {
     match name {
-        "samename" => Some(sha1_12(&[SAMENAME_SRC])),
-        "fieldset" => Some(sha1_12(&[FIELDSET_MOD_SRC, FIELDSET_LIT_SRC])),
-        "ast_shape" => Some(sha1_12(&[AST_SHAPE_SRC])),
-        "overlap" => Some(sha1_12(&[OVERLAP_SRC])),
+        "samename" => Some(sha1_12(&[SAMENAME_IMPL_REV])),
+        "fieldset" => Some(sha1_12(&[FIELDSET_IMPL_REV])),
+        "ast_shape" => Some(sha1_12(&[AST_SHAPE_IMPL_REV])),
+        "overlap" => Some(sha1_12(&[OVERLAP_IMPL_REV])),
         _ => None,
     }
 }

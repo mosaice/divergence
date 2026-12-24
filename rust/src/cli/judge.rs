@@ -3,22 +3,15 @@ use std::process::ExitCode;
 
 use divergence::judge::run::{run_judge, JudgeOptions};
 
-use super::{exit_code, load_cfg_and_layout, next_arg};
+use super::{exit_code, load_cfg_and_layout, next_arg, split_csv};
 
 struct ParsedJudgeArgs {
     repo: PathBuf,
     config_path: Option<PathBuf>,
     feedback: Option<String>,
     opts: JudgeOptions,
+    quiet: bool,
     as_json: bool,
-}
-
-fn split_csv(raw: &str) -> Vec<String> {
-    raw.split(',')
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(str::to_string)
-        .collect()
 }
 
 fn parse_judge_args(args: &[String]) -> Result<ParsedJudgeArgs, String> {
@@ -27,6 +20,7 @@ fn parse_judge_args(args: &[String]) -> Result<ParsedJudgeArgs, String> {
         config_path: None,
         feedback: None,
         opts: JudgeOptions::default(),
+        quiet: false,
         as_json: false,
     };
     let mut i = 0usize;
@@ -79,7 +73,7 @@ fn parse_judge_args(args: &[String]) -> Result<ParsedJudgeArgs, String> {
             "--force" => out.opts.force = true,
             "--dry-run" => out.opts.dry_run = true,
             "--json" => out.as_json = true,
-            "--quiet" | "-q" => {}
+            "--quiet" | "-q" => out.quiet = true,
             other => return Err(format!("未知参数：{other}")),
         }
         i += 1;
@@ -119,6 +113,8 @@ pub fn cmd_judge(args: &[String]) -> ExitCode {
                         return exit_code("usage");
                     }
                 }
+            } else if parsed.quiet {
+                // suppress stdout summary in quiet mode
             } else if summary.dry_run {
                 println!(
                     "dv judge (dry-run): 总计 {} · 待判 {} · 缓存跳过 {} · 人工跳过 {} · 无材料包 {}",
@@ -149,7 +145,11 @@ pub fn cmd_judge(args: &[String]) -> ExitCode {
         }
         Err(e) => {
             eprintln!("dv judge: {e}");
-            exit_code("usage")
+            if e.usage {
+                exit_code("usage")
+            } else {
+                exit_code("judge_fail")
+            }
         }
     }
 }

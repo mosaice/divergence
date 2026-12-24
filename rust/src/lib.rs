@@ -17,6 +17,7 @@ pub mod dataset;
 pub mod diff;
 pub mod doctor;
 pub mod eval;
+pub mod i18n;
 pub mod indexfile;
 pub mod judge;
 pub mod langs;

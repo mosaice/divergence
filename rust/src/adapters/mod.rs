@@ -332,18 +332,51 @@ fn is_executable_file(path: &Path) -> bool {
     }
 }
 
+pub fn probe_with_pathext(base: &Path, pathext: &str) -> Vec<PathBuf> {
+    if base.extension().is_some() {
+        return vec![base.to_path_buf()];
+    }
+    let mut out = vec![base.to_path_buf()];
+    for ext in pathext.split(';').map(str::trim).filter(|s| !s.is_empty()) {
+        let normalized = if ext.starts_with('.') {
+            ext.to_ascii_lowercase()
+        } else {
+            format!(".{}", ext.to_ascii_lowercase())
+        };
+        let mut name = base.as_os_str().to_os_string();
+        name.push(normalized);
+        out.push(PathBuf::from(name));
+    }
+    out
+}
+
+pub fn probe_candidates(base: &Path) -> Vec<PathBuf> {
+    #[cfg(windows)]
+    {
+        let pathext =
+            std::env::var("PATHEXT").unwrap_or_else(|_| ".EXE;.CMD;.BAT;.COM".to_string());
+        probe_with_pathext(base, &pathext)
+    }
+    #[cfg(not(windows))]
+    {
+        vec![base.to_path_buf()]
+    }
+}
+
 pub fn find_tool(cfg: &Config, name: &str, rel: &str) -> Option<PathBuf> {
     if let Some(tc) = cfg.toolchain() {
-        let cand = tc.join(rel);
-        if is_executable_file(&cand) {
-            return Some(cand);
+        for cand in probe_candidates(&tc.join(rel)) {
+            if is_executable_file(&cand) {
+                return Some(cand);
+            }
         }
     }
     let path_var = std::env::var_os("PATH")?;
     for dir in std::env::split_paths(&path_var) {
-        let cand = dir.join(name);
-        if is_executable_file(&cand) {
-            return Some(cand);
+        for cand in probe_candidates(&dir.join(name)) {
+            if is_executable_file(&cand) {
+                return Some(cand);
+            }
         }
     }
     None
@@ -466,5 +499,32 @@ fn wait_with_timeout(
                 return Err(AdapterError::usage(format!("等待 {tool_name} 失败：{e}")));
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::probe_with_pathext;
+    use std::path::Path;
+
+    #[test]
+    fn probe_with_pathext_expands_windows_extensions() {
+        let cands = probe_with_pathext(Path::new("/tools/scip-python"), ".EXE;.CMD;.BAT");
+        let strs: Vec<String> = cands
+            .iter()
+            .map(|p| p.to_string_lossy().replace('\\', "/"))
+            .collect();
+        assert_eq!(
+            strs,
+            vec![
+                "/tools/scip-python",
+                "/tools/scip-python.exe",
+                "/tools/scip-python.cmd",
+                "/tools/scip-python.bat",
+            ]
+        );
+
+        let with_ext = probe_with_pathext(Path::new("/tools/rust-analyzer.exe"), ".EXE;.CMD");
+        assert_eq!(with_ext.len(), 1);
     }
 }
