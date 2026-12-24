@@ -22,7 +22,7 @@ ORCH = {"pipeline", "cli", "doctor", "demo", "__main__"}
 
 # ---- 显式禁止的依赖（target 的 top 包名）----
 DENY = {
-    "algorithms": {"config", "layout", "log", "indexfile", "jsonio", "langs",
+    "algorithms": {"config", "layout", "log", "indexfile", "jsonio",
                    "pipeline", "cli", "store", "judge", "bundle", "diff", "render",
                    "settings", "bench", "adapters", "dataset", "typedecl", "profiles",
                    "doctor"},
@@ -294,6 +294,36 @@ class SingleSourceTest(unittest.TestCase):
 
         self._assignments(visit)
         self.assertEqual(bad, [])
+
+    def test_spec_files_exist_and_load(self):
+        """跨语言规范 JSON 必须存在、合法且与 L0 导出值一致。"""
+        import json
+
+        from divergence import langs, protocol
+        spec_dir = os.path.join(PKG, "spec")
+        required = {
+            "protocol.json": ("versions", "standards", "verdicts", "consistents",
+                              "severities", "statuses", "status_order", "exit_codes"),
+            "languages.json": ("fence_lang", "languages", "common_literals",
+                               "common_impl_bases", "regex_prev", "sign_keywords"),
+            "ast_ir.json": ("non_rule_calls", "skip_keys", "ts_canon",
+                            "ts_func_nodes", "ts_branch_nodes", "ts_ident_nodes",
+                            "ts_num_nodes", "ts_str_nodes", "ts_js_cmp_ops", "ts_js_arith_ops"),
+        }
+        loaded = {}
+        for name, keys in required.items():
+            path = os.path.join(spec_dir, name)
+            self.assertTrue(os.path.isfile(path), "缺少跨语言规范 spec 文件：%s" % name)
+            with open(path, encoding="utf-8") as fh:
+                data = json.load(fh)
+            for k in keys:
+                self.assertIn(k, data, "spec/%s 缺少键 %s" % (name, k))
+            loaded[name] = data
+        self.assertEqual(protocol.VERSIONS, loaded["protocol.json"]["versions"])
+        self.assertEqual(protocol.GROUP_MIN_MEMBERS,
+                         loaded["protocol.json"]["standards"]["group_min_members"])
+        self.assertEqual(langs.FENCE_LANG, loaded["languages.json"]["fence_lang"])
+        self.assertEqual(langs.AST_IR["ts_canon"], loaded["ast_ir.json"]["ts_canon"])
 
     def test_defaults_single_dict(self):
         bad = []

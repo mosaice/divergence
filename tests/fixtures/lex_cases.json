@@ -1,0 +1,50 @@
+{
+  "rs_raw_start": [
+    {"line": "\"plain\"", "j": 0, "expected": null},
+    {"line": "r\"hello\"", "j": 0, "expected": [2, 0]},
+    {"line": "r#\"hello\"#", "j": 0, "expected": [3, 1]},
+    {"line": "br##\"hello\"##", "j": 0, "expected": [5, 2]},
+    {"line": "foo_r\"hello\"", "j": 4, "expected": null},
+    {"line": "r#ident", "j": 0, "expected": null},
+    {"line": "  r#\"a\"#", "j": 2, "expected": [5, 1]}
+  ],
+  "rs_char_end": [
+    {"line": "'a'", "j": 0, "expected": 3},
+    {"line": "'{'", "j": 0, "expected": 3},
+    {"line": "'\\n'", "j": 0, "expected": 4},
+    {"line": "'\\''", "j": 0, "expected": 4},
+    {"line": "'\\u{1F600}'", "j": 0, "expected": 11},
+    {"line": "'a + b", "j": 0, "expected": null},
+    {"line": "'static", "j": 0, "expected": null},
+    {"line": "fn f<'a>(x: &'a str)", "j": 5, "expected": null}
+  ],
+  "strip_num_suffix": [
+    {"raw": "0.13_f64", "expected": "0.13"},
+    {"raw": "100u32", "expected": "100"},
+    {"raw": "1_000_usize", "expected": "1000"},
+    {"raw": "0xFF_u8", "expected": "0xFF"},
+    {"raw": "f64", "expected": "f64"},
+    {"raw": "42", "expected": "42"}
+  ],
+  "parse_number": [
+    {"tok": "0xFF", "kind": "int", "expected": "255"},
+    {"tok": "0b1010", "kind": "int", "expected": "10"},
+    {"tok": "0o77", "kind": "int", "expected": "63"},
+    {"tok": "1_000", "kind": "int", "expected": "1000"},
+    {"tok": "0.130", "kind": "decimal", "expected": "0.130"},
+    {"tok": "1e3", "kind": "decimal", "expected": "1E+3"},
+    {"tok": "1e50", "kind": "decimal", "expected": "1E+50"},
+    {"tok": "NaN", "kind": "none", "expected": null},
+    {"tok": "bad", "kind": "none", "expected": null}
+  ],
+  "parse_number_float": [
+    {"tok": "0.13_f64", "expected": 0.13},
+    {"tok": "100u32", "expected": 100.0},
+    {"tok": "0xFF_u8", "expected": 255.0},
+    {"tok": "0b1010", "expected": 10.0},
+    {"tok": "0o77", "expected": 63.0},
+    {"tok": "1_000_usize", "expected": 1000.0},
+    {"tok": "NaN", "expected": null},
+    {"tok": "bad", "expected": null}
+  ]
+}

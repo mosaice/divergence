@@ -13,24 +13,25 @@ import math
 import re
 from array import array
 from collections import defaultdict
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 
+from ...langs import (
+    COMMON_IMPL_BASES,
+    COMMON_LITERALS,
+    REGEX_PREV,
+    RS_SUFFIX_RE,
+    SIGN_KEYWORDS,
+    lang_flags,
+    parse_number,
+    rs_char_end,
+    rs_raw_start,
+)
 from ...scipdesc import is_feature_desc, is_unit_desc, method_owners, range_lines, short_name, split_sym
 from .. import ast_engine
 
-_COMMON_IMPL_BASES = frozenset({
-    "builtins/object#", "builtins/Exception#", "builtins/BaseException#",
-    "typing/Protocol#", "typing/Generic#", "abc/ABC#",
-    # 常见 Rust 标准库 / serde trait（避免无关类型仅因实现 Debug/Clone 被误标同基类多态）
-    "/Clone#", "/Copy#", "/Debug#", "/Display#", "/Default#",
-    "/PartialEq#", "/Eq#", "/Hash#", "/PartialOrd#", "/Ord#",
-    "/From#", "/Into#", "/TryFrom#", "/TryInto#", "/Drop#",
-    "/Send#", "/Sync#", "/Serialize#", "/Deserialize#",
-})
-
 
 def _is_common_base(sym):
-    return any(sym.endswith(suf) for suf in _COMMON_IMPL_BASES)
+    return any(sym.endswith(suf) for suf in COMMON_IMPL_BASES)
 
 def _is_def(o):
     return bool((o.get("symbol_roles") or 0) & 1)
@@ -133,33 +134,13 @@ def extract(iter_docs, keep):
 
 # ---------- 字面量 ----------
 
-_COMMON_LITERALS = frozenset({
-    "0", "1", "true", "false", "null", "undefined", "none", "",
-})
 _NUM_RE = re.compile(
     r"0[xX][0-9a-fA-F_]+|0[bB][01_]+|0[oO][0-7_]+|"
     r"(?:\d[\d_]*(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?"
 )
 _MAX_UNIT_LINES = 400
-_REGEX_PREV = set("=(:,[!&|?{};+-*%<>~^")
-_SIGN_KEYWORDS = frozenset({"return", "case", "yield", "throw", "in", "of", "new"})
 _ESCAPES = {"n": "\n", "t": "\t", "r": "\r", "\\": "\\", "'": "'", '"': '"'}
 _MAX_DECIMAL_EXP = 30
-
-
-def _number_value(tok):
-    """把数值 token 解析成 int / Decimal；不合法返回 None。"""
-    raw = tok.replace("_", "")
-    try:
-        low = raw.lower()
-        if low.startswith(("0x", "0b", "0o")):
-            return int(raw, 0)
-        if "." in raw or "e" in low:
-            val = Decimal(raw)
-            return val if val.is_finite() else None
-        return int(raw)
-    except (InvalidOperation, ValueError):
-        return None
 
 
 def _fmt_decimal(val):
@@ -170,7 +151,7 @@ def _fmt_decimal(val):
 
 
 def _norm_number(tok):
-    val = _number_value(tok)
+    val = parse_number(tok)
     if val is None:
         return None
     if isinstance(val, Decimal):
@@ -183,54 +164,13 @@ def bump_number(tok):
 
     bench 用它生成 `const_change` 变异，口径与 `_norm_number` 保持一致。
     """
-    val = _number_value(tok)
+    val = parse_number(tok)
     if val is None:
         return None
     out = val + (2 if val in (0, 1) else 1)
     if isinstance(out, Decimal):
         return _fmt_decimal(out)
     return str(out)
-
-
-_RS_SUFFIX_RE = re.compile(
-    r"(?:_?(?:usize|isize|u128|i128|u64|i64|u32|i32|u16|i16|f64|f32|u8|i8))\b"
-)
-
-
-def _rs_raw_start(line, j):
-    n = len(line)
-    k = j
-    if line[k] == "b" and k + 1 < n and line[k + 1] == "r":
-        k += 2
-    elif line[k] == "r":
-        k += 1
-    else:
-        return None
-    if j > 0 and (line[j - 1].isalnum() or line[j - 1] == "_"):
-        return None
-    hashes = 0
-    while k < n and line[k] == "#":
-        hashes += 1
-        k += 1
-    if k < n and line[k] == '"':
-        return k + 1, hashes
-    return None
-
-
-def _rs_char_end(line, j):
-    n = len(line)
-    if j >= n or line[j] != "'":
-        return None
-    if j + 1 < n and line[j + 1] == "\\":
-        k = j + 2
-        while k < n and k <= j + 12:
-            if line[k] == "'":
-                return k + 1
-            k += 1
-        return None
-    if j + 2 < n and line[j + 2] == "'":
-        return j + 3
-    return None
 
 
 def literal_tokens(lines, hash_comments=False, rust=False):
@@ -265,7 +205,7 @@ def literal_tokens(lines, hash_comments=False, rust=False):
                 continue
             raw_buf.append(line[:k])
             s = "\n".join(raw_buf)
-            if s and len(s) <= 120 and s.lower() not in _COMMON_LITERALS:
+            if s and len(s) <= 120 and s.lower() not in COMMON_LITERALS:
                 out.add("str:" + s)
             raw_buf = []
             in_raw_hashes = None
@@ -339,7 +279,7 @@ def literal_tokens(lines, hash_comments=False, rust=False):
                 k = j - 1
                 while k >= 0 and line[k] in " \t":
                     k -= 1
-                if k < 0 or line[k] in _REGEX_PREV:
+                if k < 0 or line[k] in REGEX_PREV:
                     j += 1
                     in_class = False
                     closed = False
@@ -375,14 +315,14 @@ def literal_tokens(lines, hash_comments=False, rust=False):
                 j += 1
                 continue
             if rust:
-                raw_info = _rs_raw_start(line, j)
+                raw_info = rs_raw_start(line, j)
                 if raw_info is not None:
                     start_content, hashes = raw_info
                     closer = '"' + ("#" * hashes)
                     k = line.find(closer, start_content)
                     if k >= 0:
                         s = line[start_content:k]
-                        if s and len(s) <= 120 and s.lower() not in _COMMON_LITERALS:
+                        if s and len(s) <= 120 and s.lower() not in COMMON_LITERALS:
                             out.add("str:" + s)
                         j = k + len(closer)
                         continue
@@ -390,7 +330,7 @@ def literal_tokens(lines, hash_comments=False, rust=False):
                     raw_buf = [line[start_content:]]
                     break
                 if ch == "'":
-                    ce = _rs_char_end(line, j)
+                    ce = rs_char_end(line, j)
                     j = ce if ce is not None else (j + 1)
                     continue
             if hash_comments and ch in "'\"" and line.startswith(ch * 3, j):
@@ -428,7 +368,7 @@ def literal_tokens(lines, hash_comments=False, rust=False):
                     buf.append(c)
                     j += 1
                 s = "".join(buf)
-                if s and len(s) <= 120 and s.lower() not in _COMMON_LITERALS:
+                if s and len(s) <= 120 and s.lower() not in COMMON_LITERALS:
                     out.add("str:" + s)
                 continue
             if ch == "`" and not rust:
@@ -460,12 +400,12 @@ def literal_tokens(lines, hash_comments=False, rust=False):
                     k = j - 1
                     while k >= 0 and line[k] in " \t":
                         k -= 1
-                    ok = k < 0 or line[k] in _REGEX_PREV
+                    ok = k < 0 or line[k] in REGEX_PREV
                     if not ok and line[k].isalpha():
                         w = k
                         while w >= 0 and (line[w].isalnum() or line[w] in "_$"):
                             w -= 1
-                        ok = line[w + 1:k + 1] in _SIGN_KEYWORDS
+                        ok = line[w + 1:k + 1] in SIGN_KEYWORDS
                     if not ok:
                         j += 1
                         continue
@@ -480,11 +420,11 @@ def literal_tokens(lines, hash_comments=False, rust=False):
                 m = _NUM_RE.match(line, j)
                 if m:
                     val = _norm_number(m.group(0))
-                    if val is not None and val not in _COMMON_LITERALS:
+                    if val is not None and val not in COMMON_LITERALS:
                         out.add("num:" + ("-" if neg else "") + val)
                     j = m.end()
                     if rust:
-                        sm = _RS_SUFFIX_RE.match(line, j)
+                        sm = RS_SUFFIX_RE.match(line, j)
                         if sm:
                             j = sm.end()
                     continue
@@ -510,8 +450,7 @@ def extract_literals(data, lines_fn):
         if lines is None:
             missing_files.append(path)
             continue
-        hash_comments = path.endswith((".py", ".pyi"))
-        rust = path.endswith(".rs")
+        hash_comments, rust = lang_flags(path)
         for u, s0, e0 in rows:
             lo = max(0, min(s0, len(lines)))
             if e0 + 1 - lo > _MAX_UNIT_LINES:

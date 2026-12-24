@@ -11,6 +11,8 @@ import ast as _py_ast
 import hashlib
 from collections import OrderedDict
 
+from ..langs import AST_EXT_LANG, AST_IR, parse_number_float, rs_raw_start
+
 # ------------------------------------------------------------------
 # 可选 tree-sitter 惰性探测（装了才用，没装优雅降级）
 # ------------------------------------------------------------------
@@ -18,12 +20,7 @@ _TS_LOADED = False
 _TS_PARSERS = {}     # ext -> tree_sitter.Parser
 _TS_BACKENDS = {}    # lang_tag -> "tree-sitter"
 
-_EXT_LANG = {
-    "py": "py",
-    "ts": "ts", "tsx": "tsx",
-    "js": "js", "jsx": "js", "mjs": "js", "cjs": "js",
-    "rs": "rs",
-}
+_EXT_LANG = AST_EXT_LANG
 
 
 def _ext_of(path):
@@ -80,50 +77,17 @@ def active_backends():
 
 
 # ------------------------------------------------------------------
-# 规范 IR 常量（tree-sitter CST 与 Python stdlib AST 共用同一集合）
+# 规范 IR 常量（数据定义在 spec/ast_ir.json，经 langs.AST_IR 加载）
 # ------------------------------------------------------------------
-_NON_RULE_CALLS = frozenset({"add_argument", "add_parser", "add_subparsers"})
-
-_TS_CANON = {
-    "function_definition": "FN", "function_declaration": "FN",
-    "method_definition": "FN", "arrow_function": "FN", "function_expression": "FN",
-    "function_item": "FN", "closure_expression": "FN",
-    "if_statement": "IF", "if_expression": "IF", "elif_clause": "ELIF",
-    "conditional_expression": "TERNARY", "ternary_expression": "TERNARY",
-    "switch_statement": "SWITCH", "match_statement": "SWITCH", "match_expression": "SWITCH",
-    "for_statement": "LOOP", "for_in_statement": "LOOP", "while_statement": "LOOP",
-    "for_expression": "LOOP", "while_expression": "LOOP", "loop_expression": "LOOP",
-    "try_statement": "TRY", "try_expression": "TRY",
-    "return_statement": "RET", "return_expression": "RET",
-    "raise_statement": "RAISE", "throw_statement": "RAISE",
-    "call": "CALL", "call_expression": "CALL",
-    "comparison_operator": "CMP", "boolean_operator": "BOOL",
-    "binary_operator": "BIN", "binary_expression": "BIN",
-    "attribute": "ATTR", "member_expression": "ATTR", "field_expression": "ATTR",
-    "subscript": "SUB", "subscript_expression": "SUB", "index_expression": "SUB",
-    "assignment": "ASSIGN", "augmented_assignment": "ASSIGN",
-    "assignment_expression": "ASSIGN", "compound_assignment_expr": "ASSIGN",
-    "variable_declarator": "ASSIGN", "let_declaration": "ASSIGN",
-    "identifier": "ID", "property_identifier": "ID", "field_identifier": "ID",
-    "integer": "NUM", "float": "NUM", "number": "NUM",
-    "integer_literal": "NUM", "float_literal": "NUM",
-    "string": "STR", "string_literal": "STR", "raw_string_literal": "STR",
-}
-
-_TS_FUNC_NODES = frozenset({
-    "function_definition", "function_declaration", "method_definition",
-    "arrow_function", "function_expression",
-    "function_item", "closure_expression",
-})
-_TS_BRANCH_NODES = frozenset({
-    "if_statement", "if_expression", "elif_clause", "conditional_expression",
-    "ternary_expression", "switch_statement", "match_statement", "match_expression",
-})
-_TS_IDENT_NODES = frozenset({"identifier", "property_identifier", "field_identifier"})
-_TS_NUM_NODES = frozenset({"integer", "float", "number", "integer_literal", "float_literal"})
-_TS_STR_NODES = frozenset({"string", "string_literal", "raw_string_literal"})
-_TS_JS_CMP_OPS = frozenset({"==", "===", "!=", "!==", "<", "<=", ">", ">=", "&&", "||", "??"})
-_TS_JS_ARITH_OPS = frozenset({"+", "-", "*", "/", "%", "**"})
+_NON_RULE_CALLS = AST_IR["non_rule_calls"]
+_TS_CANON = AST_IR["ts_canon"]
+_TS_FUNC_NODES = AST_IR["ts_func_nodes"]
+_TS_BRANCH_NODES = AST_IR["ts_branch_nodes"]
+_TS_IDENT_NODES = AST_IR["ts_ident_nodes"]
+_TS_NUM_NODES = AST_IR["ts_num_nodes"]
+_TS_STR_NODES = AST_IR["ts_str_nodes"]
+_TS_JS_CMP_OPS = AST_IR["ts_js_cmp_ops"]
+_TS_JS_ARITH_OPS = AST_IR["ts_js_arith_ops"]
 
 _PY_CANON = {
     _py_ast.FunctionDef: "FN",
@@ -156,7 +120,7 @@ _CACHE_MAX = 512
 _CACHE = OrderedDict()
 
 
-_SKIP_KEYS = frozenset({"self", "cls", "this", "super"})
+_SKIP_KEYS = AST_IR["skip_keys"]
 
 
 def _clean_key(val):
@@ -172,21 +136,6 @@ def _nid(node):
     return (node.start_byte, node.end_byte, node.type)
 
 
-_RS_NUM_SUFFIXES = (
-    "usize", "isize", "u128", "i128", "u64", "i64", "u32", "i32",
-    "u16", "i16", "f64", "f32", "u8", "i8",
-)
-
-
-def _strip_num_suffix(raw):
-    s = raw.replace("_", "")
-    low = s.lower()
-    for suf in _RS_NUM_SUFFIXES:
-        if low.endswith(suf) and len(s) > len(suf):
-            return s[:-len(suf)]
-    return s
-
-
 def _ts_str_literal(node, data):
     if node is None or node.type not in _TS_STR_NODES:
         return None
@@ -195,19 +144,13 @@ def _ts_str_literal(node, data):
             return None
     raw = data[node.start_byte:node.end_byte].decode("utf-8", "replace").strip()
     if node.type == "raw_string_literal":
-        i = 0
-        if i < len(raw) and raw[i] in "bB":
-            i += 1
-        if i < len(raw) and raw[i] in "rR":
-            i += 1
-        hashes = 0
-        while i < len(raw) and raw[i] == "#":
-            hashes += 1
-            i += 1
-        if i < len(raw) and raw[i] == '"':
-            end = len(raw) - hashes - 1
-            if end >= i + 1:
-                return raw[i + 1:end]
+        info = rs_raw_start(raw, 0)
+        if info is None:
+            return None
+        content_start, hashes = info
+        end = len(raw) - hashes - 1
+        if end >= content_start:
+            return raw[content_start:end]
         return None
     i = 0
     while i < len(raw) and raw[i] in "rRuUfFbB":
@@ -314,14 +257,9 @@ def _ts_extract_node(node, data):
             if st in _TS_IDENT_NODES:
                 dec_syms.add(data[cur.start_byte:cur.end_byte].decode("utf-8", "replace"))
             elif st in _TS_NUM_NODES:
-                raw = _strip_num_suffix(data[cur.start_byte:cur.end_byte].decode("utf-8", "replace"))
-                try:
-                    if raw.lower().startswith(("0x", "0b", "0o")):
-                        dec_nums.add(float(int(raw, 0)))
-                    else:
-                        dec_nums.add(float(raw))
-                except ValueError:
-                    pass
+                num = parse_number_float(data[cur.start_byte:cur.end_byte].decode("utf-8", "replace"))
+                if num is not None:
+                    dec_nums.add(num)
             elif st in _TS_STR_NODES:
                 val = _ts_str_literal(cur, data)
                 if val is not None and len(val.strip()) >= 2:

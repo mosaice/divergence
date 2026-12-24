@@ -7,6 +7,7 @@ import os
 import subprocess
 import time
 
+from ..langs import extensions_for
 from . import Adapter, AdapterError, check_scip, node_env, register, run_tool, toolchain_bins, write_meta
 
 _TS_INDEXER = "scip-typescript"
@@ -18,7 +19,7 @@ _TS_HINT = "<toolchain>/node/node_modules/.bin/scip-typescript"
 class ScipTypeScript(Adapter):
     name = "scip-typescript"
     help = "SCIP 索引（TS/JS）：scip-typescript index → scip print --json；需要工具链目录"
-    extensions = (".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs")
+    extensions = extensions_for("ts")
 
     def available(self, cfg):
         _idx, _scip, missing = toolchain_bins(cfg, _TS_INDEXER, _TS_REL, _TS_HINT)

@@ -62,7 +62,7 @@
   },
   "1b2dc45325ccc8bf": {
    "members": [
-    "src/divergence/algorithms/fieldset/core.py:795-810:_group_numeric_diff",
+    "src/divergence/algorithms/fieldset/core.py:734-749:_group_numeric_diff",
     "src/divergence/render.py:142-156:_is_meaningful_literal"
    ]
   },
@@ -83,28 +83,28 @@
   },
   "2f15cbf3c07dab16": {
    "members": [
-    "src/divergence/adapters/scip_rust.py:106-113:available",
-    "src/divergence/adapters/scip_rust.py:115-127:version",
-    "src/divergence/adapters/scip_rust.py:129-174:build"
+    "src/divergence/adapters/scip_rust.py:107-114:available",
+    "src/divergence/adapters/scip_rust.py:116-128:version",
+    "src/divergence/adapters/scip_rust.py:130-175:build"
    ]
   },
   "32e6c79d635a8783": {
    "members": [
-    "src/divergence/adapters/scip_rust.py:36-50:_find_cargo_root",
-    "src/divergence/adapters/scip_rust.py:53-78:_discover_cargo_roots"
+    "src/divergence/adapters/scip_rust.py:37-51:_find_cargo_root",
+    "src/divergence/adapters/scip_rust.py:54-79:_discover_cargo_roots"
    ]
   },
   "3644135f600e0ded": {
    "members": [
-    "src/divergence/algorithms/ast_engine.py:155-155:_CACHE_MAX",
+    "src/divergence/algorithms/ast_engine.py:119-119:_CACHE_MAX",
     "src/divergence/dataset.py:7-7:_CACHE_MAX"
    ]
   },
   "3a1c4d14d43b87cc": {
    "members": [
-    "src/divergence/adapters/scip_typescript.py:23-28:available",
-    "src/divergence/adapters/scip_typescript.py:30-42:version",
-    "src/divergence/adapters/scip_typescript.py:44-67:build"
+    "src/divergence/adapters/scip_typescript.py:24-29:available",
+    "src/divergence/adapters/scip_typescript.py:31-43:version",
+    "src/divergence/adapters/scip_typescript.py:45-68:build"
    ],
    "note": "适配器/注册表/档案并行 API（自检基线接受，非业务规则分叉）"
   },
@@ -119,9 +119,9 @@
   },
   "40c75db9e2f17bab": {
    "members": [
-    "src/divergence/algorithms/ast_engine.py:35-70:_init_ts",
-    "src/divergence/algorithms/ast_engine.py:663-682:_get_parsed_functions",
-    "src/divergence/algorithms/ast_engine.py:73-79:active_backends"
+    "src/divergence/algorithms/ast_engine.py:32-67:_init_ts",
+    "src/divergence/algorithms/ast_engine.py:601-620:_get_parsed_functions",
+    "src/divergence/algorithms/ast_engine.py:70-76:active_backends"
    ]
   },
   "4104e05a9b68be58": {
@@ -133,8 +133,8 @@
   },
   "449d1226e06737cb": {
    "members": [
-    "src/divergence/algorithms/fieldset/core.py:236-494:literal_tokens",
-    "src/divergence/profiles.py:168-222:scan_signature"
+    "src/divergence/algorithms/fieldset/core.py:176-434:literal_tokens",
+    "src/divergence/profiles.py:169-223:scan_signature"
    ],
    "note": "适配器/注册表/档案并行 API（自检基线接受，非业务规则分叉）"
   },
@@ -159,9 +159,9 @@
   },
   "4a4a85718e5584aa": {
    "members": [
-    "src/divergence/algorithms/fieldset/core.py:39-131:extract",
-    "src/divergence/algorithms/fieldset/core.py:497-524:extract_literals",
-    "src/divergence/algorithms/fieldset/core.py:529-567:build_features"
+    "src/divergence/algorithms/fieldset/core.py:40-132:extract",
+    "src/divergence/algorithms/fieldset/core.py:437-463:extract_literals",
+    "src/divergence/algorithms/fieldset/core.py:468-506:build_features"
    ],
    "note": "算法实现内部形状（自检基线接受，非业务规则分叉）"
   },
@@ -223,24 +223,16 @@
    ],
    "note": "适配器/注册表/档案并行 API（自检基线接受，非业务规则分叉）"
   },
-  "636f0861ca8edc09": {
+  "619c4c993546a2b5": {
    "members": [
-    "src/divergence/algorithms/ast_engine.py:228-246:_make_feat",
-    "src/divergence/algorithms/ast_engine.py:712-726:pair_ast_metrics"
+    "src/divergence/algorithms/ast_engine.py:163-168:_unquote",
+    "src/divergence/langs.py:106-120:rs_char_end"
    ]
   },
-  "647ce651ff7c7bce": {
+  "636f0861ca8edc09": {
    "members": [
-    "src/divergence/algorithms/ast_engine.py:190-217:_ts_str_literal",
-    "src/divergence/diff.py:262-266:_unquote_diff_path"
-   ],
-   "note": "适配器/注册表/档案并行 API（自检基线接受，非业务规则分叉）"
-  },
-  "652f4279bee95b1c": {
-   "members": [
-    "src/divergence/algorithms/fieldset/core.py:220-233:_rs_char_end",
-    "src/divergence/profiles.py:246-260:_rs_char_end",
-    "src/divergence/algorithms/ast_engine.py:220-225:_unquote"
+    "src/divergence/algorithms/ast_engine.py:171-189:_make_feat",
+    "src/divergence/algorithms/ast_engine.py:650-664:pair_ast_metrics"
    ]
   },
   "678c9a64dbeee455": {
@@ -266,6 +258,12 @@
    ],
    "note": "布局/配置/设置工具形状（自检基线接受，非业务规则分叉）"
   },
+  "78ca7e9e4da337cb": {
+   "members": [
+    "src/divergence/langs.py:123-130:strip_num_suffix",
+    "src/divergence/langs.py:133-145:parse_number"
+   ]
+  },
   "7a8f4f652fd0e6df": {
    "members": [
     "src/divergence/bundle.py:21-21:PARAMS",
@@ -275,8 +273,8 @@
   },
   "7ac75daca2dea48b": {
    "members": [
-    "src/divergence/algorithms/ast_engine.py:259-268:_ts_canon_tag",
-    "src/divergence/algorithms/ast_engine.py:289-470:_ts_extract_node"
+    "src/divergence/algorithms/ast_engine.py:202-211:_ts_canon_tag",
+    "src/divergence/algorithms/ast_engine.py:232-408:_ts_extract_node"
    ]
   },
   "7f5ca3ca553ab29e": {
@@ -314,20 +312,18 @@
    ],
    "note": "脚本与内核共享形状（自检基线接受，非业务规则分叉）"
   },
-  "8945034e8c8bec5d": {
+  "8a775b5ac6be3bca": {
    "members": [
-    "src/divergence/adapters/__init__.py:110-130:resolve_names",
-    "src/divergence/adapters/prebuilt.py:19-26:_source",
-    "src/divergence/adapters/prebuilt.py:28-34:available",
-    "src/divergence/doctor.py:14-83:check",
-    "src/divergence/settings.py:106-115:validate_ops"
-   ]
+    "src/divergence/diff.py:262-266:_unquote_diff_path",
+    "src/divergence/langs.py:83-103:rs_raw_start"
+   ],
+   "note": "适配器/注册表/档案并行 API（自检基线接受，非业务规则分叉）"
   },
   "8dbbe6fe937b9818": {
    "members": [
-    "src/divergence/algorithms/ast_engine.py:473-508:_ts_parse_functions",
-    "src/divergence/algorithms/ast_engine.py:643-660:_py_parse_functions",
-    "src/divergence/algorithms/ast_engine.py:690-709:extract_function",
+    "src/divergence/algorithms/ast_engine.py:411-446:_ts_parse_functions",
+    "src/divergence/algorithms/ast_engine.py:581-598:_py_parse_functions",
+    "src/divergence/algorithms/ast_engine.py:628-647:extract_function",
     "src/divergence/typedecl.py:204-215:_block",
     "src/divergence/typedecl.py:218-258:render_section",
     "src/divergence/typedecl.py:82-115:_index_defs"
@@ -341,10 +337,10 @@
    ],
    "note": "跨模块同名/工具函数共享形状（自检基线接受，非业务规则分叉）"
   },
-  "a183d0d26743a0ad": {
+  "928f3f9a1144a144": {
    "members": [
-    "src/divergence/algorithms/ast_engine.py:309-331:_ts_extract_node().collect_decision",
-    "src/divergence/algorithms/fieldset/core.py:150-162:_number_value"
+    "src/divergence/langs.py:14-17:_load_spec",
+    "src/divergence/protocol.py:13-16:_load_spec"
    ]
   },
   "a54ca89472fdd730": {
@@ -357,11 +353,19 @@
   },
   "a9438252aa372a61": {
    "members": [
-    "src/divergence/adapters/scip_python.py:27-33:available",
-    "src/divergence/adapters/scip_python.py:35-47:version",
-    "src/divergence/adapters/scip_python.py:49-72:build"
+    "src/divergence/adapters/scip_python.py:28-34:available",
+    "src/divergence/adapters/scip_python.py:36-48:version",
+    "src/divergence/adapters/scip_python.py:50-73:build"
    ],
    "note": "适配器/注册表/档案并行 API（自检基线接受，非业务规则分叉）"
+  },
+  "abdf3ddf4c80be6d": {
+   "members": [
+    "src/divergence/adapters/__init__.py:110-130:resolve_names",
+    "src/divergence/adapters/prebuilt.py:19-28:_resolve_path",
+    "src/divergence/doctor.py:14-83:check",
+    "src/divergence/settings.py:106-115:validate_ops"
+   ]
   },
   "ad69e10621840e4a": {
    "members": [
@@ -401,15 +405,15 @@
   "b5c41c83e16f3b61": {
    "members": [
     "src/divergence/algorithms/ast_shape/v1.py:74-236:run",
-    "src/divergence/algorithms/fieldset/core.py:570-696:score_pairs",
-    "src/divergence/algorithms/fieldset/core.py:699-782:cluster",
-    "src/divergence/algorithms/fieldset/core.py:813-953:run"
+    "src/divergence/algorithms/fieldset/core.py:509-635:score_pairs",
+    "src/divergence/algorithms/fieldset/core.py:638-721:cluster",
+    "src/divergence/algorithms/fieldset/core.py:752-892:run"
    ],
    "note": "算法实现内部形状（自检基线接受，非业务规则分叉）"
   },
   "bfcf3270f3638ffd": {
    "members": [
-    "src/divergence/profiles.py:402-407:get",
+    "src/divergence/profiles.py:365-370:get",
     "src/divergence/typedecl.py:150-156:__init__"
    ],
    "note": "适配器/注册表/档案并行 API（自检基线接受，非业务规则分叉）"
@@ -444,7 +448,7 @@
    "members": [
     "src/divergence/adapters/__init__.py:31-32:names",
     "src/divergence/algorithms/__init__.py:96-97:names",
-    "src/divergence/profiles.py:398-399:names"
+    "src/divergence/profiles.py:361-362:names"
    ],
    "note": "适配器/注册表/档案并行 API（自检基线接受，非业务规则分叉）"
   },
@@ -480,7 +484,7 @@
   "da77b59f625448a6": {
    "members": [
     "scripts/synthetic_eval.py:143-268:run",
-    "src/divergence/algorithms/fieldset/core.py:813-953:run",
+    "src/divergence/algorithms/fieldset/core.py:752-892:run",
     "src/divergence/bench.py:229-323:run",
     "src/divergence/demo.py:115-173:run",
     "src/divergence/judge/run.py:91-145:run"
@@ -540,13 +544,6 @@
     "src/divergence/judge/provider.py:44-60:redirect_request"
    ]
   },
-  "f4e1136df7f41e6b": {
-   "members": [
-    "src/divergence/algorithms/fieldset/core.py:200-217:_rs_raw_start",
-    "src/divergence/profiles.py:225-243:_rs_raw_start",
-    "src/divergence/algorithms/ast_engine.py:181-187:_strip_num_suffix"
-   ]
-  },
   "f6f1cda9952c2ef1": {
    "members": [
     "scripts/synthetic_eval.py:143-268:run",
@@ -583,7 +580,7 @@
    "members": [
     "src/divergence/adapters/__init__.py:35-38:get",
     "src/divergence/algorithms/__init__.py:100-114:get",
-    "src/divergence/profiles.py:402-407:get"
+    "src/divergence/profiles.py:365-370:get"
    ],
    "note": "适配器/注册表/档案并行 API（自检基线接受，非业务规则分叉）"
   },

@@ -16,6 +16,7 @@ import subprocess
 import time
 
 from ..jsonio import write_json
+from ..langs import extensions_for
 from . import (
     _PRUNE_DIRS,
     Adapter,
@@ -96,7 +97,7 @@ def _prefix_documents(scip_json_path, rel_prefix):
 class ScipRust(Adapter):
     name = "scip-rust"
     help = "SCIP 索引（Rust）：rust-analyzer scip → scip print --json；需要 rust-analyzer 与 scip"
-    extensions = (".rs",)
+    extensions = extensions_for("rs")
 
     def detect(self, repo, kept_files):
         if not any(f.lower().endswith(".rs") for f in kept_files):

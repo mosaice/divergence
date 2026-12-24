@@ -27,7 +27,8 @@ PYTHONPATH=src python3 -m unittest discover -s tests -t .     # 必须全绿
 | 算法新版本（行为变了） | `algorithms/<name>/v<N>.py`（`@register_layer`/`@register_merge`：`NAME/VERSION/TITLE/PARAMS`，可 `SOURCES`）+ `algorithms/__init__.py` 末尾 import + `docs/algorithm.md` 参数表 |
 | 新算法（新层 / 新 merge） | `algorithms/<name>/v1.py` + 注册 import；`pipeline/settings/contract` 不用改 |
 | 调/加参数 | 拥有者的 `PARAMS`（`Spec(type, default, min, max, choices, doc)`）；配置里只写覆盖 |
-| 新语言 / 索引器 | `adapters/<名>.py`（`@register`）+ 配置 `index.include/exclude` + 必要时 `profiles.py` 加档案 |
+| 新语言 / 索引器 | `adapters/<名>.py`（`@register`）+ `src/divergence/spec/languages.json` + 配置 `index.include/exclude` + 必要时 `profiles.py` 加档案 |
+| 跨语言语言/词法/AST IR 规则 | `src/divergence/spec/*.json` + L0 `langs.py`（共享给 `profiles`/`adapters`/`algorithms`） |
 | 新模型服务 | 兼容 OpenAI `/chat/completions` 只改配置；否则改 `judge/provider.complete()` |
 | 新报告格式 | `render.py` + `cli.cmd_report` 的 `--format` |
 | 新配置项 | 选择/口径/运营 → `config.DEFAULTS`；算法参数 → 算法 `PARAMS` |
@@ -43,12 +44,12 @@ PYTHONPATH=src python3 -m unittest discover -s tests -t .     # 必须全绿
    在 `algorithms/*`、`bundle.py`、`diff.py` 之外写 `PARAMS = {...}`。
 2. 在 `config.DEFAULTS` 里写算法参数默认值或版本选择（`layers` 默认项不写 `version`/`params`）。
 3. 在算法/owner 模块里写 `params.get(key, 默认值)` 或任何字面量默认回退。
-4. 让 `algorithms/*` 依赖 `config/layout/log/dataset/adapters/typedecl/bundle/judge/store/diff/render/settings/bench/pipeline/cli`；
+4. 让 `algorithms/*` 依赖 `config/layout/log/indexfile/jsonio/dataset/adapters/typedecl/profiles/bundle/judge/store/diff/render/settings/bench/pipeline/cli`；
    在算法里 `open()`、import `os`/`shutil`/`glob`、写文件或打印（返回 `artifacts`/`diagnostics` 让编排层落盘）。
 5. 在 `cli.py` 之外 `print()` / 直接写 `sys.stdout`/`sys.stderr`（进度用 logger）；在 `cli.py` 之外 `sys.exit`。
 6. 在 `judge/provider.py` 之外引入 `urllib/socket/http/requests`。
 7. 在 `layout.py` 之外硬编码 `.divergence` 路径。
-8. 在 `profiles.py` 之外写**语言语法**（SCIP 描述符语法在 `scipdesc.py`，那是 SCIP 规范）；
+8. 在 `profiles.py` 与 `spec/*.json` + `langs.py` 之外写**语言语法**（声明式语言/词法/AST IR 表与基础扫描在 `spec/*.json` + `langs.py`，类型声明与签名扫描在 `profiles.py`，SCIP 描述符语法在 `scipdesc.py`）；
    不要往核心里写项目路径特判（用 `index.include/exclude`）。
 9. 用 `cid` 归属判断或人工结论（都用稳定 `key`）；采信 `bundle_sha` 不符的旧 AI 判断
    （必须 stale → `ai` 记空）。

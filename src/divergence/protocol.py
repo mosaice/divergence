@@ -1,46 +1,54 @@
-"""协议的唯一常量来源：命名版本号、协议标准、判断枚举、状态、退出码。
+"""协议的唯一常量来源：数值定义在 `spec/protocol.json`，供 Python / Rust 等实现共享。
 
 其它模块一律从这里 import，不许再各自写字面量（`tests/test_architecture.py` 会检查）。
 改动规则：
-- 某类数据（候选/材料包/判断/快照）**结构**变了 → 升 `VERSIONS[...]` 对应那一项；
-- 判断字段取值/状态/退出码语义变了 → 直接改这里 + 同步 docs/protocol/*.md；
+- 某类数据（候选/材料包/判断/快照）**结构**变了 → 升 `spec/protocol.json` 里 `versions` 对应项；
+- 判断字段取值/状态/退出码语义变了 → 改 `spec/protocol.json` + 同步 docs/protocol/*.md；
 - 算法**行为**变了 → 升算法自己的 `VERSION`（见 algorithms/），不要动这里。
 """
+import json
+import os
+
+
+def _load_spec():
+    path = os.path.join(os.path.dirname(__file__), "spec", "protocol.json")
+    with open(path, encoding="utf-8") as fh:
+        return json.load(fh)
+
+
+_SPEC = _load_spec()
+_STANDARDS = _SPEC["standards"]
+_STATUSES = _SPEC["statuses"]
+_EXIT_CODES = _SPEC["exit_codes"]
 
 # 命名协议版本：每类数据的结构版本，互不牵动
-VERSIONS = {
-    "candidates": 2,   # candidates.jsonl（含 sources）
-    "bundle": 3,       # 材料包 Markdown（v3：头部按需展示 AST/SCIP 结构信号）
-    "judge": 2,        # 判断 JSON 字段集（v2: +prompt_sha）
-    "snapshot": 3,     # 快照 meta / forks 条目（v3: +judge 审计 / AI model+prompt_sha）
-}
+VERSIONS = dict(_SPEC["versions"])
 
 # 协议标准（冻结，不可配置；代码只 import，不许再写字面量）
-GROUP_MIN_MEMBERS = 2
-MIN_EVIDENCE = 2
-MAX_TITLE = 25
-MAX_EXTRA_READS = 0
+GROUP_MIN_MEMBERS = int(_STANDARDS["group_min_members"])
+MIN_EVIDENCE = int(_STANDARDS["min_evidence"])
+MAX_TITLE = int(_STANDARDS["max_title"])
+MAX_EXTRA_READS = int(_STANDARDS["max_extra_reads"])
 
 # 判断（judge）字段取值
-VERDICTS = ("fork", "shared-shape", "unrelated", "unsure")
-CONSISTENTS = ("yes", "no", "unknown")
-SEVERITIES = ("high", "medium", "low")
+VERDICTS = tuple(_SPEC["verdicts"])
+CONSISTENTS = tuple(_SPEC["consistents"])
+SEVERITIES = tuple(_SPEC["severities"])
 
 # 五态（报告/快照/对比都用这一套字符串）
-STATUS_ACTION = "要处理"
-STATUS_PENDING = "待复核"
-STATUS_CONSISTENT = "一致"
-STATUS_NOT_FORK = "非分叉"
-STATUS_UNJUDGED = "未判断"
-STATUSES = (STATUS_ACTION, STATUS_PENDING, STATUS_CONSISTENT,
-            STATUS_NOT_FORK, STATUS_UNJUDGED)
+STATUS_ACTION = str(_STATUSES["action"])
+STATUS_PENDING = str(_STATUSES["pending"])
+STATUS_CONSISTENT = str(_STATUSES["consistent"])
+STATUS_NOT_FORK = str(_STATUSES["not_fork"])
+STATUS_UNJUDGED = str(_STATUSES["unjudged"])
+STATUSES = tuple(_STATUSES[k] for k in _SPEC["status_order"])
 
 # 退出码
-EXIT_OK = 0
-EXIT_FINDINGS = 1
-EXIT_USAGE = 2
-EXIT_MISSING = 3
-EXIT_JUDGE_FAIL = 4
+EXIT_OK = int(_EXIT_CODES["ok"])
+EXIT_FINDINGS = int(_EXIT_CODES["findings"])
+EXIT_USAGE = int(_EXIT_CODES["usage"])
+EXIT_MISSING = int(_EXIT_CODES["missing"])
+EXIT_JUDGE_FAIL = int(_EXIT_CODES["judge_fail"])
 
 
 def count_states(forks):

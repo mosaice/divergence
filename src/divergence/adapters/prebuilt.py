@@ -16,21 +16,27 @@ class Prebuilt(Adapter):
     name = "prebuilt"
     help = "用一个现成的 SCIP JSON（adapter.path，或仓库根目录 index.json）"
 
-    def _source(self, repo, cfg):
+    def _resolve_path(self, cfg, default_repo=None):
         path = cfg.get("adapter.path") or ""
         if not path:
-            path = os.path.join(repo, "index.json")
-        path = os.path.abspath(os.path.expanduser(path))
-        if not os.path.isfile(path):
-            raise AdapterError("prebuilt 找不到索引：%s（配 adapter.path 或放 index.json）" % path)
-        return path
+            if default_repo is None:
+                return None, ""
+            path = os.path.join(default_repo, "index.json")
+        resolved = os.path.abspath(os.path.expanduser(path))
+        if not os.path.isfile(resolved):
+            return None, "prebuilt 找不到索引：%s（配 adapter.path 或放 index.json）" % resolved
+        return resolved, ""
+
+    def _source(self, repo, cfg):
+        resolved, err = self._resolve_path(cfg, default_repo=repo)
+        if not resolved:
+            raise AdapterError(err)
+        return resolved
 
     def available(self, cfg):
-        path = cfg.get("adapter.path") or ""
-        if path:
-            resolved = os.path.abspath(os.path.expanduser(path))
-            if not os.path.isfile(resolved):
-                return False, "prebuilt 找不到索引：%s" % resolved
+        _resolved, err = self._resolve_path(cfg)
+        if err:
+            return False, err
         return True, ""
 
     def version(self, cfg):

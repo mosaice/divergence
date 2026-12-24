@@ -15,6 +15,8 @@ SCIP 的符号描述符语法（`/` 命名空间、`#` 类型成员、`.` term�
 import os
 import re
 
+from .langs import REGEX_PREV, extensions_for, rs_char_end, rs_raw_start
+
 
 class ProfileError(Exception):
     """未知的语言档案。"""
@@ -44,7 +46,7 @@ class Profile(object):
 class TsProfile(Profile):
     """TS / JS：`interface|type|enum|class Name`，签名止于 `{` / `=>` / `;`。"""
     name = "ts"
-    extensions = (".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs")
+    extensions = extensions_for("ts")
 
     _KIND_RE = re.compile(
         r"^\s*(?:export\s+)?(?:declare\s+)?(?:default\s+)?(?:const\s+)?(?:abstract\s+)?"
@@ -62,7 +64,6 @@ class TsProfile(Profile):
         depth_p = depth_b = depth_c = 0          # 括号深度跨行延续
         in_block = False
         in_template = False
-        regex_prev = set("=(:,[!&|?{};+-*%<>~^")
         while i <= last:
             line = lines[i]
             j = 0
@@ -112,7 +113,7 @@ class TsProfile(Profile):
                     k = j - 1
                     while k >= 0 and line[k] in " \t":
                         k -= 1
-                    if k < 0 or line[k] in regex_prev:
+                    if k < 0 or line[k] in REGEX_PREV:
                         j += 1
                         in_class = False
                         while j < len(line):
@@ -156,7 +157,7 @@ class TsProfile(Profile):
 class PyProfile(Profile):
     """Python：`class Name` 是类型声明；成员签名止于行尾深度 0 的 `:`。"""
     name = "py"
-    extensions = (".py", ".pyi")
+    extensions = extensions_for("py")
     _CLASS_RE = re.compile(r"^\s*class\s+([A-Za-z_]\w*)")
 
     def type_decl(self, text):
@@ -222,44 +223,6 @@ class PyProfile(Profile):
         return last, len(lines[last])
 
 
-def _rs_raw_start(line, j):
-    """从 line[j] 识别 Rust 原始字符串起点 r" / r#" / br" / br#"，返回 (结束索引, # 个数) 或 None。"""
-    n = len(line)
-    k = j
-    if line[k] == "b" and k + 1 < n and line[k + 1] == "r":
-        k += 2
-    elif line[k] == "r":
-        k += 1
-    else:
-        return None
-    if j > 0 and (line[j - 1].isalnum() or line[j - 1] == "_"):
-        return None
-    hashes = 0
-    while k < n and line[k] == "#":
-        hashes += 1
-        k += 1
-    if k < n and line[k] == '"':
-        return k + 1, hashes
-    return None
-
-
-def _rs_char_end(line, j):
-    """若 line[j] 是 Rust 字符字面量（如 'a' / '\\n' / '\\u{...}'），返回收尾引号后位置；生命周期返回 None。"""
-    n = len(line)
-    if j >= n or line[j] != "'":
-        return None
-    if j + 1 < n and line[j + 1] == "\\":
-        k = j + 2
-        while k < n and k <= j + 12:
-            if line[k] == "'":
-                return k + 1
-            k += 1
-        return None
-    if j + 2 < n and line[j + 2] == "'":
-        return j + 3
-    return None
-
-
 class RustProfile(Profile):
     """Rust：`struct|enum|trait|union|type`，签名止于深度 0 的 `{` 或 `;`。
 
@@ -267,7 +230,7 @@ class RustProfile(Profile):
     嵌套块注释 `/* /* */ */`、`pub(crate)` / `unsafe` / `r#ident`。
     """
     name = "rs"
-    extensions = (".rs",)
+    extensions = extensions_for("rs")
     _TYPE_RE = re.compile(
         r"^\s*(?:pub(?:\s*\([^)]*\))?\s+)?"
         r"(?:(?:unsafe|auto)\s+)*"
@@ -317,7 +280,7 @@ class RustProfile(Profile):
                     block_depth = 1
                     j += 2
                     continue
-                raw = _rs_raw_start(line, j)
+                raw = rs_raw_start(line, j)
                 if raw is not None:
                     j, in_raw = raw
                     closer = '"' + ("#" * in_raw)
@@ -339,7 +302,7 @@ class RustProfile(Profile):
                         j += 1
                     continue
                 if ch == "'":
-                    ce = _rs_char_end(line, j)
+                    ce = rs_char_end(line, j)
                     j = ce if ce is not None else (j + 1)
                     continue
                 if ch == "(":

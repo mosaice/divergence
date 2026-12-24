@@ -43,7 +43,7 @@ divergence = "divergence.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-divergence = ["judge/*.md"]
+divergence = ["judge/*.md", "spec/*.json"]
 
 [project.urls]
 Homepage = "https://github.com/mosaice/divergence"

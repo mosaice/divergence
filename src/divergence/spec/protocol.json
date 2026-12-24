@@ -1,0 +1,51 @@
+{
+  "versions": {
+    "candidates": 2,
+    "bundle": 3,
+    "judge": 2,
+    "snapshot": 3
+  },
+  "standards": {
+    "group_min_members": 2,
+    "min_evidence": 2,
+    "max_title": 25,
+    "max_extra_reads": 0
+  },
+  "verdicts": [
+    "fork",
+    "shared-shape",
+    "unrelated",
+    "unsure"
+  ],
+  "consistents": [
+    "yes",
+    "no",
+    "unknown"
+  ],
+  "severities": [
+    "high",
+    "medium",
+    "low"
+  ],
+  "statuses": {
+    "action": "要处理",
+    "pending": "待复核",
+    "consistent": "一致",
+    "not_fork": "非分叉",
+    "unjudged": "未判断"
+  },
+  "status_order": [
+    "action",
+    "pending",
+    "consistent",
+    "not_fork",
+    "unjudged"
+  ],
+  "exit_codes": {
+    "ok": 0,
+    "findings": 1,
+    "usage": 2,
+    "missing": 3,
+    "judge_fail": 4
+  }
+}
