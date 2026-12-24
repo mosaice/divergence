@@ -2,6 +2,27 @@
 
 All notable changes to `divergence` (`dv`) are documented in this file.
 
+## [v0.4.1] — 2026-12-24
+
+Adapter hardening, non-git reliability, and 3-layer real-indexer E2E acceptance gates.
+
+### Added
+
+- **3-layer anti-fake-pass acceptance standard**:
+  - **L1 (`cargo test`)**: fake-executable `run_tool` root-cause extraction & broken `--version` health-check tests, full-stream `.scip` truncation test, nested `tsconfig.json`/missing-config tests, anchored `^/fixtures/` test, non-git boundary test, and `judge` localhost no-key + HTTP 429 retry test.
+  - **L2 (`scripts/e2e_acceptance.py`)**: 8-scenario real 3-indexer E2E suite (no `--index` bypass) covering standalone non-git Rust/Python/TS-nested, polyglot 3-language non-git, real failure paths, zero-config repo-root scan, full Git CLI workflow (`doctor` → `scan` → `report` → `verdict` → `snapshot` → `diff` → `eval` → `bench`), and local HTTP `install.sh` + tampered `SHA256SUMS` rejection.
+  - **L3 (CI & release hard gates)**: added `e2e-real-indexers` job to `ci.yml` (triggered on Rust/adapter PRs too), switched `release.yml` native smoke tests to extracted archive binaries, and added `e2e-release-artifact` as a required gate before `publish`.
+
+### Fixed
+
+- **`scip-python` non-git crash**: always pass `--project-version=0.0.0` (synced across Rust and Python workbench) so non-git directories no longer fail with `TypeError`.
+- **`scip-typescript` nested discovery & explicit skip diagnostics**: discover nested `tsconfig.json`/`jsconfig.json` roots, pass `--no-progress-bar` + `[projects...]`, fail loudly on bare TS/JS repos without project config, and emit explicit `ScanSummary.warnings` in mixed repos (same for stray `.rs` without `Cargo.toml`).
+- **`run_tool` root-cause extraction**: preserve `Error:`/`Caused by:` lines before `Stack backtrace:`, fall back to stdout tail, and include `cwd` (no more swallowed `8: __pthread_exit`).
+- **`dv doctor` / `dv adapters` real `--version` health check**: mark crashing or empty-output binaries as `available: false` instead of `[OK] ...=?`.
+- **Full-stream `check_scip` validation**: exhaust the entire Protobuf document stream so truncation after document #1 is rejected.
+- **Anchored root `^/fixtures/` default exclude**: synced across Rust and Python workbench so root fixtures do not break zero-config `dv scan` while nested user `src/**/fixtures/*` remain kept.
+- **`scripts/install.sh` & non-git errors**: removed `|| true` on post-install `--version` check; replaced raw git `--format=%H` dumps on non-git repos with clear actionable guidance.
+
 ## [v0.4.0] — 2026-12-24
 
 Repository architecture, CLI polish, and bilingual product documentation release.
