@@ -1,0 +1,448 @@
+//! 生效设置解析、运营项校验与规范口径指纹（唯一计算处，对齐 `settings.py`）。
+
+use std::collections::BTreeMap;
+use std::fmt;
+use std::path::Path;
+
+use serde::Serialize;
+use serde_json::{json, Map, Value};
+use sha1::{Digest, Sha1};
+
+use crate::adapters;
+use crate::bundle::BundleParams;
+use crate::config::Config;
+use crate::protocol;
+
+const VALID_PROFILES: &[&str] = &["auto", "ts", "py", "rs"];
+const SAMENAME_SRC: &str = include_str!("algo/samename.rs");
+const FIELDSET_MOD_SRC: &str = include_str!("algo/fieldset/mod.rs");
+const FIELDSET_LIT_SRC: &str = include_str!("algo/fieldset/literals.rs");
+const AST_SHAPE_SRC: &str = include_str!("algo/ast_shape.rs");
+const OVERLAP_SRC: &str = include_str!("algo/overlap.rs");
+
+#[derive(Debug, Clone)]
+pub struct SettingsError(pub String);
+
+impl fmt::Display for SettingsError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}", self.0)
+    }
+}
+
+impl std::error::Error for SettingsError {}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct AlgoRecord {
+    pub name: String,
+    pub version: u32,
+    pub params: BTreeMap<String, Value>,
+    pub impl_sha: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ResolvedAlgorithms {
+    pub layers: Vec<AlgoRecord>,
+    pub merge: AlgoRecord,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ResolvedIndex {
+    pub include: Vec<String>,
+    pub exclude: Vec<String>,
+    pub profile: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ResolvedSettings {
+    pub algorithms: ResolvedAlgorithms,
+    pub bundle: BTreeMap<String, Value>,
+    pub index: ResolvedIndex,
+    pub fingerprint: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct LayerInfo {
+    pub kind: &'static str,
+    pub name: &'static str,
+    pub version: u32,
+    pub title: &'static str,
+    pub impl_sha: String,
+    pub params: BTreeMap<String, Value>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct AdapterInfo {
+    pub name: &'static str,
+    pub help: &'static str,
+    pub available: bool,
+    pub reason: String,
+    pub version: String,
+}
+
+fn sha1_12(parts: &[&str]) -> String {
+    let mut h = Sha1::new();
+    for p in parts {
+        h.update(p.as_bytes());
+        h.update(b"\n--dv--\n");
+    }
+    let hex = format!("{:x}", h.finalize());
+    hex.chars().take(12).collect()
+}
+
+pub fn algo_version(name: &str) -> Option<u32> {
+    match name {
+        "samename" => Some(1),
+        "fieldset" => Some(7),
+        "ast_shape" => Some(1),
+        "overlap" => Some(7),
+        _ => None,
+    }
+}
+
+pub fn algo_impl_sha(name: &str) -> Option<String> {
+    match name {
+        "samename" => Some(sha1_12(&[SAMENAME_SRC])),
+        "fieldset" => Some(sha1_12(&[FIELDSET_MOD_SRC, FIELDSET_LIT_SRC])),
+        "ast_shape" => Some(sha1_12(&[AST_SHAPE_SRC])),
+        "overlap" => Some(sha1_12(&[OVERLAP_SRC])),
+        _ => None,
+    }
+}
+
+fn default_layer_params(name: &str) -> BTreeMap<String, Value> {
+    let mut m = BTreeMap::new();
+    match name {
+        "samename" => {
+            m.insert("min_files".into(), json!(2));
+        }
+        "fieldset" => {
+            m.insert("min_shared".into(), json!(2));
+            m.insert("max_df".into(), json!(0.0002));
+            m.insert("max_df_abs".into(), json!(500));
+            m.insert("df_floor".into(), json!(8));
+            m.insert("top".into(), json!(2000));
+            m.insert("max_group".into(), json!(30));
+            m.insert("ast_gate".into(), json!(true));
+        }
+        "ast_shape" => {
+            m.insert("min_shingles".into(), json!(8));
+            m.insert("min_sim".into(), json!(0.65));
+            m.insert("max_df".into(), json!(0.05));
+            m.insert("max_df_abs".into(), json!(200));
+            m.insert("df_floor".into(), json!(8));
+            m.insert("top".into(), json!(500));
+            m.insert("max_group".into(), json!(20));
+        }
+        "overlap" => {
+            m.insert("cross_layer_overlap_min".into(), json!(0.5));
+            m.insert("max_members".into(), json!(30));
+        }
+        _ => {}
+    }
+    m
+}
+
+pub fn bundle_to_map(b: &BundleParams) -> BTreeMap<String, Value> {
+    let mut m = BTreeMap::new();
+    m.insert("context".into(), json!(b.context));
+    m.insert("member_lines".into(), json!(b.member_lines));
+    m.insert("max_members".into(), json!(b.max_members));
+    m.insert("max_lines".into(), json!(b.max_lines));
+    m.insert("types".into(), json!(b.types));
+    m.insert("limit".into(), json!(b.limit));
+    m
+}
+
+pub fn validate_ops(cfg: &Config) -> Result<(), SettingsError> {
+    if cfg.adapter.node_heap_mb < 1 {
+        return Err(SettingsError("adapter.node_heap_mb 必须 >= 1".to_string()));
+    }
+    if cfg.judge.parallel < 1 {
+        return Err(SettingsError("judge.parallel 必须 >= 1".to_string()));
+    }
+    if !cfg.judge.timeout_sec.is_finite() || cfg.judge.timeout_sec <= 0.0 {
+        return Err(SettingsError("judge.timeout_sec 必须 > 0".to_string()));
+    }
+    Ok(())
+}
+
+/// 将 `BundleParams` 与配置 `cfg.bundle` 合并。
+pub fn resolve_bundle_params(
+    cfg: &Config,
+    overrides: &BundleParams,
+) -> Result<BundleParams, SettingsError> {
+    let mut out = overrides.clone();
+    for (k, v) in &cfg.bundle {
+        match k.as_str() {
+            "context" => {
+                out.context = v
+                    .as_u64()
+                    .ok_or_else(|| SettingsError("bundle.context 必须是非负整数".into()))?
+                    as usize;
+            }
+            "member_lines" => {
+                out.member_lines =
+                    v.as_u64().filter(|&n| n >= 1).ok_or_else(|| {
+                        SettingsError("bundle.member_lines 必须是 >= 1 的整数".into())
+                    })? as usize;
+            }
+            "max_members" => {
+                out.max_members =
+                    v.as_u64().filter(|&n| n >= 1).ok_or_else(|| {
+                        SettingsError("bundle.max_members 必须是 >= 1 的整数".into())
+                    })? as usize;
+            }
+            "max_lines" => {
+                out.max_lines =
+                    v.as_u64().filter(|&n| n >= 1).ok_or_else(|| {
+                        SettingsError("bundle.max_lines 必须是 >= 1 的整数".into())
+                    })? as usize;
+            }
+            "types" => {
+                out.types = v
+                    .as_bool()
+                    .ok_or_else(|| SettingsError("bundle.types 必须是布尔值".into()))?;
+            }
+            "limit" => {
+                out.limit = v
+                    .as_u64()
+                    .ok_or_else(|| SettingsError("bundle.limit 必须是非负整数".into()))?
+                    as usize;
+            }
+            other => {
+                return Err(SettingsError(format!(
+                    "bundle 含未知参数：{other}（可用：context, member_lines, max_members, max_lines, types, limit）"
+                )));
+            }
+        }
+    }
+    Ok(out)
+}
+
+fn canonical_json(val: &Value) -> String {
+    match val {
+        Value::Object(map) => {
+            let mut keys: Vec<&String> = map.keys().collect();
+            keys.sort();
+            let mut parts = Vec::with_capacity(keys.len());
+            for k in keys {
+                let ks = serde_json::to_string(k).unwrap_or_default();
+                let vs = canonical_json(&map[k]);
+                parts.push(format!("{ks}:{vs}"));
+            }
+            format!("{{{}}}", parts.join(","))
+        }
+        Value::Array(items) => {
+            let parts: Vec<String> = items.iter().map(canonical_json).collect();
+            format!("[{}]", parts.join(","))
+        }
+        other => serde_json::to_string(other).unwrap_or_default(),
+    }
+}
+
+pub fn resolve_settings(
+    cfg: &Config,
+    layers_override: Option<&[String]>,
+    merge_override: Option<&str>,
+    bundle: &BundleParams,
+) -> Result<ResolvedSettings, SettingsError> {
+    validate_ops(cfg)?;
+    let profile = if bundle.types {
+        if !VALID_PROFILES.contains(&cfg.index.profile.as_str()) {
+            return Err(SettingsError(format!(
+                "未知语言档案：{}（可用：auto, ts, py, rs）",
+                cfg.index.profile
+            )));
+        }
+        Some(cfg.index.profile.clone())
+    } else {
+        None
+    };
+
+    let selected_layers: Vec<String> = match layers_override {
+        Some(ls) => ls.to_vec(),
+        None => cfg.layers.iter().map(|l| l.name.clone()).collect(),
+    };
+    let mut layer_records = Vec::with_capacity(selected_layers.len());
+    for raw in &selected_layers {
+        let name = raw.split('@').next().unwrap_or(raw).trim();
+        let ver = algo_version(name).ok_or_else(|| {
+            SettingsError(format!(
+                "未知算法层：{name}（可用：samename, fieldset, ast_shape）"
+            ))
+        })?;
+        let sha = algo_impl_sha(name).unwrap_or_default();
+        let mut params = default_layer_params(name);
+        if let Some(entry) = cfg.layers.iter().find(|l| l.name == name) {
+            for (k, v) in &entry.params {
+                params.insert(k.clone(), v.clone());
+            }
+        }
+        layer_records.push(AlgoRecord {
+            name: name.to_string(),
+            version: ver,
+            params,
+            impl_sha: sha,
+        });
+    }
+
+    let merge_name = merge_override
+        .unwrap_or(cfg.merge.name.as_str())
+        .split('@')
+        .next()
+        .unwrap_or("overlap")
+        .trim();
+    let merge_ver = algo_version(merge_name)
+        .filter(|_| merge_name == "overlap")
+        .ok_or_else(|| SettingsError(format!("未知 merge 算法：{merge_name}（可用：overlap）")))?;
+    let mut merge_params = default_layer_params(merge_name);
+    if cfg.merge.name == merge_name {
+        for (k, v) in &cfg.merge.params {
+            merge_params.insert(k.clone(), v.clone());
+        }
+    }
+    let merge_record = AlgoRecord {
+        name: merge_name.to_string(),
+        version: merge_ver,
+        params: merge_params,
+        impl_sha: algo_impl_sha(merge_name).unwrap_or_default(),
+    };
+
+    let bundle_map = bundle_to_map(bundle);
+    let mut id_bundle = Map::new();
+    for k in [
+        "context",
+        "member_lines",
+        "max_members",
+        "max_lines",
+        "types",
+    ] {
+        if let Some(v) = bundle_map.get(k) {
+            id_bundle.insert(k.to_string(), v.clone());
+        }
+    }
+    let index = ResolvedIndex {
+        include: cfg.index.include.clone(),
+        exclude: cfg.index.exclude.clone(),
+        profile,
+    };
+    let payload = json!({
+        "versions": {"candidates": protocol::spec().versions.candidates},
+        "layers": layer_records,
+        "merge": merge_record,
+        "index": index,
+        "bundle": Value::Object(id_bundle),
+    });
+    let canon = canonical_json(&payload);
+    let mut h = Sha1::new();
+    h.update(canon.as_bytes());
+    let fingerprint: String = format!("{:x}", h.finalize()).chars().take(12).collect();
+
+    Ok(ResolvedSettings {
+        algorithms: ResolvedAlgorithms {
+            layers: layer_records,
+            merge: merge_record,
+        },
+        bundle: bundle_map,
+        index,
+        fingerprint,
+    })
+}
+
+pub fn describe_layers() -> Vec<LayerInfo> {
+    vec![
+        LayerInfo {
+            kind: "layer",
+            name: "samename",
+            version: 1,
+            title: "同名顶层定义（跨文件）",
+            impl_sha: algo_impl_sha("samename").unwrap_or_default(),
+            params: default_layer_params("samename"),
+        },
+        LayerInfo {
+            kind: "layer",
+            name: "fieldset",
+            version: 7,
+            title: "同字段 + 字面量 + AST 规则门控 + SCIP 继承软信号",
+            impl_sha: algo_impl_sha("fieldset").unwrap_or_default(),
+            params: default_layer_params("fieldset"),
+        },
+        LayerInfo {
+            kind: "layer",
+            name: "ast_shape",
+            version: 1,
+            title: "归一化 AST 2-gram 结构骨架（opt-in，抗全改名）",
+            impl_sha: algo_impl_sha("ast_shape").unwrap_or_default(),
+            params: default_layer_params("ast_shape"),
+        },
+        LayerInfo {
+            kind: "merge",
+            name: "overlap",
+            version: 7,
+            title: "cluster 级 complete-link 跨层合并（Jaccard）",
+            impl_sha: algo_impl_sha("overlap").unwrap_or_default(),
+            params: default_layer_params("overlap"),
+        },
+    ]
+}
+
+pub fn describe_adapters(repo: &Path, cfg: &Config) -> Vec<AdapterInfo> {
+    let items: [(&str, &str, &str, &str); 4] = [
+        (
+            "scip-typescript",
+            "TS/JS 索引器（直接产出 index.scip）",
+            "scip-typescript",
+            "node/node_modules/.bin/scip-typescript",
+        ),
+        (
+            "scip-python",
+            "Python 索引器（直接产出 index.scip）",
+            "scip-python",
+            "node/node_modules/.bin/scip-python",
+        ),
+        (
+            "scip-rust",
+            "Rust 索引器（rust-analyzer scip）",
+            "rust-analyzer",
+            "bin/rust-analyzer",
+        ),
+        ("prebuilt", "复用现成二进制 index.scip", "", ""),
+    ];
+    let mut out = Vec::new();
+    for (name, help, bin_name, rel) in items {
+        if name == "prebuilt" {
+            let p = adapters::prebuilt::resolve_source_path(repo, cfg);
+            let ok = p.is_file();
+            let reason = if ok {
+                String::new()
+            } else {
+                format!("找不到 {}", p.display())
+            };
+            out.push(AdapterInfo {
+                name,
+                help,
+                available: ok,
+                reason,
+                version: "prebuilt".to_string(),
+            });
+            continue;
+        }
+        match adapters::find_tool(cfg, bin_name, rel) {
+            Some(bin) => out.push(AdapterInfo {
+                name,
+                help,
+                available: true,
+                reason: String::new(),
+                version: format!("{bin_name}={}", adapters::tool_version(&bin, cfg)),
+            }),
+            None => out.push(AdapterInfo {
+                name,
+                help,
+                available: false,
+                reason: format!("缺工具：{bin_name}"),
+                version: "?".to_string(),
+            }),
+        }
+    }
+    out
+}

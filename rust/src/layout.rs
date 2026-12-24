@@ -146,6 +146,14 @@ impl Layout {
         self.judge_dir.join("states.json")
     }
 
+    pub fn review_jsonl(&self) -> PathBuf {
+        self.judge_dir.join("review.jsonl")
+    }
+
+    pub fn work_meta(&self) -> PathBuf {
+        self.work.join("meta.json")
+    }
+
     pub fn bundle_path(&self, key: &str) -> Result<PathBuf, LayoutError> {
         Ok(self
             .bundles_dir

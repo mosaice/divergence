@@ -1,0 +1,253 @@
+use std::path::PathBuf;
+use std::process::ExitCode;
+
+use serde_json::json;
+
+use divergence::protocol;
+use divergence::store;
+use divergence::timefmt;
+
+use super::{exit_code, load_cfg_and_layout, next_arg};
+
+struct ParsedVerdictArgs {
+    target: String,
+    repo: PathBuf,
+    config_path: Option<PathBuf>,
+    feedback: Option<String>,
+    verdict: Option<String>,
+    consistent: Option<String>,
+    severity: Option<String>,
+    note: String,
+    author: String,
+    clear: bool,
+    as_json: bool,
+}
+
+fn parse_verdict_args(args: &[String]) -> Result<ParsedVerdictArgs, String> {
+    let target = args
+        .first()
+        .filter(|s| !s.starts_with('-'))
+        .cloned()
+        .ok_or_else(|| "用法：dv verdict <cid|key> [--verdict ...] [--clear]".to_string())?;
+    let mut out = ParsedVerdictArgs {
+        target,
+        repo: PathBuf::from("."),
+        config_path: None,
+        feedback: None,
+        verdict: None,
+        consistent: None,
+        severity: None,
+        note: String::new(),
+        author: String::new(),
+        clear: false,
+        as_json: false,
+    };
+    let mut i = 1usize;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--repo" => out.repo = PathBuf::from(next_arg(args, &mut i, "--repo")?),
+            "--config" => {
+                out.config_path = Some(PathBuf::from(next_arg(args, &mut i, "--config")?));
+            }
+            "--feedback" => out.feedback = Some(next_arg(args, &mut i, "--feedback")?.to_string()),
+            "--verdict" => out.verdict = Some(next_arg(args, &mut i, "--verdict")?.to_string()),
+            "--consistent" => {
+                out.consistent = Some(next_arg(args, &mut i, "--consistent")?.to_string());
+            }
+            "--severity" => out.severity = Some(next_arg(args, &mut i, "--severity")?.to_string()),
+            "--note" => out.note = next_arg(args, &mut i, "--note")?.to_string(),
+            "--author" => out.author = next_arg(args, &mut i, "--author")?.to_string(),
+            "--clear" => out.clear = true,
+            "--json" => out.as_json = true,
+            other => return Err(format!("未知参数：{other}")),
+        }
+        i += 1;
+    }
+    Ok(out)
+}
+
+fn is_hex_key(s: &str) -> bool {
+    s.len() == 16 && s.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+fn validate_verdict_fields(p: &ParsedVerdictArgs) -> Result<(), String> {
+    if p.clear {
+        return Ok(());
+    }
+    let spec = protocol::spec();
+    let v = p
+        .verdict
+        .as_deref()
+        .ok_or_else(|| "必须指定 --verdict 或 --clear".to_string())?;
+    if !spec.verdicts.iter().any(|x| x == v) {
+        return Err(format!("--verdict 必须是 {} 之一", spec.verdicts.join("/")));
+    }
+    if let Some(c) = p.consistent.as_deref() {
+        if !spec.consistents.iter().any(|x| x == c) {
+            return Err(format!(
+                "--consistent 必须是 {} 之一",
+                spec.consistents.join("/")
+            ));
+        }
+    }
+    if let Some(s) = p.severity.as_deref() {
+        if !s.is_empty() && !spec.severities.iter().any(|x| x == s) {
+            return Err(format!(
+                "--severity 必须是 {} 之一",
+                spec.severities.join("/")
+            ));
+        }
+    }
+    Ok(())
+}
+
+pub fn cmd_verdict(args: &[String]) -> ExitCode {
+    let parsed = match parse_verdict_args(args) {
+        Ok(p) => p,
+        Err(e) => {
+            eprintln!("dv verdict: {e}");
+            return exit_code("usage");
+        }
+    };
+    if let Err(e) = validate_verdict_fields(&parsed) {
+        eprintln!("dv verdict: {e}");
+        return exit_code("usage");
+    }
+    let (_cfg, layout) = match load_cfg_and_layout(
+        &parsed.repo,
+        parsed.config_path.as_deref(),
+        parsed.feedback.as_deref(),
+    ) {
+        Ok(pair) => pair,
+        Err(e) => {
+            eprintln!("dv verdict: {e}");
+            return exit_code("usage");
+        }
+    };
+
+    let cands = store::read_candidates(&layout).unwrap_or_default();
+    let matched = cands
+        .iter()
+        .find(|c| c.key == parsed.target || c.cid == parsed.target);
+    let (cid, key) = match matched {
+        Some(c) => (c.cid.clone(), c.key.clone()),
+        None if is_hex_key(&parsed.target) => (String::new(), parsed.target.clone()),
+        None => {
+            eprintln!(
+                "dv verdict: 找不到候选 {}（先跑 dv scan 或传入 16 位 hex key）",
+                parsed.target
+            );
+            return exit_code("usage");
+        }
+    };
+
+    let entry = json!({
+        "cid": cid,
+        "key": key,
+        "verdict": if parsed.clear { "" } else { parsed.verdict.as_deref().unwrap_or("") },
+        "consistent": if parsed.clear { "unknown" } else { parsed.consistent.as_deref().unwrap_or("unknown") },
+        "severity": if parsed.clear { "" } else { parsed.severity.as_deref().unwrap_or("") },
+        "note": parsed.note,
+        "author": parsed.author,
+        "source": "human",
+        "at": timefmt::now_iso_utc(),
+    });
+    if let Err(e) = store::append_feedback(&layout, &entry) {
+        eprintln!("dv verdict: {e}");
+        return exit_code("usage");
+    }
+    if !cands.is_empty() {
+        let bundles = store::read_bundles_json(&layout).unwrap_or_default();
+        let feedback = store::read_feedback(&layout).unwrap_or_default();
+        let (forks, _stale) = store::build_forks(&layout, &cands, &bundles, &feedback);
+        if let Err(e) = store::collect(&layout, &forks) {
+            eprintln!("dv verdict: {e}");
+            return exit_code("usage");
+        }
+    }
+    if parsed.as_json {
+        if let Ok(s) = serde_json::to_string_pretty(&entry) {
+            println!("{s}");
+        }
+    } else if parsed.clear {
+        println!("已清除 {key} 的人工结论");
+    } else {
+        println!(
+            "已记录 {key}：verdict={} consistent={}",
+            entry["verdict"].as_str().unwrap_or(""),
+            entry["consistent"].as_str().unwrap_or("unknown")
+        );
+    }
+    exit_code("ok")
+}
+
+pub fn cmd_snapshot(args: &[String]) -> ExitCode {
+    let mut repo = PathBuf::from(".");
+    let mut config_path = None;
+    let mut feedback = None;
+    let mut force = false;
+    let mut as_json = false;
+    let mut i = 0usize;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--repo" => match next_arg(args, &mut i, "--repo") {
+                Ok(v) => repo = PathBuf::from(v),
+                Err(e) => {
+                    eprintln!("dv snapshot: {e}");
+                    return exit_code("usage");
+                }
+            },
+            "--config" => match next_arg(args, &mut i, "--config") {
+                Ok(v) => config_path = Some(PathBuf::from(v)),
+                Err(e) => {
+                    eprintln!("dv snapshot: {e}");
+                    return exit_code("usage");
+                }
+            },
+            "--feedback" => match next_arg(args, &mut i, "--feedback") {
+                Ok(v) => feedback = Some(v.to_string()),
+                Err(e) => {
+                    eprintln!("dv snapshot: {e}");
+                    return exit_code("usage");
+                }
+            },
+            "--force" => force = true,
+            "--json" => as_json = true,
+            other => {
+                eprintln!("dv snapshot: 未知参数：{other}");
+                return exit_code("usage");
+            }
+        }
+        i += 1;
+    }
+    let (_cfg, layout) =
+        match load_cfg_and_layout(&repo, config_path.as_deref(), feedback.as_deref()) {
+            Ok(pair) => pair,
+            Err(e) => {
+                eprintln!("dv snapshot: {e}");
+                return exit_code("usage");
+            }
+        };
+    match store::save_snapshot(&repo, &layout, force) {
+        Ok(meta) => {
+            if as_json {
+                if let Ok(s) = serde_json::to_string_pretty(&meta) {
+                    println!("{s}");
+                }
+            } else {
+                println!(
+                    "已存档快照 {}（候选 {}，stale {}，forced={}）",
+                    meta["name"].as_str().unwrap_or(""),
+                    meta["total"].as_u64().unwrap_or(0),
+                    meta["stale"].as_u64().unwrap_or(0),
+                    meta["forced"].as_bool().unwrap_or(false)
+                );
+            }
+            exit_code("ok")
+        }
+        Err(e) => {
+            eprintln!("dv snapshot: {e}");
+            exit_code("usage")
+        }
+    }
+}
