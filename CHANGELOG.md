@@ -2,6 +2,30 @@
 
 All notable changes to `divergence` (`dv`) are documented in this file.
 
+## [v0.4.2] — 2026-12-25
+
+Core contract hardening, behavioral test matrix, Rust-First CI streamlining, plain-language docs, and self-dogfood review ledger.
+
+### Fixed
+
+- **PR audit muting (`render.rs`, `divergence-pr.yml`, `pr-audit` guides)**: exclude confirmed `not-fork` (`非分叉`) groups from active output so partial muting preserves `scan-only` mode (with a muted count note); emit a concise all-muted message when every matched group is muted; add `continue-on-error: true` to optional `dv judge` and delete stale sticky comments when `matched == 0`.
+- **Corrupt ledger/bundle protection & mutually exclusive flags (`cli/report.rs`, `cli/ledger.rs`)**: reject `--work` combined with `--snapshot` (exit `2`); propagate corrupt `feedback.jsonl` and `bundles.json` errors before mutating ledger or derived state files.
+- **Judge scoping & human-verdict skipping (`judge/run.rs`)**: match `--only` hex keys case-insensitively, skip human-resolved `fork` verdicts (`yes`/`no`) in addition to `shared-shape`/`unrelated`, and scope exit code `1` by `selected_keys` so cached `action` findings keep returning `1`.
+- **Verdict freshness consistency (`store.rs`, `judge/run.rs`, `bench.rs`)**: unify `(key, bundle_sha, prompt_sha, versions.judge)` validation into `store::is_verdict_fresh` so old-version verdict JSONs are treated as stale everywhere (caught by dogfooding `dv` on itself).
+- **Duplicate `round4` normalization (`bench.rs`)**: remove duplicate `bench::round4` and reuse `crate::algo::round4` so `-0.0` normalizes consistently to `+0.0`.
+- **Adapters & config validation (`prebuilt.rs`, `scip_rust.rs`, `adapters/mod.rs`, `doctor.rs`, `settings.rs`)**: resolve relative `adapter.path` against `--repo`, distinguish root `[workspace]` from standalone crates so nested standalone crates are discovered, replace brittle message matching in `doctor` with typed `AdapterError::no_supported_files`, and reject empty `layers: []`.
+
+### Added
+
+- **Contract & fault-injection matrix (`rust/tests/contract_matrix.rs`)**: 5 test groups covering `render_pr_md_lang` state×lang matrix, local mock OpenAI `dv judge` cache/scope/human-skip behavior, cross-CWD `--repo` isolation, corrupt input/flag fault injection, and Cargo root discovery.
+- **Expanded L2 E2E acceptance (`scripts/e2e_acceptance.py`)**: upgraded S7 with partial/all mute `pr-md` chaining and corrupt `feedback.jsonl` exit-`2` verification; added S9 bare-environment `dv doctor` (empty repo exit `0` WARN, Rust repo without indexer exit `3` FAIL).
+- **Capability → test mapping & dogfood ledger**: added the 7-row capability-to-test matrix and `INV-11` to `AGENTS.md` (mirrored in `.github/pull_request_template.md`), wired `ledger.feedback_path` in `examples/self-check/polyglot.json`, and checked in 84 reviewed verdicts in `examples/self-check/feedback.jsonl`.
+
+### Changed
+
+- **Rust-First CI & tooling**: slimmed `ci.yml` to Rust-first checks with on-demand `workbench`, rewrote `scripts/self_check.py` to stdlib-only invoking Rust `dv` against `examples/self-check/polyglot.json`, and aligned `gate.py`, `.githooks/pre-commit`, and rules docs.
+- **User-friendly bilingual docs**: rewrote `docs/{en,zh}/benchmarks.md` and `docs/{en,zh}/contributing/algorithms.md` to lead with plain-language expectations, examples, and opt-in `ast_shape` guidance while folding statistical methodology, ranking formulas, and default parameter tables into `<details markdown="1">`; linked `R-A / R-B / R-C` from `guides/coding-agents.md`.
+
 ## [v0.4.1] — 2026-12-24
 
 Adapter hardening, non-git reliability, and 3-layer real-indexer E2E acceptance gates.
