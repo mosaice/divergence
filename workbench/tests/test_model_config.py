@@ -109,12 +109,18 @@ class ConfigTest(unittest.TestCase):
 
     def test_kept_rules(self):
         cfg = Config()
+        self.assertEqual(cfg.get("index.include"), [])
         self.assertTrue(cfg.kept("src/a.ts"))
         self.assertTrue(cfg.kept("packages/x/src/a.ts"))
         self.assertTrue(cfg.kept("scripts/gen.ts"))
+        self.assertTrue(cfg.kept("app/x.ts"))
         for bad in ("src/a.test.ts", "src/a.spec.ts", "src/__tests__/a.ts", "src/a.d.ts",
-                    "node_modules/a/src/x.ts", "src/dist/x.ts", "other/x.ts"):
+                    "node_modules/a/src/x.ts", "src/dist/x.ts", "build/out.js",
+                    "vendor/a.rs", "pkg/test_auth.py", "pkg/auth_test.go", "pkg/__pycache__/a.py"):
             self.assertFalse(cfg.kept(bad), bad)
+        scoped = Config({"index": {"include": ["src/"]}})
+        self.assertTrue(scoped.kept("src/a.ts"))
+        self.assertFalse(scoped.kept("other/x.ts"))
 
     def test_load_explicit_and_errors(self):
         path = os.path.join(self.tmp, "cfg.json")

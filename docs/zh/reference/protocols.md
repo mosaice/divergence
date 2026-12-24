@@ -20,6 +20,7 @@
 │   └── <YYYYMMDD>-<commit>/         # 不可变的已存档快照
 └── work/
     ├── meta.json                    # 扫描提交、版本、口径指纹、AST 后端
+    ├── REVIEW.md                    # 派生的只读裁定口径（源自 spec/judge-prompt.md）
     ├── 10-index/
     │   ├── index.scip               # 原生二进制 SCIP protobuf 索引
     │   └── meta.json
@@ -51,7 +52,7 @@
 
 ## 判断协议（v2）
 
-`dv judge` 将编译内嵌的 `spec/judge-prompt.md` 作为 `system` prompt（哈希为 `prompt_sha`），连同材料包正文发给模型。
+`dv judge` 将编译内嵌的 `spec/judge-prompt.md` 作为 `system` prompt（哈希为 `prompt_sha`），连同材料包正文发给模型；`dv judge` 绝不读取磁盘上的 `.divergence/work/REVIEW.md`。
 
 ### 三条仲裁规则（内嵌于 `spec/judge-prompt.md`）
 

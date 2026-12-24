@@ -50,9 +50,8 @@ return Math.round(base * (region === "CN"     return Math.round(base * (region =
 $ dv --lang zh scan --index index.scip
 dv scan: adapter=prebuilt docs=5 units=4 candidates=1 bundles=1 total=6ms (index=0ms dataset=0ms layers=3ms merge=0ms bundles=0ms)
 
-$ dv --lang zh report --work
+$ dv --lang zh report
 快照 work
-提交 6bd349f36d
 候选 1：未判断 1
 
 ## 未判断（1）
@@ -60,12 +59,15 @@ $ dv --lang zh report --work
       src/rules/cart.ts:3-7:cartTax
       src/rules/checkout.ts:3-7:checkoutTax
       src/rules/invoice.ts:3-7:invoiceTax
+
+材料包：.divergence/work/40-bundles/<key>.md
+裁定口径（供人或 Coding Agent 参考）：.divergence/work/REVIEW.md
 ```
 
 执行 `dv verdict 66e3d6b2744b15fd --verdict fork --consistent no` 录入人工结论后：
 
 ```console
-$ dv --lang zh report --work
+$ dv --lang zh report
 快照 work
 提交 6bd349f36d
 候选 1：要处理 1
@@ -96,9 +98,17 @@ flowchart LR
 
     ---
 
-    安装 `dv`，用 `dv doctor` 检查 SCIP 索引器，跑通离线示例，并用 Ollama 或 OpenAI 体验判断。
+    安装 `dv`，免 Git 跑通离线 `examples/shop` 示例，并选择适合你的协作路径。
 
     [:octicons-arrow-right-24: 开始使用](getting-started.md)
+
+-   :material-robot-outline:{ .lg .middle } **配合 Coding Agent 使用**
+
+    ---
+
+    2 条命令（`dv scan` → `dv report`）配合 Claude Code、Cursor、Codex 或 Antigravity——零 API Key。
+
+    [:octicons-arrow-right-24: 查看 Agent 指南与 Skill](guides/coding-agents.md)
 
 -   :material-source-pull:{ .lg .middle } **PR 增量审计（CI）**
 

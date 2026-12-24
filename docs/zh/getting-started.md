@@ -1,6 +1,6 @@
 # 快速上手
 
-五分钟完成安装、扫描、录入结论与存档快照。
+两分钟跑通跨文件规则分叉扫描——**本地使用不需要 Git 仓库、不需要 `divergence.json`，也不需要 API Key**。
 
 ## 1. 安装 `dv`
 
@@ -30,43 +30,16 @@
     xattr -d com.apple.quarantine /path/to/dv
     ```
 
-## 2. 按需安装 SCIP 索引器
+## 2. 离线体验（`examples/shop`）
 
-SCIP 索引器与 `dv` 解耦，只需为你仓库使用的语言安装对应索引器：
-
-```sh
-rustup component add rust-analyzer            # Rust
-pnpm add -g @sourcegraph/scip-python          # Python
-pnpm add -g @sourcegraph/scip-typescript      # TypeScript / JavaScript
-```
-
-用 `dv doctor` 检查环境：
-
-```console
-$ dv --lang en doctor
-[OK  ] config                   fingerprint=b73c78736a38
-[OK  ] git                      git version 2.54.0 (Apple Git-157)
-[OK  ] tree-sitter              statically compiled (py/js/ts/tsx/rs)
-[OK  ] repo                     .
-[OK  ] repo.git                 HEAD=17bcfd1 (main)
-[OK  ] adapter.scip-typescript  scip-typescript=0.6.2
-[OK  ] adapter.scip-python      scip-python=0.6.8
-[OK  ] adapter.scip-rust        rust-analyzer=rust-analyzer 1.100.1 (20ddd0171 2026-11-25)
-```
-
-若缺少任意索引器，`dv doctor` 会直接打印对应的安装命令。
-
-## 3. 离线体验（`examples/shop`）
-
-暂未安装索引器？可以直接用仓库内置的 `examples/shop/index.scip` 跑通完整流程：
+不需要 SCIP 索引器，也**不需要 `git init`**。直接用预置的 `examples/shop/index.scip`：
 
 ```sh
 git clone https://github.com/mosaice/divergence.git
 cd divergence/examples/shop
-git init && git add . && git commit -m "init"
 
 dv scan --index index.scip
-dv report --work
+dv report
 ```
 
 你会看到：
@@ -74,7 +47,6 @@ dv report --work
 ```console
 dv scan: adapter=prebuilt docs=5 units=4 candidates=1 bundles=1 total=6ms (index=0ms dataset=0ms layers=3ms merge=0ms bundles=0ms)
 快照 work
-提交 6bd349f36d
 候选 1：未判断 1
 
 ## 未判断（1）
@@ -82,32 +54,37 @@ dv scan: adapter=prebuilt docs=5 units=4 candidates=1 bundles=1 total=6ms (index
       src/rules/cart.ts:3-7:cartTax
       src/rules/checkout.ts:3-7:checkoutTax
       src/rules/invoice.ts:3-7:invoiceTax
+
+材料包：.divergence/work/40-bundles/<key>.md
+裁定口径（供人或 Coding Agent 参考）：.divergence/work/REVIEW.md
 ```
 
-用稳定 `key`（或展示号 `c001`）录入人工结论并存档快照：
+直接打开 `.divergence/work/40-bundles/66e3d6b2744b15fd.md`（或连同 `.divergence/work/REVIEW.md` 交给你的 Coding Agent），一眼就能看到 `cartTax`/`invoiceTax` 的 `0.08` 与 `checkoutTax` 的 `0.13` 分歧。
+
+## 3. 扫描你自己的项目
+
+只安装你仓库所用语言对应的 SCIP 索引器：
 
 ```sh
-dv verdict 66e3d6b2744b15fd --verdict fork --consistent no --note "US tax rate 0.08 vs 0.13"
-dv report --work
-dv snapshot
+rustup component add rust-analyzer            # Rust
+pnpm add -g @sourcegraph/scip-python          # Python
+pnpm add -g @sourcegraph/scip-typescript      # TypeScript / JavaScript
 ```
 
-此时 `dv report --work` 会显示 `要处理 1`，并返回退出码 `1`。
-
-## 4. 扫描你自己的仓库
-
-在任意包含 Rust、Python、TypeScript 或 JavaScript 的 Git 仓库根目录执行：
+用 `dv doctor` 检查环境（未装 `git` 或非 Git 目录仅报 `WARN`，只影响 `dv snapshot` 与 `--changed`）：
 
 ```sh
+dv doctor
 dv scan
-dv report --work
+dv report
 ```
 
-默认的 `adapter.name = "auto"` 与 `index.profile = "auto"` 会根据 `index.include` / `index.exclude` 口径内的源码文件自动探测语言，并在多语言混合仓里自动合并多个子索引。
+默认 `index.include` 为 `[]`（扫描全部非排除源码文件），常见测试/构建/依赖目录已自动排除。
 
-## 5. 可选 AI 判断（`dv judge`）
+## 4. 选择评审方式
 
-`dv judge` 只将封闭材料包（而非整个仓库）发送给任意兼容 OpenAI `/chat/completions` 的接口。
+- **本地配合 Coding Agent（推荐）**：让 Claude Code、Cursor、Codex 或 Antigravity 读取 `.divergence/work/REVIEW.md` 与 `40-bundles/<key>.md`。详见[配合 Coding Agent 使用](guides/coding-agents.md)。
+- **无人值守 CI / 调用 HTTP 接口**：
 
 === "本地 Ollama"
 
@@ -119,8 +96,6 @@ dv report --work
 
 === "OpenAI / 云端 API"
 
-    密钥只从 `judge.api_key_env` 指定的环境变量读取（默认 `OPENAI_API_KEY`，不写入配置文件）：
-
     ```sh
     export OPENAI_API_KEY="sk-..."
     dv judge \
@@ -128,16 +103,12 @@ dv report --work
       --model gpt-4o-mini
     ```
 
-大仓库或超大材料包建议在 `divergence.json` 中将 `judge.timeout_sec` 调至 `600`。
+- **可选长期账本**：用 `dv verdict <key> --verdict unrelated` 静音已知误报，或用 `dv snapshot` + `dv diff` 存档对比 Git 提交。详见[复核账本与快照对比](guides/workflow.md)。
 
-## 6. 切换输出语言
-
-`dv` 支持英文与简体中文 CLI 输出：
+## 5. 切换输出语言
 
 ```sh
 dv --lang en --help    # English
 dv --lang zh --help    # 简体中文
 export DV_LANG=zh      # 持久设置
 ```
-
-未设置 `--lang` 与 `DV_LANG` 时，自动从 `LC_ALL`、`LC_MESSAGES`、`LANG` 推断。

@@ -1,6 +1,6 @@
 # Quick Start
 
-Go from zero to a working scan, verdict, and snapshot in five minutes.
+Go from zero to finding cross-file rule duplicates in under two minutes — **no Git repository, no `divergence.json`, and no API key required for local scans**.
 
 ## 1. Install `dv`
 
@@ -32,43 +32,16 @@ Go from zero to a working scan, verdict, and snapshot in five minutes.
     xattr -d com.apple.quarantine /path/to/dv
     ```
 
-## 2. Install SCIP Indexers (Only for Your Languages)
+## 2. Try the Offline Walkthrough (`examples/shop`)
 
-SCIP indexers are decoupled from `dv`. Install only the ones for the languages in your repository:
-
-```sh
-rustup component add rust-analyzer            # Rust
-pnpm add -g @sourcegraph/scip-python          # Python
-pnpm add -g @sourcegraph/scip-typescript      # TypeScript / JavaScript
-```
-
-Check your environment with `dv doctor`:
-
-```console
-$ dv --lang en doctor
-[OK  ] config                   fingerprint=b73c78736a38
-[OK  ] git                      git version 2.54.0 (Apple Git-157)
-[OK  ] tree-sitter              statically compiled (py/js/ts/tsx/rs)
-[OK  ] repo                     .
-[OK  ] repo.git                 HEAD=17bcfd1 (main)
-[OK  ] adapter.scip-typescript  scip-typescript=0.6.2
-[OK  ] adapter.scip-python      scip-python=0.6.8
-[OK  ] adapter.scip-rust        rust-analyzer=rust-analyzer 1.100.1 (20ddd0171 2026-11-25)
-```
-
-If an indexer is missing, `dv doctor` prints the exact install command for that tool.
-
-## 3. Try the Offline Walkthrough (`examples/shop`)
-
-You can test the full workflow without installing any SCIP indexer by cloning this repository and using the prebuilt `examples/shop/index.scip` fixture:
+No SCIP indexer or `git init` needed. Use the prebuilt `examples/shop/index.scip` directly:
 
 ```sh
 git clone https://github.com/mosaice/divergence.git
 cd divergence/examples/shop
-git init && git add . && git commit -m "init"
 
 dv scan --index index.scip
-dv report --work
+dv report
 ```
 
 You should see:
@@ -76,7 +49,6 @@ You should see:
 ```console
 dv scan: adapter=prebuilt docs=5 units=4 candidates=1 bundles=1 total=6ms (index=0ms dataset=0ms layers=3ms merge=0ms bundles=0ms)
 Snapshot work
-Commit 6bd349f36d
 Candidates 1: unjudged 1
 
 ## unjudged (1)
@@ -84,32 +56,37 @@ Candidates 1: unjudged 1
       src/rules/cart.ts:3-7:cartTax
       src/rules/checkout.ts:3-7:checkoutTax
       src/rules/invoice.ts:3-7:invoiceTax
+
+Evidence packs: .divergence/work/40-bundles/<key>.md
+Review rubric (for humans or Coding Agents): .divergence/work/REVIEW.md
 ```
 
-Record a human verdict using the candidate's stable 16-hex `key` (or `c001`), then freeze a snapshot:
+Open `.divergence/work/40-bundles/66e3d6b2744b15fd.md` (or hand it to your Coding Agent along with `.divergence/work/REVIEW.md`) — you will immediately spot `cartTax`/`invoiceTax` using `0.08` vs `checkoutTax` using `0.13`.
+
+## 3. Scan Your Own Project
+
+Install only the SCIP indexers for your languages:
 
 ```sh
-dv verdict 66e3d6b2744b15fd --verdict fork --consistent no --note "US tax rate 0.08 vs 0.13"
-dv report --work
-dv snapshot
+rustup component add rust-analyzer            # Rust
+pnpm add -g @sourcegraph/scip-python          # Python
+pnpm add -g @sourcegraph/scip-typescript      # TypeScript / JavaScript
 ```
 
-`dv report --work` now reports `action 1` and exits with code `1`.
-
-## 4. Scan Your Own Repository
-
-In any Git repository containing Rust, Python, TypeScript, or JavaScript:
+Check your environment with `dv doctor` (missing `git` or non-git directories are `WARN` only — they only affect `dv snapshot` and `--changed`):
 
 ```sh
+dv doctor
 dv scan
-dv report --work
+dv report
 ```
 
-`adapter.name = "auto"` and `index.profile = "auto"` detect the languages present under your `index.include` / `index.exclude` rules and merge multiple sub-indexes automatically for polyglot repos.
+By default, `index.include` is `[]` (all non-excluded source files are scanned) and common test/build/vendor directories are excluded automatically.
 
-## 5. Run Optional AI Judgement (`dv judge`)
+## 4. Choose How to Review
 
-`dv judge` sends only the closed evidence pack (never the whole repo) to any OpenAI-compatible `/chat/completions` endpoint.
+- **Local with a Coding Agent (recommended)**: Point Claude Code, Cursor, Codex, or Antigravity at `.divergence/work/REVIEW.md` and `40-bundles/<key>.md`. See [Using with Coding Agents](guides/coding-agents.md).
+- **Unattended CI / API judging**:
 
 === "Local Ollama"
 
@@ -121,8 +98,6 @@ dv report --work
 
 === "OpenAI / Cloud API"
 
-    Export your API key via the environment variable referenced by `judge.api_key_env` (defaults to `OPENAI_API_KEY` — keys are never written to config files):
-
     ```sh
     export OPENAI_API_KEY="sk-..."
     dv judge \
@@ -130,16 +105,12 @@ dv report --work
       --model gpt-4o-mini
     ```
 
-For large repositories or very large evidence packs, consider setting `judge.timeout_sec` to `600` in `divergence.json`.
+- **Optional long-term ledger**: Mute confirmed false positives with `dv verdict <key> --verdict unrelated`, or freeze Git-bound commit snapshots with `dv snapshot` + `dv diff`. See [Review Ledger & Snapshots](guides/workflow.md).
 
-## 6. Language Selection
-
-`dv` supports English and Simplified Chinese CLI output:
+## 5. Language Selection
 
 ```sh
 dv --lang en --help    # English
 dv --lang zh --help    # Simplified Chinese
 export DV_LANG=en      # Persistent override
 ```
-
-When neither `--lang` nor `DV_LANG` is set, `dv` auto-detects from `LC_ALL`, `LC_MESSAGES`, and `LANG`.

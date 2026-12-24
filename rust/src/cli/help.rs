@@ -75,7 +75,9 @@ Examples:
   dv diff --repo . prev latest --format md"
         }
         "report" => {
-            "dv report — Render a snapshot or current workdir report (read-only)
+            "dv report — Render the latest scan (work/) or an archived snapshot report (read-only)
+
+Reads the latest scan in work/ by default when present; pass --snapshot <name> for an archive.
 
 Usage:
   dv report [--repo <dir>] [--config <file>] [--feedback <path>]
@@ -83,9 +85,9 @@ Usage:
             [--baseline <ref>] [--format <text|md|json|pr-md>]
 
 Examples:
-  dv report --format md
-  dv report --work --changed origin/main --format pr-md
-  dv report --snapshot latest --format json"
+  dv report
+  dv report --changed origin/main --format pr-md
+  dv report --snapshot 20261224-a1b2c3d --format json"
         }
         "config" => {
             "dv config — Inspect merged configuration and fingerprint (read-only)
@@ -220,7 +222,9 @@ fn subcommand_help_zh(cmd: &str) -> Option<&'static str> {
   dv diff --repo . prev latest --format md"
         }
         "report" => {
-            "dv report — 输出快照或当前工作区报告（只读，不创建 .divergence/）
+            "dv report — 输出最近一次扫描（work/）或指定快照的报告（只读，不创建 .divergence/）
+
+存在 work/ 扫描结果时默认直接读取最新结果；查看历史快照请显式传 --snapshot <name>。
 
 用法：
   dv report [--repo <dir>] [--config <file>] [--feedback <path>]
@@ -228,9 +232,9 @@ fn subcommand_help_zh(cmd: &str) -> Option<&'static str> {
             [--baseline <ref>] [--format <text|md|json|pr-md>]
 
 示例：
-  dv report --format md
-  dv report --work --changed origin/main --format pr-md   # 生成 PR 增量审计评论
-  dv report --snapshot latest --format json"
+  dv report
+  dv report --changed origin/main --format pr-md   # 生成 PR 增量审计评论
+  dv report --snapshot 20261224-a1b2c3d --format json"
         }
         "config" => {
             "dv config — 查看合并后的生效配置与口径指纹（只读）

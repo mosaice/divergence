@@ -25,11 +25,11 @@
 以下命令绝不会创建 `.divergence/` 或修改仓库文件（`dv bench --out` 除外）：
 `report`、`diff`、`eval`、`config show`、`layers`、`adapters`、`doctor`。
 
-## 子命令
+## 核心命令
 
 ### `dv scan`
 
-构建或加载二进制 `.scip` 索引，执行候选层与合并，生成自包含材料包。
+构建或加载二进制 `.scip` 索引，执行候选层与合并，生成自包含材料包（`40-bundles/<key>.md`）并派生 `.divergence/work/REVIEW.md`。
 
 ```sh
 dv scan [--repo <dir>] [--index <path.scip|dir>]
@@ -39,9 +39,21 @@ dv scan [--repo <dir>] [--index <path.scip|dir>]
         [--no-types] [--quiet] [--json]
 ```
 
+当索引到文档但保留的单元数为 `0` 时，会打印诊断警告提示检查 `dv config show` / `divergence.json`。
+
+### `dv report`
+
+渲染五态报告。存在 `work/` 扫描结果时默认直接读取最新结果；查看历史快照请显式传 `--snapshot <name>`。在 `work/` 模式且存在 `未判断` 候选时，`text` 与 `md` 格式末尾会附 2 行路标指向 `40-bundles/<key>.md` 与 `REVIEW.md`（`json` 与 `pr-md` 绝不附加）。
+
+```sh
+dv report [--repo <dir>] [--config <file>] [--feedback <path>]
+          [--snapshot <name> | --work] [--changed <ref>] [--files <a,b>]
+          [--baseline <ref>] [--format <text|md|json|pr-md>]
+```
+
 ### `dv judge`
 
-严格基于材料包调用兼容 OpenAI `/chat/completions` 接口进行判断。
+严格基于材料包调用兼容 OpenAI `/chat/completions` 接口进行判断（始终直接读取编译内嵌的冻结 prompt，不读磁盘 `REVIEW.md`）。
 
 ```sh
 dv judge [--repo <dir>] [--config <file>] [--feedback <path>]
@@ -51,7 +63,11 @@ dv judge [--repo <dir>] [--config <file>] [--feedback <path>]
          [--quiet] [--json]
 ```
 
-密钥仅从 `judge.api_key_env` 指定的环境变量读取（默认 `OPENAI_API_KEY`）。
+### `dv doctor`
+
+检查配置、内置 `tree-sitter`、仓库状态、`git`（缺失时仅报 `WARN`，只影响 `snapshot` 与 `--changed`）以及 SCIP 索引器。
+
+## 可选账本与快照
 
 ### `dv verdict`
 
@@ -83,29 +99,24 @@ dv diff <A> <B> [--repo <dir>] [--config <file>] [--feedback <path>]
 
 选项可放在两个位置参数之前或之后。
 
-### `dv report`
-
-渲染快照或工作区（`--work`）的五态报告。配合 `--changed` 与 `--format pr-md` 生成紧凑 PR 评论。
-
-```sh
-dv report [--repo <dir>] [--config <file>] [--feedback <path>]
-          [--snapshot <name> | --work] [--changed <ref>] [--files <a,b>]
-          [--baseline <ref>] [--format <text|md|json|pr-md>]
-```
+## 诊断与维护
 
 ### `dv config show`
 
-打印生效配置、口径指纹、算法版本与关键路径。
+打印当前配置文件路径、口径指纹、算法版本、`index.include`/`exclude`、`bundle`、`adapter`、`judge` 与 `ledger` 生效值。
 
 ```console
 $ dv config show
-fingerprint: b73c78736a38
-layers: samename@1 (ed6208bbfd87), fieldset@7 (015bed1bd34c)
-merge: overlap@7 (d98e5ca73a60)
+config: (default)
+fingerprint: ...
+layers: samename@1 (...), fieldset@7 (...)
+merge: overlap@7 (...)
+adapter.name: auto (node_heap_mb=8192 toolchain=- path=-)
 index.profile: auto
-adapter.name: auto
-index.include: ["src/", "scripts/"]
-judge: endpoint=- model=-
+index.include: []
+index.exclude: [...]
+bundle: context=15 member_lines=120 max_members=16 max_lines=900 types=true limit=0
+judge: endpoint=- model=- api_key_env=OPENAI_API_KEY parallel=4 timeout_sec=120 retries=1
 ledger.feedback_path: (default)
 ```
 
@@ -132,10 +143,6 @@ scip-python      OK      scip-python=0.6.8  — Python 索引器（直接产出 
 scip-rust        OK      rust-analyzer=rust-analyzer 1.100.1 (20ddd0171 2026-11-25)  — Rust 索引器（rust-analyzer scip）
 prebuilt         MISSING 找不到 ./index.scip  — 复用现成二进制 index.scip
 ```
-
-### `dv doctor`
-
-检查配置、`git`、内置 `tree-sitter`、仓库状态与 SCIP 索引器（缺失时直接给出安装命令）。
 
 ### `dv eval`
 

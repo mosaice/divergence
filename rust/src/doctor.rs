@@ -42,7 +42,7 @@ pub fn install_hint(adapter_name: &str) -> Option<&'static str> {
     install_hint_for(adapter_name, Lang::Zh)
 }
 
-fn check_git() -> CheckRow {
+fn check_git(lang: Lang) -> CheckRow {
     match Command::new("git").arg("--version").output() {
         Ok(out) if out.status.success() => {
             let line = String::from_utf8_lossy(&out.stdout)
@@ -59,13 +59,24 @@ fn check_git() -> CheckRow {
         }
         Ok(_) => CheckRow {
             name: "git".into(),
-            ok: Some(false),
-            detail: "git --version 退出非零".into(),
+            ok: None,
+            detail: lang
+                .pick(
+                    "git --version exited non-zero (snapshot / --changed unavailable)",
+                    "git --version 退出非零（snapshot 与 --changed 不可用）",
+                )
+                .into(),
         },
         Err(e) => CheckRow {
             name: "git".into(),
-            ok: Some(false),
-            detail: format!("找不到 git：{e}"),
+            ok: None,
+            detail: format!(
+                "{}: {e}",
+                lang.pick(
+                    "git not found (snapshot / --changed unavailable)",
+                    "找不到 git（snapshot 与 --changed 不可用）"
+                )
+            ),
         },
     }
 }
@@ -91,7 +102,7 @@ pub fn run_with_lang(repo: &Path, cfg: &Config, lang: Lang) -> Vec<CheckRow> {
         }),
     }
 
-    rows.push(check_git());
+    rows.push(check_git(lang));
     rows.push(CheckRow {
         name: "tree-sitter".into(),
         ok: Some(true),
@@ -118,7 +129,12 @@ pub fn run_with_lang(repo: &Path, cfg: &Config, lang: Lang) -> Vec<CheckRow> {
             Err(_) => rows.push(CheckRow {
                 name: "repo.git".into(),
                 ok: None,
-                detail: "不是 git 仓库（snapshot 不可用）".into(),
+                detail: lang
+                    .pick(
+                        "not a git repo (snapshot / --changed unavailable)",
+                        "不是 git 仓库（snapshot 与 --changed 不可用）",
+                    )
+                    .into(),
             }),
         }
     } else {
@@ -183,7 +199,7 @@ pub fn render_text(rows: &[CheckRow]) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::install_hint;
+    use super::{has_failure, install_hint, CheckRow};
 
     #[test]
     fn install_hint_covers_known_adapters() {
@@ -193,5 +209,15 @@ mod tests {
             .is_some_and(|s| s.contains("@sourcegraph/scip-typescript")));
         assert!(install_hint("prebuilt").is_none());
         assert!(install_hint("unknown").is_none());
+    }
+
+    #[test]
+    fn warn_git_does_not_fail_doctor() {
+        let rows = vec![CheckRow {
+            name: "git".into(),
+            ok: None,
+            detail: "git not found".into(),
+        }];
+        assert!(!has_failure(&rows));
     }
 }

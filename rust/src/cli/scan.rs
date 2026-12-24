@@ -143,6 +143,9 @@ pub fn cmd_scan(args: &[String]) -> ExitCode {
                     summary.timings.merge_ms,
                     summary.timings.bundles_ms,
                 );
+                for w in &summary.warnings {
+                    eprintln!("dv scan: warning: {w}");
+                }
             }
             exit_code("ok")
         }
@@ -214,6 +217,7 @@ pub fn cmd_config(args: &[String]) -> ExitCode {
     if as_json {
         let spec = divergence::protocol::spec();
         let out = serde_json::json!({
+            "config_path": cfg.source_path().map(|p| p.display().to_string()),
             "versions": {
                 "candidates": spec.versions.candidates,
                 "bundle": spec.versions.bundle,
@@ -236,48 +240,85 @@ pub fn cmd_config(args: &[String]) -> ExitCode {
             }
         }
     } else {
-        println!("fingerprint: {}", resolved.fingerprint);
-        println!(
-            "layers: {}",
-            resolved
-                .algorithms
-                .layers
-                .iter()
-                .map(|l| format!("{}@{} ({})", l.name, l.version, l.impl_sha))
-                .collect::<Vec<_>>()
-                .join(", ")
-        );
-        let m = &resolved.algorithms.merge;
-        println!("merge: {}@{} ({})", m.name, m.version, m.impl_sha);
-        println!(
-            "index.profile: {}",
-            resolved.index.profile.as_deref().unwrap_or("null")
-        );
-        println!("adapter.name: {}", cfg.adapter.name);
-        println!("index.include: {:?}", resolved.index.include);
-        println!(
-            "judge: endpoint={} model={}",
-            if cfg.judge.endpoint.is_empty() {
-                "-"
-            } else {
-                cfg.judge.endpoint.as_str()
-            },
-            if cfg.judge.model.is_empty() {
-                "-"
-            } else {
-                cfg.judge.model.as_str()
-            }
-        );
-        println!(
-            "ledger.feedback_path: {}",
-            if cfg.ledger.feedback_path.is_empty() {
-                "(default)"
-            } else {
-                cfg.ledger.feedback_path.as_str()
-            }
-        );
+        print_config_text(&cfg, &bundle, &resolved);
     }
     exit_code("ok")
+}
+
+fn print_config_text(cfg: &Config, bundle: &BundleParams, resolved: &settings::ResolvedSettings) {
+    println!(
+        "config: {}",
+        cfg.source_path()
+            .map_or_else(|| "(default)".to_string(), |p| p.display().to_string())
+    );
+    println!("fingerprint: {}", resolved.fingerprint);
+    println!(
+        "layers: {}",
+        resolved
+            .algorithms
+            .layers
+            .iter()
+            .map(|l| format!("{}@{} ({})", l.name, l.version, l.impl_sha))
+            .collect::<Vec<_>>()
+            .join(", ")
+    );
+    let m = &resolved.algorithms.merge;
+    println!("merge: {}@{} ({})", m.name, m.version, m.impl_sha);
+    println!(
+        "adapter.name: {} (node_heap_mb={} toolchain={} path={})",
+        cfg.adapter.name,
+        cfg.adapter.node_heap_mb,
+        if cfg.adapter.toolchain.is_empty() {
+            "-"
+        } else {
+            cfg.adapter.toolchain.as_str()
+        },
+        if cfg.adapter.path.is_empty() {
+            "-"
+        } else {
+            cfg.adapter.path.as_str()
+        }
+    );
+    println!(
+        "index.profile: {}",
+        resolved.index.profile.as_deref().unwrap_or("null")
+    );
+    println!("index.include: {:?}", resolved.index.include);
+    println!("index.exclude: {:?}", resolved.index.exclude);
+    println!(
+        "bundle: context={} member_lines={} max_members={} max_lines={} types={} limit={}",
+        bundle.context,
+        bundle.member_lines,
+        bundle.max_members,
+        bundle.max_lines,
+        bundle.types,
+        bundle.limit
+    );
+    println!(
+        "judge: endpoint={} model={} api_key_env={} parallel={} timeout_sec={} retries={}",
+        if cfg.judge.endpoint.is_empty() {
+            "-"
+        } else {
+            cfg.judge.endpoint.as_str()
+        },
+        if cfg.judge.model.is_empty() {
+            "-"
+        } else {
+            cfg.judge.model.as_str()
+        },
+        cfg.judge.api_key_env,
+        cfg.judge.parallel,
+        cfg.judge.timeout_sec,
+        cfg.judge.retries
+    );
+    println!(
+        "ledger.feedback_path: {}",
+        if cfg.ledger.feedback_path.is_empty() {
+            "(default)"
+        } else {
+            cfg.ledger.feedback_path.as_str()
+        }
+    );
 }
 
 pub fn cmd_layers(args: &[String]) -> ExitCode {

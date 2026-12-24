@@ -25,11 +25,11 @@ Every command supports `--help` / `-h` and accepts `--flag=value` syntax.
 The following commands never create `.divergence/` or modify repository files (except `dv bench --out`):
 `report`, `diff`, `eval`, `config show`, `layers`, `adapters`, `doctor`.
 
-## Commands
+## Core Commands
 
 ### `dv scan`
 
-Build or load binary `.scip` indexes, run candidate layers and merge, and generate self-contained evidence packs.
+Build or load binary `.scip` indexes, run candidate layers and merge, generate self-contained evidence packs (`40-bundles/<key>.md`), and emit `.divergence/work/REVIEW.md`.
 
 ```sh
 dv scan [--repo <dir>] [--index <path.scip|dir>]
@@ -39,9 +39,21 @@ dv scan [--repo <dir>] [--index <path.scip|dir>]
         [--no-types] [--quiet] [--json]
 ```
 
+If indexed documents yield `0` kept units, `dv scan` emits a diagnostic warning pointing to `dv config show` / `divergence.json`.
+
+### `dv report`
+
+Render a five-state report. Reads the latest scan (`work/`) automatically when present; pass `--snapshot <name>` to inspect an archived snapshot. In `work/` mode with unjudged items, `text` and `md` outputs append a 2-line signpost to `40-bundles/<key>.md` and `REVIEW.md` (never appended to `json` or `pr-md`).
+
+```sh
+dv report [--repo <dir>] [--config <file>] [--feedback <path>]
+          [--snapshot <name> | --work] [--changed <ref>] [--files <a,b>]
+          [--baseline <ref>] [--format <text|md|json|pr-md>]
+```
+
 ### `dv judge`
 
-Evaluate candidates strictly from their evidence packs using an OpenAI-compatible `/chat/completions` API.
+Evaluate candidates strictly from their evidence packs using an OpenAI-compatible `/chat/completions` API (always uses the compiled-in frozen prompt, never disk `REVIEW.md`).
 
 ```sh
 dv judge [--repo <dir>] [--config <file>] [--feedback <path>]
@@ -51,7 +63,11 @@ dv judge [--repo <dir>] [--config <file>] [--feedback <path>]
          [--quiet] [--json]
 ```
 
-API keys are read only from the environment variable named by `judge.api_key_env` (default `OPENAI_API_KEY`).
+### `dv doctor`
+
+Verify config, built-in `tree-sitter`, repository state, `git` (WARN only when absent — only needed for `snapshot` and `--changed`), and SCIP indexers (printing install commands for anything missing).
+
+## Optional Ledger & Snapshots
 
 ### `dv verdict`
 
@@ -83,29 +99,24 @@ dv diff <A> <B> [--repo <dir>] [--config <file>] [--feedback <path>]
 
 Flags may appear before or after the two positional arguments.
 
-### `dv report`
-
-Render a five-state report for a snapshot or working directory (`--work`). Use `--format pr-md` with `--changed` for compact PR comments.
-
-```sh
-dv report [--repo <dir>] [--config <file>] [--feedback <path>]
-          [--snapshot <name> | --work] [--changed <ref>] [--files <a,b>]
-          [--baseline <ref>] [--format <text|md|json|pr-md>]
-```
+## Diagnostics & Maintenance
 
 ### `dv config show`
 
-Print the effective configuration, fingerprint, algorithms, and paths.
+Print the active config file path, fingerprint, algorithms, `index.include`/`exclude`, `bundle`, `adapter`, `judge`, and `ledger` settings.
 
 ```console
 $ dv config show
-fingerprint: b73c78736a38
-layers: samename@1 (ed6208bbfd87), fieldset@7 (015bed1bd34c)
-merge: overlap@7 (d98e5ca73a60)
+config: (default)
+fingerprint: ...
+layers: samename@1 (...), fieldset@7 (...)
+merge: overlap@7 (...)
+adapter.name: auto (node_heap_mb=8192 toolchain=- path=-)
 index.profile: auto
-adapter.name: auto
-index.include: ["src/", "scripts/"]
-judge: endpoint=- model=-
+index.include: []
+index.exclude: [...]
+bundle: context=15 member_lines=120 max_members=16 max_lines=900 types=true limit=0
+judge: endpoint=- model=- api_key_env=OPENAI_API_KEY parallel=4 timeout_sec=120 retries=1
 ledger.feedback_path: (default)
 ```
 
@@ -132,10 +143,6 @@ scip-python      OK      scip-python=0.6.8  — Python 索引器（直接产出 
 scip-rust        OK      rust-analyzer=rust-analyzer 1.100.1 (20ddd0171 2026-11-25)  — Rust 索引器（rust-analyzer scip）
 prebuilt         MISSING 找不到 ./index.scip  — 复用现成二进制 index.scip
 ```
-
-### `dv doctor`
-
-Verify config, `git`, built-in `tree-sitter`, repository state, and SCIP indexers (printing exact install commands for anything missing).
 
 ### `dv eval`
 
