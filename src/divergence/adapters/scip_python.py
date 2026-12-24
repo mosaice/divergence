@@ -11,6 +11,7 @@ import os
 import subprocess
 import time
 
+from ..langs import extensions_for
 from . import Adapter, AdapterError, check_scip, node_env, register, run_tool, toolchain_bins, write_meta
 
 _PY_INDEXER = "scip-python"
@@ -22,6 +23,7 @@ _PY_HINT = "scip-python（pnpm add -g @sourcegraph/scip-python）"
 class ScipPython(Adapter):
     name = "scip-python"
     help = "SCIP 索引（Python）：scip-python index → scip print --json；需要 scip-python 与 scip"
+    extensions = extensions_for("py")
 
     def available(self, cfg):
         _idx, _scip, missing = toolchain_bins(cfg, _PY_INDEXER, _PY_REL, _PY_HINT)

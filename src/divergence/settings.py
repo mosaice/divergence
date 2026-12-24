@@ -133,12 +133,12 @@ def resolve(cfg):
 
     bundle_params = params.resolve(bundle.PARAMS, cfg.get("bundle"), where="bundle")
 
-    profile_name = cfg.get("index.profile") or "ts"
+    profile_name = cfg.get("index.profile") or "auto"
     # 关掉类型定义一节时不要求存在对应语言档案（没有档案的语言也能只跑候选层）
     profile = profiles.get(profile_name) if bundle_params["types"] else None
 
     adapter = {
-        "name": cfg.get("adapter.name") or "scip-typescript",
+        "name": cfg.get("adapter.name") or "auto",
         "path": cfg.get("adapter.path") or "",
         "toolchain": cfg.get("adapter.toolchain") or "",
         "node_heap_mb": cfg.get("adapter.node_heap_mb"),

@@ -1,0 +1,124 @@
+{
+  "fence_lang": {
+    "ts": "ts",
+    "tsx": "tsx",
+    "js": "js",
+    "jsx": "jsx",
+    "mjs": "js",
+    "cjs": "js",
+    "py": "python",
+    "java": "java",
+    "scala": "scala",
+    "kt": "kotlin",
+    "go": "go",
+    "rs": "rust",
+    "rb": "ruby",
+    "php": "php",
+    "cs": "csharp",
+    "c": "c",
+    "h": "c",
+    "cc": "cpp",
+    "cpp": "cpp",
+    "hpp": "cpp",
+    "swift": "swift"
+  },
+  "languages": {
+    "py": {
+      "extensions": [".py", ".pyi"],
+      "ast_ext_lang": {
+        "py": "py"
+      },
+      "hash_comments": true,
+      "rust_lex": false,
+      "regex_literals": false,
+      "num_suffixes": []
+    },
+    "ts": {
+      "extensions": [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"],
+      "ast_ext_lang": {
+        "ts": "ts",
+        "tsx": "tsx",
+        "js": "js",
+        "jsx": "js",
+        "mjs": "js",
+        "cjs": "js"
+      },
+      "hash_comments": false,
+      "rust_lex": false,
+      "regex_literals": true,
+      "num_suffixes": []
+    },
+    "rs": {
+      "extensions": [".rs"],
+      "ast_ext_lang": {
+        "rs": "rs"
+      },
+      "hash_comments": false,
+      "rust_lex": true,
+      "regex_literals": false,
+      "num_suffixes": [
+        "usize",
+        "isize",
+        "u128",
+        "i128",
+        "u64",
+        "i64",
+        "u32",
+        "i32",
+        "u16",
+        "i16",
+        "f64",
+        "f32",
+        "u8",
+        "i8"
+      ]
+    }
+  },
+  "common_literals": [
+    "0",
+    "1",
+    "true",
+    "false",
+    "null",
+    "undefined",
+    "none",
+    ""
+  ],
+  "common_impl_bases": [
+    "builtins/object#",
+    "builtins/Exception#",
+    "builtins/BaseException#",
+    "typing/Protocol#",
+    "typing/Generic#",
+    "abc/ABC#",
+    "/Clone#",
+    "/Copy#",
+    "/Debug#",
+    "/Display#",
+    "/Default#",
+    "/PartialEq#",
+    "/Eq#",
+    "/Hash#",
+    "/PartialOrd#",
+    "/Ord#",
+    "/From#",
+    "/Into#",
+    "/TryFrom#",
+    "/TryInto#",
+    "/Drop#",
+    "/Send#",
+    "/Sync#",
+    "/Serialize#",
+    "/Deserialize#"
+  ],
+  "regex_prev": "=(:,[!&|?{};+-*%<>~^",
+  "sign_keywords": [
+    "return",
+    "case",
+    "yield",
+    "throw",
+    "in",
+    "of",
+    "new"
+  ]
+}

@@ -26,7 +26,7 @@
 
 | 层 | 模块 | 职责 |
 |---|---|---|
-| **L0 内核** | `protocol` `params` `scipdesc` `model` `layout` `config` `log` `indexfile` `jsonio` `langs` `files` | 协议版本/标准常量、参数 Spec、SCIP 描述符语法、成员地址与稳定 key、目录布局、配置、日志、索引读取、JSON 读写、围栏语言名。**不依赖任何内部模块** |
+| **L0 内核** | `protocol` `params` `scipdesc` `model` `layout` `config` `log` `indexfile` `jsonio` `langs` `files` | 协议版本/标准常量（读 `spec/protocol.json`）、参数 Spec、SCIP 描述符语法、成员地址与稳定 key、目录布局、配置、日志、索引读取、JSON 读写、跨语言规范/词法内核（读 `spec/languages.json` 与 `spec/ast_ir.json`）。**不依赖任何内部模块** |
 | **L1 产出** | `algorithms/*` `dataset` `profiles` `adapters/*` `typedecl` | 候选算法（可多版本）、算法输入 `Dataset`、语言档案、索引适配器、类型定义一节 |
 | **L2 阶段** | `bundle` `judge` `store` `diff` `render` `settings` `bench` `eval` | 材料包、判断协议与编排、快照/汇总、两期对比、渲染、配置→生效设置、基准、真实标注评估 |
 | **L3 编排** | `pipeline` `cli` `doctor` `demo` `__main__` | 串阶段、参数解析与输出、退出码、环境自检、离线 demo |
@@ -47,7 +47,7 @@ cli ─┬─ pipeline ─┬─ adapters ── indexfile
 
 | 模块 | 不得依赖 |
 |---|---|
-| `algorithms` | 除 L0 里的 `protocol/params/scipdesc/model` 外的一切（尤其 `config/layout/log/dataset/adapters/typedecl/bundle/judge/store/diff/render/settings/pipeline/cli`） |
+| `algorithms` | 除 L0 里的 `protocol/params/scipdesc/model/langs` 外的一切（尤其 `config/layout/log/dataset/adapters/typedecl/profiles/bundle/judge/store/diff/render/settings/pipeline/cli`） |
 | `dataset` | `config/algorithms/typedecl/profiles/adapters` 及所有 L2/L3 |
 | `adapters`, `typedecl` | `algorithms/store/judge/bundle/diff/render/settings/bench/pipeline/cli` |
 | `judge` | `store/bundle/typedecl/algorithms/adapters/diff/render/settings/pipeline/cli` |
@@ -64,24 +64,24 @@ cli ─┬─ pipeline ─┬─ adapters ── indexfile
 
 | 模块 | 一句话 |
 |---|---|
-| `protocol.py` | `VERSIONS`（命名协议版本）与协议标准常量（组成员下限、证据条数、标题上限、枚举、五态、退出码）的唯一来源 |
+| `protocol.py` | 从 `spec/protocol.json` 加载 `VERSIONS`（命名协议版本）与协议标准常量（组成员下限、证据条数、标题上限、枚举、五态、退出码）的唯一来源 |
 | `params.py` | `Spec(type, default, min, max, choices, doc)` 与 `resolve(specs, overrides, where)`、`canonical()` |
 | `scipdesc.py` | SCIP 符号描述符语法唯一实现（`desc_of/top_name/type_name/field_owners/method_owners/short_name/range_lines`） |
 | `model.py` | 成员串 `文件:起-止:名字` 解析/格式化、稳定 `key`、重叠率、`cid` |
 | `layout.py` | `.divergence/` 下所有路径的唯一拼装处（含按 key 命名的材料包/判断路径、`eval/labels.jsonl`） |
 | `config.py` | `DEFAULTS` 唯一来源（**只含选择/口径/运营项，不含算法参数默认值**）、加载、`kept(path)`、`with_overrides` |
-| `jsonio.py` / `indexfile.py` / `langs.py` / `log.py` / `files.py` | JSON(L) 读写 / SCIP 读取（ijson 可选回退）/ 围栏语言 / stderr 日志 / 源码按行读取 |
+| `jsonio.py` / `indexfile.py` / `langs.py` / `log.py` / `files.py` | JSON(L) 读写 / SCIP 读取（ijson 可选回退，支持多文件流式读取与 `resolve_scip_paths` 越界校验）/ 跨语言规范与纯词法内核（读 `spec/languages.json`、`spec/ast_ir.json`，提供扩展名映射、围栏语言、Rust 词法与数值解析辅助）/ stderr 日志 / 源码按行读取 |
 | `dataset.py` | 算法输入：`Dataset(scip_json, kept, repo=None)`、`ListDataset(docs, kept, repo=None, sources=None)`（含只读源码行 `lines(path)`） |
 | `algorithms/__init__.py` | 版本化注册表：`name@version`、resolve、`impl_sha`、`describe` |
 | `algorithms/contract.py` | 输出格式合同：`normalize_group(s)`、`validate_candidate(s)` |
 | `algorithms/samename/v1.py` | 同名顶层定义层 |
 | `algorithms/ast_engine.py` | 纯内存跨语言 AST 引擎（Tree-sitter 可选 + Python stdlib `ast` 零依赖回退，输出统一 canonical IR） |
-| `algorithms/fieldset/core.py` + `v6.py` | 同字段 + 字面量 + 严格数值分歧 + SCIP `is_implementation`（`same_base_impl`）+ 候选级按需 `ast_gate` 规则门控 + 读写角色 `producer_consumer` 软信号 |
+| `algorithms/fieldset/core.py` + `v7.py` | 同字段 + 字面量（含 Rust 词法模式与常见 trait 排除）+ 严格数值分歧 + SCIP `is_implementation`（`same_base_impl`）+ 候选级按需 `ast_gate` 规则门控 + 读写角色 `producer_consumer` 软信号 |
 | `algorithms/ast_shape/v1.py` | 归一化 AST 2-gram 骨架层（抗全改名副本，opt-in，不进默认 layers） |
 | `algorithms/merge/overlap_v7.py` | merge：cluster 级 complete-link 跨层合并（Jaccard）、按 `member_key` 去重分层截断、来源内分数归一化、融合 AST/SCIP 软信号的排序、`cid/key`、`sources` |
 | `algorithms/name_sim/v2.py` | 标识符 token containment 相似层（带高频 token 上限 `max_token_df`，opt-in，不进默认 layers） |
-| `profiles.py` | 语言档案：类型声明识别 + 签名扫描（核心唯一允许语言语法的地方；内置 `ts` / `py`） |
-| `adapters/*` | 索引产出：`scip-typescript`、`scip-python`、`prebuilt`（共享 `run_tool` 跑外部命令） |
+| `adapters/*` | 索引产出：`scip-typescript`、`scip-python`、`scip-rust`、`prebuilt`（自报 `extensions` 与 `detect()`；默认 `adapter.name = "auto"` 按口径内文件自动探测并支持多子索引合并） |
+| `profiles.py` | 语言档案：类型声明识别 + 签名扫描（扩展名与共享词法辅助来自 `langs.py`；内置 `ts` / `py` / `rs` / `auto`） |
 | `typedecl.py` | 材料包末尾「类型定义」一节（口径由 profile 决定） |
 | `bundle.py` | `PARAMS`（材料包参数）与渲染/落盘：`<key>.md` + `bundles.json` |
 | `judge/__init__.py` | 字段校验 `validate`、状态推导 `state_of`、回复 JSON 抽取 |
@@ -103,8 +103,9 @@ cli ─┬─ pipeline ─┬─ adapters ── indexfile
 
 | 类 | 例子 | 唯一位置 | 可配置 | 进 fingerprint |
 |---|---|---|---|---|
-| **协议版本** | `VERSIONS = {candidates:2, bundle:3, judge:2, snapshot:3}` | `protocol.py` | ❌ | `versions.candidates` 进 |
-| **协议标准（冻结）** | `GROUP_MIN_MEMBERS=2`、`MIN_EVIDENCE=2`、`MAX_TITLE=25`、枚举、五态、退出码 | `protocol.py` | ❌ | 通过 schema 版本体现 |
+| **协议版本** | `VERSIONS = {candidates:2, bundle:3, judge:2, snapshot:3}` | `spec/protocol.json` → `protocol.py` | ❌ | `versions.candidates` 进 |
+| **协议标准（冻结）** | `GROUP_MIN_MEMBERS=2`、`MIN_EVIDENCE=2`、`MAX_TITLE=25`、枚举、五态、退出码 | `spec/protocol.json` → `protocol.py` | ❌ | 通过 schema 版本体现 |
+| **跨语言词法 / IR 规范** | 扩展名映射、围栏语言、常见字面量/基类、Rust 数值后缀、tree-sitter IR 映射表 | `spec/languages.json`、`spec/ast_ir.json` → `langs.py` | ❌ | 随算法 `impl_sha`/版本体现 |
 | **算法默认参数** | `fieldset.min_shared=2`、`overlap.cross_layer_overlap_min=0.5`、`max_members=30` | 拥有者的 `PARAMS`（`algorithms/*`、`bundle.PARAMS`、`diff.PARAMS`） | ✅ 配置覆盖（`layers[].params` / `merge.params` / `bundle`）；`diff` 也可 CLI 覆盖 | ✅ 生效值进 |
 | **协议/口径选择** | `layers`、`merge`、`index.include/exclude/profile` | `config.DEFAULTS` | ✅ | ✅ 进 |
 | **运营旋钮** | `adapter.node_heap_mb`、`judge.{endpoint,model,api_key_env,parallel,timeout_sec,retries}`、`bundle.limit` | `config.DEFAULTS` | ✅（env 可覆盖 toolchain/config 路径） | ❌ 不进 |
@@ -143,8 +144,7 @@ cli ─┬─ pipeline ─┬─ adapters ── indexfile
 9. **单一来源**：见第 4 节表。
 10. **只有 `cli` 写 stdout / 决定退出码**；进度走 logger（stderr）。**只有 `judge/provider.py`
     碰网络**。工作目录 `.divergence` 只在 `layout.py` 拼。
-11. **语言知识边界**：SCIP 描述符语法在 `scipdesc.py`（SCIP 规范，跨语言）；随语言变的
-    语法在 `profiles.py`；路径口径在配置 `index.include/exclude`。
+11. **语言知识边界**：SCIP 描述符语法在 `scipdesc.py`（SCIP 规范，跨语言）；声明式语言/词法/AST IR 规则与共享词法扫描在 `src/divergence/spec/*.json` + `langs.py`；类型声明与签名扫描在 `profiles.py`；路径口径在配置 `index.include/exclude`。
 12. **演进规则**：改字段结构 → 升 `protocol.VERSIONS[...]` + 改 `contract.py`/文档；
     改算法行为 → 升算法 `VERSION`；只调运营旋钮 → 不动版本。
 13. **只读命令不写盘**：`report` / `diff` / `eval` / `config show` / `layers` / `adapters` /
@@ -221,6 +221,7 @@ cli ─┬─ pipeline ─┬─ adapters ── indexfile
 | 离线 demo 全链路（scan → canned judge → 快照 → 报告）与示例 bench 基线 | `tests/test_demo.py` |
 | 字面量特征 / complete-link / 同文件配对 / merge 分层截断 / Jaccard / 分数归一化 / `name_sim` | `tests/test_algorithms.py`（`FieldsetV5Test`、`MergeV2Test`、`LiteralTokensTest`） |
 | AST 引擎双后端同构 / `ast_shape@1` / SCIP `is_implementation` / 严格 `numeric_diff` / 规则门控 | `tests/test_ast_engine.py`、`tests/test_algorithms.py`、`tests/test_pr_audit.py` |
+| Rust 语言支持（`scipdesc` / `RustProfile` / 词法 / `tree-sitter-rust`）与多语言 `auto` 混合仓 | `tests/test_rust_polyglot.py`、`tests/fixtures/tiny_rs/` |
 | bench 五种变异族（copy / rename / rename_fields / const_change / rename_fields_const） | `tests/test_bench.py`、`tests/test_demo.py` |
 | 真实标注评估（precision@k / 改判率分桶 / 堆积 / origin） | `tests/test_eval.py` |
 | 数据集骨架（提交级 AI/人类 trailer 分布 + labels 骨架 + 归因） | `tests/test_dataset_build.py` |

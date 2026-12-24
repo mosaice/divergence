@@ -103,7 +103,7 @@ class ConfigTest(unittest.TestCase):
         self.assertEqual(cfg.get("judge.retries"), 1)
         self.assertEqual(cfg.get("adapter.node_heap_mb"), 8192)
         self.assertIsNone(cfg.get("fieldset"))        # 不存在全局算法参数节
-        self.assertEqual(cfg.get("index.profile"), "ts")
+        self.assertEqual(cfg.get("index.profile"), "auto")
         self.assertIsNone(cfg.get("no.such.key", None))
 
     def test_kept_rules(self):
@@ -188,10 +188,10 @@ class ConfigTest(unittest.TestCase):
 class SettingsTest(unittest.TestCase):
     def test_resolve_defaults(self):
         st = settings.resolve(Config())
-        self.assertEqual([r.label for r in st.layers], ["samename@1", "fieldset@6"])
+        self.assertEqual([r.label for r in st.layers], ["samename@1", "fieldset@7"])
         self.assertEqual(st.merge.label, "overlap@7")
         self.assertEqual(st.bundle_params["context"], 15)
-        self.assertEqual(st.profile_name, "ts")
+        self.assertEqual(st.profile_name, "auto")
         self.assertEqual(len(st.fingerprint), 12)
         meta = st.algorithms_meta()
         self.assertEqual(len(meta["layers"]), 2)
@@ -245,7 +245,7 @@ class SettingsTest(unittest.TestCase):
         cfg = Config({"adapter": {"path": "index.json"}})
         pub = settings.resolve(cfg).public(cfg)
         self.assertEqual(pub["adapter"]["name"], "prebuilt")
-        self.assertEqual(pub["adapter"]["configured_name"], "scip-typescript")
+        self.assertEqual(pub["adapter"]["configured_name"], "auto")
 
     def test_settings_errors(self):
         with self.assertRaises(settings.SettingsError):

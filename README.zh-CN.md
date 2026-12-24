@@ -94,7 +94,7 @@ AI 生成代码的速度已经超过人能逐行审核的速度。它带来的�
 
 ## 局限
 
-- **已实测 TS/JS 与 Python**：`scip-typescript`（TS/JS）与 `scip-python`（Python，CI 自检已验证）均可用；其它 SCIP indexer 可通过 `prebuilt`（`--index file.json`）接入。
+- **已实测 TS/JS、Python 与 Rust（默认 `auto` 多语言自动探测）**：默认 `adapter.name = "auto"` 与 `index.profile = "auto"` 会按口径内源码文件自动驱动 `scip-typescript`、`scip-python`（CI 自检已验证）与 `scip-rust`（已用真实 `rust-analyzer 1.100.1 scip` 端到端验证）并支持多子索引合并；其它 SCIP indexer 可通过 `prebuilt`（`--index file.json`）接入。
 - **候选是队列，不是事实**：`samename` 抓不到改名副本；`fieldset` 抓不到不共享字段/字面量信号的规则；阈值（`top`、`max_group`、`cross_layer_overlap_min` 等）会截掉低分候选。6 个开源仓上独立 agent 双标（非 human double-blind）的 top-10 精度为 13/60（21.67%），详见 [`docs/eval.md`](docs/eval.md)。
 - **AI 判断只是建议**：在负样本为主的样本上可能过度判 fork；建议 AI review 保持 `shadow`，高置信 fork 仍须人工复核。
 - **demo 需源码目录运行**：`dv demo` 从仓库目录读取 `examples/shop` 与 `examples/edge`（请用 `pip install -e .`）。

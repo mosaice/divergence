@@ -1,6 +1,6 @@
 """统一跨语言 AST 结构特征提取引擎（纯内存，严格遵守算法隔离约束）。
 
-- 优先使用可选依赖 `tree-sitter`（覆盖 `.py`/`.ts`/`.tsx`/`.js`/`.jsx`/`.mjs`/`.cjs`）；
+- 优先使用可选依赖 `tree-sitter`（覆盖 `.py`/`.ts`/`.tsx`/`.js`/`.jsx`/`.mjs`/`.cjs`/`.rs`）；
 - 未安装 `tree-sitter-python` 时，`.py` 自动回退标准库 `ast`；
 - 两个后端均降维到**同一套精简规范 IR**（剥离 CST 包装节点与标点 token），
   输出相同的结构特征字段：`branches / compares / binops / cli_calls / stmt_count /
@@ -11,6 +11,8 @@ import ast as _py_ast
 import hashlib
 from collections import OrderedDict
 
+from ..langs import AST_EXT_LANG, AST_IR, parse_number_float, rs_raw_start
+
 # ------------------------------------------------------------------
 # 可选 tree-sitter 惰性探测（装了才用，没装优雅降级）
 # ------------------------------------------------------------------
@@ -18,11 +20,7 @@ _TS_LOADED = False
 _TS_PARSERS = {}     # ext -> tree_sitter.Parser
 _TS_BACKENDS = {}    # lang_tag -> "tree-sitter"
 
-_EXT_LANG = {
-    "py": "py",
-    "ts": "ts", "tsx": "tsx",
-    "js": "js", "jsx": "js", "mjs": "js", "cjs": "js",
-}
+_EXT_LANG = AST_EXT_LANG
 
 
 def _ext_of(path):
@@ -61,6 +59,12 @@ def _init_ts():
         _TS_BACKENDS["js"] = "tree-sitter"
     except Exception:
         pass
+    try:
+        import tree_sitter_rust as tsrs  # pyright: ignore[reportMissingImports]
+        _TS_PARSERS["rs"] = Parser(Language(tsrs.language()))
+        _TS_BACKENDS["rs"] = "tree-sitter"
+    except Exception:
+        pass
 
 
 def active_backends():
@@ -73,44 +77,17 @@ def active_backends():
 
 
 # ------------------------------------------------------------------
-# 规范 IR 常量（tree-sitter CST 与 Python stdlib AST 共用同一集合）
+# 规范 IR 常量（数据定义在 spec/ast_ir.json，经 langs.AST_IR 加载）
 # ------------------------------------------------------------------
-_NON_RULE_CALLS = frozenset({"add_argument", "add_parser", "add_subparsers"})
-
-_TS_CANON = {
-    "function_definition": "FN", "function_declaration": "FN",
-    "method_definition": "FN", "arrow_function": "FN", "function_expression": "FN",
-    "if_statement": "IF", "elif_clause": "ELIF",
-    "conditional_expression": "TERNARY", "ternary_expression": "TERNARY",
-    "switch_statement": "SWITCH", "match_statement": "SWITCH",
-    "for_statement": "LOOP", "for_in_statement": "LOOP", "while_statement": "LOOP",
-    "try_statement": "TRY",
-    "return_statement": "RET",
-    "raise_statement": "RAISE", "throw_statement": "RAISE",
-    "call": "CALL", "call_expression": "CALL",
-    "comparison_operator": "CMP", "boolean_operator": "BOOL",
-    "binary_operator": "BIN", "binary_expression": "BIN",
-    "attribute": "ATTR", "member_expression": "ATTR",
-    "subscript": "SUB", "subscript_expression": "SUB",
-    "assignment": "ASSIGN", "augmented_assignment": "ASSIGN",
-    "assignment_expression": "ASSIGN", "variable_declarator": "ASSIGN",
-    "identifier": "ID", "property_identifier": "ID",
-    "integer": "NUM", "float": "NUM", "number": "NUM",
-    "string": "STR",
-}
-
-_TS_FUNC_NODES = frozenset({
-    "function_definition", "function_declaration", "method_definition",
-    "arrow_function", "function_expression",
-})
-_TS_BRANCH_NODES = frozenset({
-    "if_statement", "elif_clause", "conditional_expression",
-    "ternary_expression", "switch_statement", "match_statement",
-})
-_TS_IDENT_NODES = frozenset({"identifier", "property_identifier"})
-_TS_NUM_NODES = frozenset({"integer", "float", "number"})
-_TS_JS_CMP_OPS = frozenset({"==", "===", "!=", "!==", "<", "<=", ">", ">=", "&&", "||", "??"})
-_TS_JS_ARITH_OPS = frozenset({"+", "-", "*", "/", "%", "**"})
+_NON_RULE_CALLS = AST_IR["non_rule_calls"]
+_TS_CANON = AST_IR["ts_canon"]
+_TS_FUNC_NODES = AST_IR["ts_func_nodes"]
+_TS_BRANCH_NODES = AST_IR["ts_branch_nodes"]
+_TS_IDENT_NODES = AST_IR["ts_ident_nodes"]
+_TS_NUM_NODES = AST_IR["ts_num_nodes"]
+_TS_STR_NODES = AST_IR["ts_str_nodes"]
+_TS_JS_CMP_OPS = AST_IR["ts_js_cmp_ops"]
+_TS_JS_ARITH_OPS = AST_IR["ts_js_arith_ops"]
 
 _PY_CANON = {
     _py_ast.FunctionDef: "FN",
@@ -143,7 +120,7 @@ _CACHE_MAX = 512
 _CACHE = OrderedDict()
 
 
-_SKIP_KEYS = frozenset({"self", "cls", "this", "super"})
+_SKIP_KEYS = AST_IR["skip_keys"]
 
 
 def _clean_key(val):
@@ -160,12 +137,21 @@ def _nid(node):
 
 
 def _ts_str_literal(node, data):
-    if node is None or node.type != "string":
+    if node is None or node.type not in _TS_STR_NODES:
         return None
     for ch in node.children:
         if ch.type == "interpolation":
             return None
     raw = data[node.start_byte:node.end_byte].decode("utf-8", "replace").strip()
+    if node.type == "raw_string_literal":
+        info = rs_raw_start(raw, 0)
+        if info is None:
+            return None
+        content_start, hashes = info
+        end = len(raw) - hashes - 1
+        if end >= content_start:
+            return raw[content_start:end]
+        return None
     i = 0
     while i < len(raw) and raw[i] in "rRuUfFbB":
         if raw[i] in "fFbB":
@@ -271,14 +257,12 @@ def _ts_extract_node(node, data):
             if st in _TS_IDENT_NODES:
                 dec_syms.add(data[cur.start_byte:cur.end_byte].decode("utf-8", "replace"))
             elif st in _TS_NUM_NODES:
-                raw = data[cur.start_byte:cur.end_byte].decode("utf-8", "replace").replace("_", "")
-                try:
-                    dec_nums.add(float(raw))
-                except ValueError:
-                    pass
-            elif st == "string":
-                val = _unquote(data[cur.start_byte:cur.end_byte].decode("utf-8", "replace"))
-                if len(val.strip()) >= 2:
+                num = parse_number_float(data[cur.start_byte:cur.end_byte].decode("utf-8", "replace"))
+                if num is not None:
+                    dec_nums.add(num)
+            elif st in _TS_STR_NODES:
+                val = _ts_str_literal(cur, data)
+                if val is not None and len(val.strip()) >= 2:
                     dec_strs.add(val)
             ch = cur.children
             if ch:
@@ -294,7 +278,8 @@ def _ts_extract_node(node, data):
         if tag is not None:
             for ctag in _ts_nearest_canon_children(cur, data):
                 skel.add((tag, ctag))
-        if nt in ("assignment", "augmented_assignment", "assignment_expression"):
+        if nt in ("assignment", "augmented_assignment", "assignment_expression",
+                  "compound_assignment_expr"):
             lhs = cur.child_by_field_name("left")
             if lhs is not None:
                 if lhs.type in ("pattern_list", "tuple_pattern", "list_pattern"):
@@ -307,29 +292,29 @@ def _ts_extract_node(node, data):
             for dc in cur.children:
                 if dc.is_named:
                     del_node_ids.add(_nid(dc))
-        elif nt == "pair":
-            key_node = cur.child_by_field_name("key")
+        elif nt in ("pair", "field_initializer"):
+            key_node = cur.child_by_field_name("key") or cur.child_by_field_name("field")
             if key_node is None:
                 for pc in cur.children:
                     if pc.is_named:
                         key_node = pc
                         break
             if key_node is not None:
-                if key_node.type == "string":
+                if key_node.type in _TS_STR_NODES:
                     k = _clean_key(_ts_str_literal(key_node, data))
                     if k:
                         write_keys.add(k)
-                elif key_node.type in ("property_identifier", "identifier"):
+                elif key_node.type in ("property_identifier", "field_identifier", "identifier"):
                     k = _clean_key(data[key_node.start_byte:key_node.end_byte].decode("utf-8", "replace"))
                     if k:
                         write_keys.add(k)
-        elif nt == "shorthand_property_identifier":
+        elif nt in ("shorthand_property_identifier", "shorthand_field_initializer"):
             k = _clean_key(data[cur.start_byte:cur.end_byte].decode("utf-8", "replace"))
             if k:
                 write_keys.add(k)
-        elif nt in ("subscript", "subscript_expression"):
+        elif nt in ("subscript", "subscript_expression", "index_expression"):
             key_node = cur.child_by_field_name("subscript") or cur.child_by_field_name("index")
-            if key_node is not None and key_node.type == "string":
+            if key_node is not None and key_node.type in _TS_STR_NODES:
                 k = _clean_key(_ts_str_literal(key_node, data))
                 if k:
                     nid = _nid(cur)
@@ -337,8 +322,10 @@ def _ts_extract_node(node, data):
                         write_keys.add(k)
                     elif nid not in del_node_ids:
                         read_keys.add(k)
-        elif nt in ("attribute", "member_expression"):
-            attr_node = cur.child_by_field_name("attribute") or cur.child_by_field_name("property")
+        elif nt in ("attribute", "member_expression", "field_expression"):
+            attr_node = (cur.child_by_field_name("attribute")
+                         or cur.child_by_field_name("property")
+                         or cur.child_by_field_name("field"))
             if attr_node is not None:
                 k = _clean_key(data[attr_node.start_byte:attr_node.end_byte].decode("utf-8", "replace"))
                 if k:
@@ -396,12 +383,13 @@ def _ts_extract_node(node, data):
                 args_node = cur.child_by_field_name("arguments")
                 if args_node is not None:
                     named_args = [c for c in args_node.children if c.is_named and c.type != "comment"]
-                    if fn.type in ("attribute", "member_expression") and named_args and named_args[0].type == "string":
+                    if (fn.type in ("attribute", "member_expression", "field_expression")
+                            and named_args and named_args[0].type in _TS_STR_NODES):
                         k = _clean_key(_ts_str_literal(named_args[0], data))
                         if k:
-                            if ft in ("get", "pop"):
+                            if ft in ("get", "pop", "remove", "contains_key"):
                                 read_keys.add(k)
-                            elif ft == "setdefault":
+                            elif ft in ("setdefault", "insert", "entry"):
                                 write_keys.add(k)
                     if ft == "dict" or (ft and ft[0].isupper()):
                         for arg in named_args:

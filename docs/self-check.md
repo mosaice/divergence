@@ -66,7 +66,7 @@ python3 scripts/self_check.py --update-baseline        # 把当前候选接受�
 | `self_check.py` 自己又定义 `EXIT_*`/`ROOT` | 复用 `protocol` 与 `_repo` |
 | 测试夹具 `tests/fixtures/tiny_py` 的 `src/` 被当源码扫进来 | 自检配置 `exclude` 加 `/tests/` |
 
-**当前基线（71 个候选）**：在升级 `fieldset@6`（候选级 AST 规则门控 + SCIP `is_implementation` 软信号）与 `overlap@7` 后，
+**当前基线（77 个候选）**：在升级 `fieldset@7`（候选级 AST 规则门控 + SCIP `is_implementation` 软信号 + Rust 词法与常见 trait 过滤）与 `overlap@7` 及 `auto` 多语言适配器支持后（已消除 `resolve_scip_paths` 真实重复），
 13 组纯 getter / CLI `argparse` 接线 / 工具胶水噪声被自动消除（尽管本轮新增了 `ast_engine.py`、`ast_shape/v1.py`、`overlap_v7.py` 等模块，总量仍降至 **71**），
 且 `stdlib-ast` 与 `tree-sitter` 双后端产出完全一致。
 这些候选主要是工具仓库中大量小函数之间的同名异义、并行 API 或共享字面量/校验形状；
@@ -79,8 +79,8 @@ SCIP 统一的是**符号/引用语法**（描述符、range、roles），不是
 
 | 差异点 | 归属 | 说明 |
 |---|---|---|
-| 索引器 | `adapters/*` | `scip-typescript`（TS/JS）与 `scip-python`（Python）都产出同一 SCIP JSON；`prebuilt` 喂任何现成 JSON |
-| 类型声明识别 + 成员签名扫描 | `profiles.py` | `ts`（`interface/type/enum/class`，签名止于 `{`/`=>`/`;`）与 `py`（`class Name`，签名止于深度 0 的 `:`）；未知语言可 `bundle.types: false` |
+| 索引器 | `adapters/*` | `scip-typescript`（TS/JS）、`scip-python`（Python）、`scip-rust`（Rust）都产出同一 SCIP JSON（默认 `auto` 按口径内文件自动探测并支持多子索引）；`prebuilt` 喂任何现成 JSON |
+| 类型声明识别 + 成员签名扫描 | `profiles.py` | `ts` / `py` / `rs` 与默认 `auto`（按文件扩展名路由）；未知语言可 `bundle.types: false` |
 | 索引内容差异 | 上游 indexer | Python 类型节只在成员签名引用仓库类、或读到的字段能归属到类时出现；本仓库多数函数没有类型注解 → 类型节常为空是正常的（`tests/fixtures/tiny_py` 验证了 `class Row` 会被带入） |
 
 所以「Python 和 TS 产物差异」只在类型节内容的多少（取决于源码注解与 indexer 覆盖），

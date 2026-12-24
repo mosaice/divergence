@@ -45,6 +45,9 @@ MUTATIONS = [
      "\nGROUP_MIN_MEMBERS = 2\n",
      "tests.test_architecture.SingleSourceTest.test_protocol_constants_defined_once",
      "协议常量"),
+    ("missing-spec-json", "src/divergence/spec/languages.json", "", None,
+     "tests.test_architecture.SingleSourceTest.test_spec_files_exist_and_load",
+     "spec"),
     ("annassign-protocol-constant", "src/divergence/store.py", "",
      "\nGROUP_MIN_MEMBERS: int = 2\n",
      "tests.test_architecture.SingleSourceTest.test_protocol_constants_defined_once",
@@ -254,7 +257,7 @@ class GateTierTest(unittest.TestCase):
                      "src/divergence/model.py", "src/divergence/eval.py"):
             self.assertEqual(gate.classify({path})[0], "deep", path)
         self.assertEqual(
-            gate.classify({"src/divergence/algorithms/fieldset/v6.py"})[0], "deep")
+            gate.classify({"src/divergence/algorithms/fieldset/v7.py"})[0], "deep")
         self.assertEqual(
             gate.classify({"src/divergence/judge/run.py", "docs/workflow.md"})[0], "deep")
 

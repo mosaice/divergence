@@ -15,7 +15,7 @@ import re
 
 DEFAULTS = {
     "adapter": {
-        "name": "scip-typescript",
+        "name": "auto",
         "toolchain": "",
         "path": "",               # prebuilt 适配器：现成 SCIP JSON 路径
         "node_heap_mb": 8192,     # 运营旋钮：Node 堆上限
@@ -25,11 +25,11 @@ DEFAULTS = {
         "include": ["src/", "scripts/"],
         "exclude": [
             r"\.test\.", r"\.spec\.", r"/__tests__/", r"/e2e/",
-            r"\.generated\.", r"\.d\.ts$", r"/node_modules/", r"/dist/",
+            r"\.generated\.", r"\.d\.ts$", r"/node_modules/", r"/dist/", r"/target/",
             r"\.test-support\.",
         ],
-        # 语言档案（类型声明识别 + 签名扫描，见 profiles.py）
-        "profile": "ts",
+        # 语言档案（类型声明识别 + 签名扫描，见 profiles.py；auto 按文件扩展名路由）
+        "profile": "auto",
     },
     # 不写 version 取该 name 的当前版本；要显式记录行为版本就写 "version": N
     "layers": [

@@ -2,9 +2,9 @@
 
 ## 索引 = SCIP JSON
 
-索引阶段产出一个文件：`10-index/scip.json`，格式是 **[SCIP](https://github.com/sourcegraph/scip)**
-（`scip print --json` 的输出）。SCIP 是跨语言标准：`scip-typescript`、`scip-java`、
-`scip-python`、`scip-clang` 等产出同一个 schema。所以候选层只需要写一份。
+单适配器场景产出 `10-index/scip.json` 与 `meta.json`；多适配器（如默认 `auto` 同时探测到 Python + Rust）按规范排序写入 `10-index/<name>/scip.json`，并在 `10-index/meta.json` 记录 `adapter: "scip-python+scip-rust"`、`scip_files: [...]` 与 `adapters: [...]`（由 `indexfile.resolve_scip_paths()` 统一校验不越界出 `10-index/`）。格式是 **[SCIP](https://github.com/sourcegraph/scip)**
+（`scip print --json` 的输出）。SCIP 是跨语言标准：`scip-typescript`、`scip-python`、
+`rust-analyzer scip`、`scip-java`、`scip-clang` 等产出同一个 schema。所以候选层只需要写一份。
 
 只用到 SCIP 的两样东西：
 
@@ -28,7 +28,7 @@
 候选层不硬编码语言/目录规则。哪些路径算手写源码由配置决定：
 
 ```json
-"index": {"include": ["src/", "scripts/"], "exclude": ["\\.test\\.", "/node_modules/", "\\.d\\.ts$"]}
+"index": {"include": ["src/", "scripts/"], "exclude": ["\\.test\\.", "/node_modules/", "/target/", "\\.d\\.ts$"]}
 ```
 
 `kept(path)`：先过 exclude 正则；再看 include（路径以此开头，或以 `/<前缀>` 出现在路径中）。
@@ -50,10 +50,10 @@ SCIP 的符号描述符语法（`/` 命名空间、`#` 类型成员、`.` term�
 它们放在 `profiles.py`（核心唯一允许出现语言语法的地方），配置选：
 
 ```json
-"index": {"profile": "ts"}
+"index": {"profile": "auto"}
 ```
 
-内置 `ts`（TS/JS）与 `py`（Python）。换到没有档案的语言时：`bundle.types: false` 关掉类型定义一节
+内置 `ts`（TS/JS）、`py`（Python）、`rs`（Rust）与 **`auto`**（默认，按每个文件扩展名自动路由；混合仓库可同时识别 Python `class` 与 Rust `struct`/`enum`/`trait`/`type`）。换到没有档案的语言时：`bundle.types: false` 关掉类型定义一节
 （其余候选层照常）；或在 `profiles.py` 加一个档案（`type_decl(text)` 与
 `scan_signature(lines, start, end)` 两个方法），**不要改 `typedecl.py` 的核心算法**。
 
@@ -63,21 +63,26 @@ SCIP 的符号描述符语法（`/` 命名空间、`#` 类型成员、`.` term�
 class Adapter:
     name: str                      # dv adapters 里看到的名字
     help: str
+    extensions: tuple[str, ...]    # 负责的源码扩展名（auto 探测依据）
+    def detect(repo, kept_files) -> bool
     def available(cfg) -> (bool, 原因)
     def version(cfg) -> str
     def build(repo, out_dir, cfg, log) -> meta dict
 ```
 
 `build()` 必须在 `out_dir` 里写出 `scip.json` 和 `meta.json`，失败抛
-`AdapterError`（CLI 映射成退出码 3）。注册方式：在 `adapters/__init__.py` 里
-`from . import your_adapter`，模块里 `@register`。
+`AdapterError`（CLI 映射成退出码 3）。默认 `adapter.name = "auto"`：仅扫描 `index.include/exclude`
+口径内文件并剪枝大目录（`.git` / `.divergence` / `node_modules` / `target` 等），自动驱动全部命中的适配器；
+混合仓若某个语言缺工具，默认显式报错（退出码 3）并提示 `--adapter <名称>`，绝不静默漏扫。
+注册方式：在 `adapters/__init__.py` 里 `from . import your_adapter`，模块里 `@register`。
 
 ### 内置适配器
 
 | 名字 | 用途 |
 |---|---|
 | `scip-typescript` | TS/JS：`scip-typescript index`（有 `pnpm-workspace.yaml` 自动带 `--pnpm-workspaces`）→ `scip print --json`；工具从 `<toolchain>/node/node_modules/.bin/scip-typescript` 与 `<toolchain>/bin/scip` 取。建索引默认带 `--max-old-space-size=8192`（可用已有 `NODE_OPTIONS` 覆盖） |
-| `scip-python` | Python：`scip-python index --project-name <repo名>` → `scip print --json`；`scip-python` 用 `pnpm add -g @sourcegraph/scip-python` 装，`scip` 用 GitHub release 二进制；查找顺序 `<toolchain>/node/node_modules/.bin/scip-python` 与 `<toolchain>/bin/scip` → 退回 PATH。同事用 `index.profile: "py"` 打开 Python 类型定义一节；自检配方见 `docs/self-check.md` |
+| `scip-python` | Python：`scip-python index --project-name <repo名>` → `scip print --json`；`scip-python` 用 `pnpm add -g @sourcegraph/scip-python` 装，`scip` 用 GitHub release 二进制；查找顺序 `<toolchain>/node/node_modules/.bin/scip-python` 与 `<toolchain>/bin/scip` → 退回 PATH；自检配方见 `docs/self-check.md` |
+| `scip-rust` | Rust：`rust-analyzer scip . --output ...` → `scip print --json`；支持根目录与子目录 `Cargo.toml`（自动归一化子 crate 的 `relative_path`）；查找顺序 `<toolchain>/bin/{rust-analyzer,scip}` → 退回 PATH |
 | `prebuilt` | 直接用一个现成的 SCIP JSON：`adapter.path`，或仓库根 `index.json`。别的语言自己跑完 indexer 从这里喂进来；测试与复现也用它 |
 
 ```bash
