@@ -1,7 +1,7 @@
 name: divergence-pr
 
 # PR 增量一致性审计（默认 shadow：只发/更新一条 PR 评论，不拦合入）。
-# 全仓 scip-python 索引 → 按 PR 改动行区间锚定候选 → 可选小范围 dv judge → 输出 pr-md 评论。
+# 使用编译后的 Rust `dv` 单二进制 + auto 多语言探测器（Python + Rust）。
 # 若仓库配置了 DV_JUDGE_ENDPOINT / DV_JUDGE_MODEL（或复用 AI_REVIEW_BASE_URL / AI_REVIEW_MODEL），
 # 且为同仓 PR，会自动启用小范围 dv judge；未配置时仅输出命中的跨文件候选线索。
 on:
@@ -10,6 +10,9 @@ on:
     paths:
       - "src/**"
       - "scripts/**"
+      - "rust/**"
+      - "examples/self-check/polyglot.json"
+      - ".github/workflows/divergence-pr.yml"
 
 permissions:
   contents: read
@@ -22,40 +25,41 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: actions/setup-python@v5
+      - uses: dtolnay/rust-toolchain@stable
         with:
-          python-version: "3.12"
-      - name: Install scip-python (via pnpm) + optional Tree-sitter
+          components: rust-analyzer
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+      - name: Install scip-python (via pnpm)
         run: |
           npm install -g pnpm@12.30.1
           TC="$RUNNER_TEMP/tc"
           mkdir -p "$TC/node"
           printf '{"private":true}\n' > "$TC/node/package.json"
           (cd "$TC/node" && pnpm add @sourcegraph/scip-python@0.6.8)
-          pip install --no-cache-dir \
-            tree-sitter==0.27.0 \
-            tree-sitter-python==0.25.0 \
-            tree-sitter-typescript==0.23.2 \
-            tree-sitter-javascript==0.25.0 \
-            tree-sitter-rust==0.24.2
-      - name: Scan repo (full index)
+          echo "$TC/node/node_modules/.bin" >> "$GITHUB_PATH"
+      - name: Build Rust dv binary
+        run: cargo build --release --manifest-path rust/Cargo.toml --locked
+      - name: Doctor check (polyglot)
         env:
           DIVERGENCE_TOOLCHAIN: ${{ runner.temp }}/tc
-          PYTHONPATH: src
-        run: |
-          python3 -m divergence scan --config examples/self-check/divergence.json --quiet
+        run: ./rust/target/release/dv doctor --config examples/self-check/polyglot.json
+      - name: Scan repo (full polyglot index)
+        env:
+          DIVERGENCE_TOOLCHAIN: ${{ runner.temp }}/tc
+        run: ./rust/target/release/dv scan --config examples/self-check/polyglot.json --quiet
       - name: Judge touched candidates (optional)
         if: ${{ github.event.pull_request.head.repo.full_name == github.repository && ((vars.DV_JUDGE_ENDPOINT != '' && vars.DV_JUDGE_MODEL != '') || (vars.AI_REVIEW_BASE_URL != '' && vars.AI_REVIEW_MODEL != '')) }}
         continue-on-error: true
         env:
-          PYTHONPATH: src
           BASE_REF: ${{ github.base_ref }}
           DV_ENDPOINT: ${{ vars.DV_JUDGE_ENDPOINT || vars.AI_REVIEW_BASE_URL }}
           DV_MODEL: ${{ vars.DV_JUDGE_MODEL || vars.AI_REVIEW_MODEL }}
           OPENAI_API_KEY: ${{ secrets.DV_JUDGE_API_KEY || secrets.AI_REVIEW_API_KEY }}
         run: |
-          python3 -m divergence judge \
-            --config examples/self-check/divergence.json \
+          ./rust/target/release/dv judge \
+            --config examples/self-check/polyglot.json \
             --changed "origin/${BASE_REF}" \
             --endpoint "$DV_ENDPOINT" \
             --model "$DV_MODEL" \
@@ -64,17 +68,18 @@ jobs:
         id: report
         continue-on-error: true
         env:
-          PYTHONPATH: src
           BASE_REF: ${{ github.base_ref }}
         run: |
           set +e
-          python3 -m divergence report \
-            --config examples/self-check/divergence.json \
+          ./rust/target/release/dv report \
+            --work \
+            --config examples/self-check/polyglot.json \
             --changed "origin/${BASE_REF}" \
             --format pr-md > pr-audit.md
           rc=$?
-          python3 -m divergence report \
-            --config examples/self-check/divergence.json \
+          ./rust/target/release/dv report \
+            --work \
+            --config examples/self-check/polyglot.json \
             --changed "origin/${BASE_REF}" \
             --format json > pr-audit.json
           matched=$(python3 -c '
