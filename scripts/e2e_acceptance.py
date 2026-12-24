@@ -510,7 +510,7 @@ def scenario_7_full_git_workflow(dv: str, base: Path) -> str:
     )
     assert_true(bench.returncode == 0, f"bench failed: {bench.stderr}")
     bj = json.loads(bench.stdout)
-    assert_true(isinstance(bj, dict) and bj, f"bench empty json: {bench.stdout}")
+    assert_true(isinstance(bj, dict) and bool(bj), f"bench empty json: {bench.stdout}")
     return f"snap={snap_a}->{snap_b} new={len(added)}"
 
 
