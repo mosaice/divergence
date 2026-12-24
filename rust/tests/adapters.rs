@@ -197,3 +197,148 @@ fn walk_dir_ignores_symlink_cycles_and_find_tool_checks_exec_bit() {
         assert_ne!(p, fake_bin);
     }
 }
+
+#[test]
+fn anchored_fixtures_exclude_keeps_nested_user_fixtures() {
+    let cfg = Config::default();
+    assert!(!cfg.kept("fixtures/tiny_rs/Cargo.toml"));
+    assert!(!cfg.kept("fixtures/tiny_rs/src/a.rs"));
+    assert!(cfg.kept("src/billing/fixtures/calc.py"));
+    assert!(cfg.kept("packages/app/fixtures/rules.ts"));
+}
+
+#[test]
+fn check_scip_rejects_truncation_after_first_document() {
+    let tmp = tempfile::tempdir().unwrap();
+    let scip_path = tmp.path().join("truncated.scip");
+    let mut bytes = encode_index(&[ScipDocument {
+        relative_path: "src/ok.rs".to_string(),
+        occurrences: Vec::new(),
+        symbols: Vec::new(),
+        language: "rust".to_string(),
+        position_encoding: 1,
+    }]);
+    // 第二个 document 截断（声明长度 50，实际只有 2 字节）
+    bytes.extend_from_slice(&[0x12, 50, 0x0a, 0x03]);
+    fs::write(&scip_path, bytes).unwrap();
+    assert!(adapters::check_scip(&scip_path).is_err());
+}
+
+#[test]
+fn ts_nested_discovery_and_missing_tsconfig_behavior() {
+    let tmp = tempfile::tempdir().unwrap();
+
+    // 1) 纯 TS/JS 目录无 tsconfig.json -> 明确报错（不能静默跳过或误报“未探测到源码”）
+    let bare_ts = tmp.path().join("bare-ts");
+    fs::create_dir_all(bare_ts.join("src")).unwrap();
+    fs::write(bare_ts.join("src/a.ts"), "export const x = 1;\n").unwrap();
+    let cfg = Config::default();
+    let err = adapters::resolve_adapters(&bare_ts, &cfg, None).unwrap_err();
+    assert!(
+        err.message.contains("tsconfig.json"),
+        "expected tsconfig.json hint, got: {}",
+        err.message
+    );
+    assert!(!err.missing_tool);
+
+    // 2) 混语仓（Py + 无 tsconfig 的 .ts）-> 运行 scip-python 并发出显式 warning
+    let mixed = tmp.path().join("mixed");
+    fs::create_dir_all(mixed.join("pkg")).unwrap();
+    fs::create_dir_all(mixed.join("demo")).unwrap();
+    fs::write(mixed.join("pkg/a.py"), "def f(): pass\n").unwrap();
+    fs::write(mixed.join("demo/b.ts"), "export const y = 2;\n").unwrap();
+    let resolved = adapters::resolve_adapters(&mixed, &cfg, None).unwrap();
+    assert_eq!(resolved.names, vec!["scip-python"]);
+    assert!(
+        resolved
+            .warnings
+            .iter()
+            .any(|w| w.contains("scip-typescript") && w.contains("tsconfig.json")),
+        "expected scip-typescript warning, got: {:?}",
+        resolved.warnings
+    );
+
+    // 3) 嵌套 web/tsconfig.json -> 自动探测到 scip-typescript 且零告警
+    let nested = tmp.path().join("nested");
+    fs::create_dir_all(nested.join("web/src")).unwrap();
+    fs::write(nested.join("web/tsconfig.json"), "{}\n").unwrap();
+    fs::write(nested.join("web/src/a.ts"), "export const z = 3;\n").unwrap();
+    let resolved_nested = adapters::resolve_adapters(&nested, &cfg, None).unwrap();
+    assert_eq!(resolved_nested.names, vec!["scip-typescript"]);
+    assert!(resolved_nested.warnings.is_empty());
+}
+
+#[test]
+fn format_tool_failure_extracts_root_cause_before_backtrace() {
+    let stderr = "\
+Generating SCIP start...
+Error: Failed to load the project at /tmp/broken/Cargo.toml
+
+Caused by:
+    no targets specified in the manifest
+
+Stack backtrace:
+   0: <std::backtrace::Backtrace>::create
+   8: __pthread_exit
+";
+    let msg =
+        adapters::format_tool_failure("rust-analyzer", 1, Path::new("/tmp/broken"), stderr, "");
+    assert!(msg.contains("Failed to load"), "msg={msg}");
+    assert!(msg.contains("no targets specified"), "msg={msg}");
+    assert!(msg.contains("/tmp/broken"), "msg={msg}");
+    assert!(!msg.contains("__pthread_exit"), "msg={msg}");
+}
+
+#[cfg(unix)]
+#[test]
+fn run_tool_and_probe_version_catch_fake_executable_failures() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let tmp = tempfile::tempdir().unwrap();
+    let cfg = Config::default();
+
+    // 1) 子进程只写 stdout 失败 -> 仍能提取错误信息
+    let stdout_fail = tmp.path().join("stdout-fail.sh");
+    fs::write(
+        &stdout_fail,
+        "#!/bin/sh\necho 'stdout fatal error: bad config'\nexit 1\n",
+    )
+    .unwrap();
+    fs::set_permissions(&stdout_fail, fs::Permissions::from_mode(0o755)).unwrap();
+    let err = adapters::run_tool(&stdout_fail, &["arg"], tmp.path(), &cfg, false).unwrap_err();
+    assert!(
+        err.message.contains("stdout fatal error: bad config"),
+        "err={}",
+        err.message
+    );
+    assert!(
+        err.message.contains(&tmp.path().display().to_string()),
+        "err={}",
+        err.message
+    );
+
+    // 2) --version 崩溃的假二进制在 describe_adapters_lang 中必须标为不可用（不能 [OK] ...=?）
+    let tc = tmp.path().join("tc");
+    let fake_ra = tc.join("bin/rust-analyzer");
+    fs::create_dir_all(fake_ra.parent().unwrap()).unwrap();
+    fs::write(&fake_ra, "#!/bin/sh\necho 'boom' >&2\nexit 1\n").unwrap();
+    fs::set_permissions(&fake_ra, fs::Permissions::from_mode(0o755)).unwrap();
+
+    let mut cfg_tc = Config::default();
+    cfg_tc.adapter.toolchain = tc.to_string_lossy().to_string();
+    let infos = divergence::settings::describe_adapters_lang(
+        tmp.path(),
+        &cfg_tc,
+        divergence::i18n::Lang::En,
+    );
+    let ra = infos.iter().find(|i| i.name == "scip-rust").unwrap();
+    assert!(
+        !ra.available,
+        "broken --version must not be marked available"
+    );
+    assert!(
+        ra.reason.contains("health check failed"),
+        "reason={}",
+        ra.reason
+    );
+}

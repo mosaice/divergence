@@ -112,10 +112,12 @@ sh scripts/ci.sh                    # 自动分级（fast/full/deep），本地�
 python3 scripts/gate.py --force deep  # 改到高风险路径/发版前手动跑满（含 bench smoke、自检）
 python3 scripts/self_check.py       # 改到被扫描路径时：基线外的新候选要么修代码，
                                     # 要么确认后在提交里说明并 --update-baseline
-# 若改动涉及 rust/、spec/ 或离线 .scip 夹具：
+# 若改动涉及 rust/、spec/、scripts/install.sh、scripts/e2e_acceptance.py 或离线 .scip 夹具：
 cargo fmt --manifest-path rust/Cargo.toml --check
 cargo clippy --manifest-path rust/Cargo.toml --all-targets --locked -- -D warnings
 cargo test --manifest-path rust/Cargo.toml --locked
+cargo build --release --manifest-path rust/Cargo.toml --locked
+python3 scripts/e2e_acceptance.py --bin ./rust/target/release/dv   # L2 真三索引器 8 场景验收（禁 --index 绕过）
 ```
 
 本地启用 hook：`git config core.hooksPath .githooks`（pre-commit 拦截 + pre-push 禁推 main；

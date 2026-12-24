@@ -346,3 +346,49 @@ fn provider_rejects_bad_timeout_and_url_and_truncates_large_error() {
     assert!(err.message.contains("gateway failed"));
     assert!(!err.message.contains("secret-key-123"));
 }
+
+#[test]
+fn judge_localhost_no_key_and_retries_429() {
+    let root = repo_root();
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = tmp.path().join("shop");
+    copy_dir(&root.join("examples/shop"), &repo);
+    let repo_s = repo.to_string_lossy().to_string();
+    let scip_s = repo.join("index.scip").to_string_lossy().to_string();
+
+    let (rc, _, err) = run_dv(&["scan", "--repo", &repo_s, "--index", &scip_s, "--quiet"]);
+    assert_eq!(rc, 0, "scan failed: {err}");
+
+    let (base, seen, th) = spawn_mock_server(vec![
+        (429, vec![], "rate limited".to_string()),
+        (
+            200,
+            vec![("Content-Type", "application/json".into())],
+            openai_body(&good_fork_json()),
+        ),
+    ]);
+    let (rc, out, err) = run_dv(&[
+        "--lang",
+        "en",
+        "judge",
+        "--repo",
+        &repo_s,
+        "--endpoint",
+        &base,
+        "--model",
+        "local-model",
+        "--retries",
+        "1",
+        "--json",
+    ]);
+    th.join().unwrap();
+    assert_eq!(
+        rc, 1,
+        "expected exit 1 (actionable fork), stdout={out} stderr={err}"
+    );
+    let j: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(j["ok"], 1);
+    assert_eq!(j["failed"], 0);
+    assert_eq!(j["has_action"], true);
+    assert_eq!(seen.lock().unwrap().len(), 2, "expected 429 retry");
+}

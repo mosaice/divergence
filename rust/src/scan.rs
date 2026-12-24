@@ -131,7 +131,7 @@ fn resolve_input_indexes(
     cfg: &Config,
     opts: &ScanOptions,
     index_dir: &Path,
-) -> Result<(Vec<PathBuf>, String, String), ScanError> {
+) -> Result<(Vec<PathBuf>, String, String, Vec<String>), ScanError> {
     if let Some(index) = &opts.index {
         if index.is_dir() {
             let paths = resolve_scip_paths(index).map_err(|e| ScanError::usage(e.to_string()))?;
@@ -141,7 +141,12 @@ fn resolve_input_indexes(
                     index.display()
                 )));
             }
-            return Ok((paths, "prebuilt".to_string(), "prebuilt".to_string()));
+            return Ok((
+                paths,
+                "prebuilt".to_string(),
+                "prebuilt".to_string(),
+                Vec::new(),
+            ));
         }
         if !index.is_file() {
             return Err(ScanError::usage(format!("索引不存在：{}", index.display())));
@@ -150,6 +155,7 @@ fn resolve_input_indexes(
             vec![index.clone()],
             "prebuilt".to_string(),
             "prebuilt".to_string(),
+            Vec::new(),
         ));
     }
     if opts.skip_index {
@@ -173,11 +179,11 @@ fn resolve_input_indexes(
             .and_then(serde_json::Value::as_str)
             .unwrap_or("")
             .to_string();
-        return Ok((paths, adapter, adapter_ver));
+        return Ok((paths, adapter, adapter_ver, Vec::new()));
     }
-    let names = adapters::resolve_names(&opts.repo, cfg, opts.adapter.as_deref())?;
-    let (meta, paths) = adapters::build_all(&opts.repo, index_dir, &names, cfg)?;
-    Ok((paths, meta.adapter, meta.adapter_version))
+    let resolved = adapters::resolve_adapters(&opts.repo, cfg, opts.adapter.as_deref())?;
+    let (meta, paths) = adapters::build_all(&opts.repo, index_dir, &resolved.names, cfg)?;
+    Ok((paths, meta.adapter, meta.adapter_version, resolved.warnings))
 }
 
 fn write_candidates(candidates_dir: &Path, candidates: &[Candidate]) -> Result<PathBuf, ScanError> {
@@ -443,7 +449,7 @@ pub fn run_scan(cfg: &Config, opts: &ScanOptions) -> Result<ScanSummary, ScanErr
         };
 
     let t_idx = Instant::now();
-    let (index_paths, adapter_label, adapter_version) =
+    let (index_paths, adapter_label, adapter_version, adapter_warnings) =
         resolve_input_indexes(cfg, opts, &index_dir)?;
     let index_ms = t_idx.elapsed().as_millis() as u64;
 
@@ -506,7 +512,7 @@ pub fn run_scan(cfg: &Config, opts: &ScanOptions) -> Result<ScanSummary, ScanErr
     )?;
     write_review_guide(&work_dir)?;
 
-    let mut warnings = Vec::new();
+    let mut warnings = adapter_warnings;
     if data.ndocs > 0 && data.units.is_empty() {
         warnings.push(format!(
             "indexed {} documents but kept 0 units (check index.include / index.exclude via `dv config show` or divergence.json)",

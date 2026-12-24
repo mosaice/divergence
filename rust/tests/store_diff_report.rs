@@ -446,3 +446,72 @@ fn redteam_regressions_settings_judge_and_cli() {
     });
     assert!(judge::validate(&bad, &members, 15).is_err());
 }
+
+#[test]
+fn non_git_repo_doctor_warns_and_git_commands_fail_cleanly() {
+    let root = repo_root();
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = tmp.path().join("shop");
+    copy_dir(&root.join("examples/shop"), &repo);
+    assert!(!repo.join(".git").exists());
+    let repo_s = repo.to_string_lossy().to_string();
+    let scip_s = repo.join("index.scip").to_string_lossy().to_string();
+
+    let empty_dir = tempfile::tempdir().unwrap();
+    let empty_s = empty_dir.path().to_string_lossy().to_string();
+    let (drc, dout, _) = run_dv(&["--lang", "en", "doctor", "--repo", &empty_s, "--json"]);
+    assert_eq!(drc, 0, "doctor should succeed in non-git dir: {dout}");
+    let dj: Value = serde_json::from_str(&dout).unwrap();
+    let repo_git = dj
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["name"] == "repo.git")
+        .unwrap();
+    assert!(
+        repo_git["ok"].is_null(),
+        "expected WARN (null), got: {repo_git}"
+    );
+
+    // On shop copy (TS files without tsconfig.json), doctor must flag missing tsconfig.json clearly
+    let (src_drc, src_dout, _) = run_dv(&["--lang", "en", "doctor", "--repo", &repo_s, "--json"]);
+    assert_eq!(
+        src_drc, 3,
+        "expected exit 3 on missing tsconfig.json: {src_dout}"
+    );
+    assert!(
+        src_dout.contains("tsconfig.json"),
+        "expected tsconfig.json hint in doctor output: {src_dout}"
+    );
+
+    let (scan_rc, _, scan_err) = run_dv(&[
+        "--lang", "en", "scan", "--repo", &repo_s, "--index", &scip_s, "--quiet",
+    ]);
+    assert_eq!(scan_rc, 0, "scan failed in non-git dir: {scan_err}");
+
+    let (src, _, serr) = run_dv(&["--lang", "en", "snapshot", "--repo", &repo_s]);
+    assert_eq!(src, 2);
+    assert!(
+        serr.to_ascii_lowercase().contains("not a git repository"),
+        "stderr={serr}"
+    );
+    assert!(
+        !serr.contains("--format=%H"),
+        "should not dump raw git format flags: {serr}"
+    );
+
+    let (rrc, _, rerr) = run_dv(&[
+        "--lang",
+        "en",
+        "report",
+        "--repo",
+        &repo_s,
+        "--changed",
+        "HEAD",
+    ]);
+    assert_eq!(rrc, 2);
+    assert!(
+        rerr.to_ascii_lowercase().contains("not a git repository"),
+        "stderr={rerr}"
+    );
+}

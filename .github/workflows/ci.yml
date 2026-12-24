@@ -31,6 +31,7 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       workbench: ${{ steps.detect.outputs.workbench }}
+      rust_e2e: ${{ steps.detect.outputs.rust_e2e }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -43,13 +44,61 @@ jobs:
         run: |
           if [ "$EVENT_NAME" != "pull_request" ]; then
             echo "workbench=true" >> "$GITHUB_OUTPUT"
+            echo "rust_e2e=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          if git diff --name-only "origin/${BASE_REF}...HEAD" | grep -qE '^(workbench/|spec/|fixtures/|scripts/|examples/self-check/|\.github/workflows/ci\.yml|AGENTS\.md|README|docs/)'; then
+          changed="$(git diff --name-only "origin/${BASE_REF}...HEAD")"
+          if printf '%s\n' "$changed" | grep -qE '^(workbench/|spec/|fixtures/|scripts/|examples/self-check/|\.github/workflows/ci\.yml|AGENTS\.md|README|docs/)'; then
             echo "workbench=true" >> "$GITHUB_OUTPUT"
           else
             echo "workbench=false" >> "$GITHUB_OUTPUT"
           fi
+          if printf '%s\n' "$changed" | grep -qE '^(rust/|spec/|fixtures/|scripts/install\.sh|scripts/e2e_acceptance\.py|\.github/workflows/ci\.yml)'; then
+            echo "rust_e2e=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "rust_e2e=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  e2e-real-indexers:
+    needs: changes
+    if: needs.changes.outputs.rust_e2e == 'true'
+    # L2 真实三索引器端到端验收（rust-analyzer + scip-python + scip-typescript，禁 --index 绕过）
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rust-analyzer
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install real SCIP indexers (scip-python + scip-typescript)
+        run: |
+          npm install -g pnpm@12.30.1
+          TC="$RUNNER_TEMP/tc"
+          mkdir -p "$TC/node"
+          printf '{"private":true}\n' > "$TC/node/package.json"
+          (cd "$TC/node" && pnpm add @sourcegraph/scip-python@0.6.8 @sourcegraph/scip-typescript@0.6.2)
+          echo "$TC/node/node_modules/.bin" >> "$GITHUB_PATH"
+      - name: Build release dv binary
+        run: cargo build --release --manifest-path rust/Cargo.toml --locked
+      - name: Package temp tarball and run L2 E2E acceptance suite
+        env:
+          DIVERGENCE_TOOLCHAIN: ${{ runner.temp }}/tc
+        run: |
+          STAGE="$RUNNER_TEMP/dv-stage"
+          DIST="$RUNNER_TEMP/dv-dist"
+          rm -rf "$STAGE" "$DIST"
+          mkdir -p "$STAGE" "$DIST"
+          cp ./rust/target/release/dv LICENSE README.md "$STAGE/"
+          tar -czf "$DIST/dv-x86_64-unknown-linux-gnu.tar.gz" -C "$STAGE" .
+          (cd "$DIST" && sha256sum dv-x86_64-unknown-linux-gnu.tar.gz > SHA256SUMS)
+          python3 scripts/e2e_acceptance.py --bin ./rust/target/release/dv --dist-dir "$DIST"
 
   gate:
     needs: changes

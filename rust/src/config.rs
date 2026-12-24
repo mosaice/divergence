@@ -80,6 +80,7 @@ impl Default for IndexConfig {
                 r"/venv/".to_string(),
                 r"/vendor/".to_string(),
                 r"/site/".to_string(),
+                r"^/fixtures/".to_string(),
                 r"(^|/)test_[^/]+\.py$".to_string(),
                 r"_test\.(py|go|rs)$".to_string(),
                 r"\.test-support\.".to_string(),

@@ -27,6 +27,7 @@ DEFAULTS = {
             r"\.test\.", r"\.spec\.", r"/__tests__/", r"/e2e/",
             r"\.generated\.", r"\.d\.ts$", r"/node_modules/", r"/dist/", r"/target/",
             r"/build/", r"/__pycache__/", r"/\.venv/", r"/venv/", r"/vendor/", r"/site/",
+            r"^/fixtures/",
             r"(^|/)test_[^/]+\.py$", r"_test\.(py|go|rs)$",
             r"\.test-support\.",
         ],

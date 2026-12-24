@@ -34,6 +34,7 @@ pub fn build(repo: &Path, out_dir: &Path, cfg: &Config) -> Result<AdapterMeta, A
         "--output".into(),
         out_scip.as_os_str().to_os_string(),
         format!("--project-name={project_name}").into(),
+        "--project-version=0.0.0".into(),
     ];
     run_tool(&bin, &args, &abs_repo, cfg, true)?;
     check_scip(&out_scip)?;
