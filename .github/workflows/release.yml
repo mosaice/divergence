@@ -144,7 +144,7 @@ jobs:
             SHOP="$(mktemp -d)/shop"
             tar -xzf "dist/dv-${TARGET}.tar.gz" -C "$EXT"
             "$EXT/$BIN" --version
-            "$EXT/$BIN" --lang en doctor --json >/dev/null
+            "$EXT/$BIN" --lang en doctor --repo "$EXT" --json >/dev/null
             cp -R examples/shop "$SHOP"
             "$EXT/$BIN" --lang en scan --repo "$SHOP" --index "$SHOP/index.scip" --quiet
             "$EXT/$BIN" --lang en report --repo "$SHOP" | grep -q "numeric_diff(0.08)"
@@ -168,7 +168,8 @@ jobs:
           Remove-Item -Recurse -Force $ext, $shop -ErrorAction SilentlyContinue
           Expand-Archive -Path "dist\dv-$env:TARGET.zip" -DestinationPath $ext -Force
           & "$ext\$env:BIN" --version
-          & "$ext\$env:BIN" --lang en doctor --json | Out-Null
+          & "$ext\$env:BIN" --lang en doctor --repo $ext --json | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "doctor failed with exit code $LASTEXITCODE" }
           Copy-Item -Recurse "examples\shop" $shop
           & "$ext\$env:BIN" --lang en scan --repo $shop --index "$shop\index.scip" --quiet
           $rep = & "$ext\$env:BIN" --lang en report --repo $shop
