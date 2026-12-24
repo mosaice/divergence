@@ -22,17 +22,17 @@ forks.json.gz   这期所有候选条目（含 AI 判断与人工结论）
  "commit": "<sha>", "commit_short": "933eaa169e",
  "branch": "main", "commit_date": "…", "commit_subject": "…",
  "scanned_commit": "<sha>", "forced": false,
- "adapter": "scip-typescript", "adapter_version": "…",
+ "adapter": "scip-typescript", "adapter_version": "…",  // 多适配器时规范排序，如 "scip-python+scip-rust"
  "algorithms": {
    "layers": [{"name": "samename", "version": 1, "params": {"min_files": 2}, "impl_sha": "…"},
-              {"name": "fieldset", "version": 5, "params": {"top": 2000, "…": "…"}, "impl_sha": "…"}],
-   "merge": {"name": "overlap", "version": 6,
+              {"name": "fieldset", "version": 7, "params": {"top": 2000, "…": "…"}, "impl_sha": "…"}],
+   "merge": {"name": "overlap", "version": 7,
              "params": {"cross_layer_overlap_min": 0.5, "max_members": 30}, "impl_sha": "…"}
  },
  "fingerprint": "61fefb81d13c",
  "bundle": {"context": 15, "member_lines": 120, "max_members": 16, "max_lines": 900,
             "types": true, "limit": 0},
- "index": {"include": ["src/"], "exclude": ["…"], "profile": "ts"},
+ "index": {"include": ["src/"], "exclude": ["…"], "profile": "auto"},
  "counts": {"要处理": 1, "未判断": 2}, "total": 3, "stale": 0,
  "created_at": "…",
  "judge": {"prompt_sha": "…", "models": ["…"], "prompt_shas": ["…"], "judged": 1}

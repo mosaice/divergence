@@ -70,7 +70,7 @@ cli ─┬─ pipeline ─┬─ adapters ── indexfile
 | `model.py` | 成员串 `文件:起-止:名字` 解析/格式化、稳定 `key`、重叠率、`cid` |
 | `layout.py` | `.divergence/` 下所有路径的唯一拼装处（含按 key 命名的材料包/判断路径、`eval/labels.jsonl`） |
 | `config.py` | `DEFAULTS` 唯一来源（**只含选择/口径/运营项，不含算法参数默认值**）、加载、`kept(path)`、`with_overrides` |
-| `jsonio.py` / `indexfile.py` / `langs.py` / `log.py` / `files.py` | JSON(L) 读写 / SCIP 读取（ijson 可选回退）/ 围栏语言 / stderr 日志 / 源码按行读取 |
+| `jsonio.py` / `indexfile.py` / `langs.py` / `log.py` / `files.py` | JSON(L) 读写 / SCIP 读取（ijson 可选回退，支持多文件流式读取与 `resolve_scip_paths` 越界校验）/ 围栏语言 / stderr 日志 / 源码按行读取 |
 | `dataset.py` | 算法输入：`Dataset(scip_json, kept, repo=None)`、`ListDataset(docs, kept, repo=None, sources=None)`（含只读源码行 `lines(path)`） |
 | `algorithms/__init__.py` | 版本化注册表：`name@version`、resolve、`impl_sha`、`describe` |
 | `algorithms/contract.py` | 输出格式合同：`normalize_group(s)`、`validate_candidate(s)` |
@@ -221,6 +221,7 @@ cli ─┬─ pipeline ─┬─ adapters ── indexfile
 | 离线 demo 全链路（scan → canned judge → 快照 → 报告）与示例 bench 基线 | `tests/test_demo.py` |
 | 字面量特征 / complete-link / 同文件配对 / merge 分层截断 / Jaccard / 分数归一化 / `name_sim` | `tests/test_algorithms.py`（`FieldsetV5Test`、`MergeV2Test`、`LiteralTokensTest`） |
 | AST 引擎双后端同构 / `ast_shape@1` / SCIP `is_implementation` / 严格 `numeric_diff` / 规则门控 | `tests/test_ast_engine.py`、`tests/test_algorithms.py`、`tests/test_pr_audit.py` |
+| Rust 语言支持（`scipdesc` / `RustProfile` / 词法 / `tree-sitter-rust`）与多语言 `auto` 混合仓 | `tests/test_rust_polyglot.py`、`tests/fixtures/tiny_rs/` |
 | bench 五种变异族（copy / rename / rename_fields / const_change / rename_fields_const） | `tests/test_bench.py`、`tests/test_demo.py` |
 | 真实标注评估（precision@k / 改判率分桶 / 堆积 / origin） | `tests/test_eval.py` |
 | 数据集骨架（提交级 AI/人类 trailer 分布 + labels 骨架 + 归因） | `tests/test_dataset_build.py` |

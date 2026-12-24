@@ -89,7 +89,7 @@ More: [design rationale & adoption guide](docs/guide.md) · [architecture](docs/
 
 ## Limitations
 
-- **TS/JS and Python supported**: `scip-typescript` (TS/JS) and `scip-python` (Python, verified in CI) are tested; any other SCIP indexer can be fed via `prebuilt` (`--index file.json`).
+- **TS/JS, Python, and Rust supported (`auto` polyglot detection)**: default `adapter.name = "auto"` and `index.profile = "auto"` detect `scip-typescript`, `scip-python`, and `scip-rust` (`rust-analyzer scip`, verified end-to-end on `tiny_rs`) from kept source files and merge multi-adapter indexes; any other SCIP indexer can be fed via `prebuilt` (`--index file.json`).
 - **Candidate generation is a queue, not truth**: `samename` misses renamed copies; `fieldset` misses rules without shared field/literal signals; thresholds (`top`, `max_group`, `cross_layer_overlap_min`, …) can trim low-score candidates. On 6 open-source repos, top-10 precision from independent agent double-annotation (not human double-blind) was 13/60 (21.67%); see [`docs/eval.md`](docs/eval.md).
 - **The AI judgement is advisory**: it can over-flag parallel implementations on negative-heavy samples; keep AI review in `shadow` mode and review high-confidence forks by hand.
 - **Demo runs from source checkout**: `dv demo` reads `examples/shop` and `examples/edge` from the repository checkout (use `pip install -e .`).

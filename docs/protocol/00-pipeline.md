@@ -11,7 +11,7 @@
 
 | # | 阶段 | 命令 | 输入 | 输出 |
 |---|---|---|---|---|
-| 1 | 索引 | `dv scan` | 被测仓库 | `10-index/scip.json` + `meta.json` |
+| 1 | 索引 | `dv scan` | 被测仓库 | `10-index/scip.json`（或多适配器 `<name>/scip.json`）+ `meta.json` |
 | 2 | 候选算法 | `dv scan` | 索引 + 参数 | 各算法诊断/附件进 `20-layers/<name>@<版本>/`；内存里的组 |
 | 3 | merge | `dv scan` | 各算法的组 | `30-candidates/candidates.jsonl` + `.tsv`；`20-layers/merge-<name>@<版本>/diagnostics.json` |
 | 4 | 材料包 | `dv scan` | 候选 + 源码 | `40-bundles/<key>.md` + `bundles.json` |
@@ -24,7 +24,7 @@
 ```
 <repo>/.divergence/
   work/
-    10-index/                    scip.json  meta.json
+    10-index/                    scip.json (或 <adapter>/scip.json)  meta.json
     20-layers/<name>@<版本>/      diagnostics.json (+ 可选 artifacts 文本)
     20-layers/merge-<name>@<版本>/ diagnostics.json
     30-candidates/               candidates.jsonl  candidates.tsv
@@ -47,17 +47,17 @@
 {
  "versions": {"candidates": 2, "bundle": 3, "judge": 2, "snapshot": 3},
  "repo": "...", "commit": "<sha>", "branch": "main",
- "adapter": "scip-typescript", "adapter_version": "…",
+ "adapter": "scip-typescript", "adapter_version": "…",  // 多适配器时规范排序，如 "scip-python+scip-rust"
  "algorithms": {
    "layers": [{"name": "samename", "version": 1, "params": {"min_files": 2}, "impl_sha": "…"},
-              {"name": "fieldset", "version": 6, "params": {"top": 2000, "…": "…"}, "impl_sha": "…"}],
+              {"name": "fieldset", "version": 7, "params": {"top": 2000, "…": "…"}, "impl_sha": "…"}],
    "merge": {"name": "overlap", "version": 7, "params": {"cross_layer_overlap_min": 0.5,
                                                           "max_members": 30}, "impl_sha": "…"}
  },
  "fingerprint": "61fefb81d13c",
  "bundle": {"context": 15, "member_lines": 120, "max_members": 16, "max_lines": 900,
             "types": true, "limit": 0},
- "index": {"include": ["src/", "scripts/"], "exclude": ["…"], "profile": "ts"},
+ "index": {"include": ["src/", "scripts/"], "exclude": ["…"], "profile": "auto"},
  "counts": {"candidates": 1, "bundles": 1},
  "timings": {"index_sec": 0.0, "layers_sec": {"samename@1": 0.0, "fieldset@7": 0.0},
              "merge_sec": 0.0, "bundles_sec": 0.0, "total_sec": 0.0},

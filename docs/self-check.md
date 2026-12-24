@@ -79,8 +79,8 @@ SCIP 统一的是**符号/引用语法**（描述符、range、roles），不是
 
 | 差异点 | 归属 | 说明 |
 |---|---|---|
-| 索引器 | `adapters/*` | `scip-typescript`（TS/JS）与 `scip-python`（Python）都产出同一 SCIP JSON；`prebuilt` 喂任何现成 JSON |
-| 类型声明识别 + 成员签名扫描 | `profiles.py` | `ts`（`interface/type/enum/class`，签名止于 `{`/`=>`/`;`）与 `py`（`class Name`，签名止于深度 0 的 `:`）；未知语言可 `bundle.types: false` |
+| 索引器 | `adapters/*` | `scip-typescript`（TS/JS）、`scip-python`（Python）、`scip-rust`（Rust）都产出同一 SCIP JSON（默认 `auto` 按口径内文件自动探测并支持多子索引）；`prebuilt` 喂任何现成 JSON |
+| 类型声明识别 + 成员签名扫描 | `profiles.py` | `ts` / `py` / `rs` 与默认 `auto`（按文件扩展名路由）；未知语言可 `bundle.types: false` |
 | 索引内容差异 | 上游 indexer | Python 类型节只在成员签名引用仓库类、或读到的字段能归属到类时出现；本仓库多数函数没有类型注解 → 类型节常为空是正常的（`tests/fixtures/tiny_py` 验证了 `class Row` 会被带入） |
 
 所以「Python 和 TS 产物差异」只在类型节内容的多少（取决于源码注解与 indexer 覆盖），
