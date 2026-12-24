@@ -1,0 +1,29 @@
+{
+  "adapter": {
+    "name": "auto"
+  },
+  "index": {
+    "profile": "auto",
+    "include": [
+      "src/",
+      "scripts/",
+      "rust/src/"
+    ],
+    "exclude": [
+      "\\.test\\.",
+      "\\.spec\\.",
+      "/__tests__/",
+      "/e2e/",
+      "\\.generated\\.",
+      "\\.d\\.ts$",
+      "/node_modules/",
+      "/dist/",
+      "/target/",
+      "\\.test-support\\.",
+      "/tests/",
+      "^/examples/",
+      "scripts/historical_bench.py",
+      "scripts/judge_calib.py"
+    ]
+  }
+}

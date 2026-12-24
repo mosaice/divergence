@@ -1,0 +1,226 @@
+name: release
+
+# Scheme A automated release (zero manual tagging):
+# Triggers on push to main (and manual workflow_dispatch).
+# Releases ONLY when ALL three hold:
+#   1) rust/Cargo.toml version == pyproject.toml version
+#   2) CHANGELOG.md contains an exact "## [vX.Y.Z]" heading
+#   3) remote tag vX.Y.Z does not exist yet
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    outputs:
+      should_release: ${{ steps.gate.outputs.should_release }}
+      version: ${{ steps.gate.outputs.version }}
+      tag: ${{ steps.gate.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+      - name: Evaluate release gate
+        id: gate
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import os
+          import re
+          import subprocess
+          import tomllib
+
+          with open("rust/Cargo.toml", "rb") as f:
+              cargo_ver = tomllib.load(f)["package"]["version"]
+          with open("pyproject.toml", "rb") as f:
+              py_ver = tomllib.load(f)["project"]["version"]
+
+          if cargo_ver != py_ver:
+              raise SystemExit(
+                  f"Version mismatch: rust/Cargo.toml={cargo_ver} vs pyproject.toml={py_ver}"
+              )
+          if not re.fullmatch(r"\d+\.\d+\.\d+", cargo_ver):
+              raise SystemExit(f"Invalid SemVer version: {cargo_ver}")
+
+          tag = f"v{cargo_ver}"
+          with open("CHANGELOG.md", encoding="utf-8") as f:
+              changelog = f.read()
+          has_heading = bool(
+              re.search(rf"^## \[{re.escape(tag)}\](?:\s|$)", changelog, re.MULTILINE)
+          )
+
+          remote_tag = subprocess.check_output(
+              ["git", "ls-remote", "--tags", "origin", f"refs/tags/{tag}"],
+              text=True,
+          ).strip()
+          tag_exists = bool(remote_tag)
+
+          should_release = has_heading and not tag_exists
+          print(
+              f"version={cargo_ver} tag={tag} has_changelog_heading={has_heading} "
+              f"tag_exists={tag_exists} should_release={should_release}"
+          )
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write(f"version={cargo_ver}\n")
+              out.write(f"tag={tag}\n")
+              out.write(f"should_release={'true' if should_release else 'false'}\n")
+          PY
+
+  build:
+    needs: check
+    if: needs.check.outputs.should_release == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: aarch64-apple-darwin
+            os: macos-14
+            archive: tar.gz
+            bin: dv
+          - target: x86_64-apple-darwin
+            os: macos-15-intel
+            archive: tar.gz
+            bin: dv
+          - target: x86_64-unknown-linux-gnu
+            os: ubuntu-22.04
+            archive: tar.gz
+            bin: dv
+          - target: aarch64-unknown-linux-gnu
+            os: ubuntu-24.04-arm
+            archive: tar.gz
+            bin: dv
+          - target: x86_64-pc-windows-msvc
+            os: windows-latest
+            archive: zip
+            bin: dv.exe
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+      - name: Run Rust tests
+        run: cargo test --manifest-path rust/Cargo.toml --locked
+      - name: Build release binary
+        run: cargo build --release --manifest-path rust/Cargo.toml --locked
+      - name: Smoke test and package (Unix)
+        if: runner.os != 'Windows'
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+          BIN: ${{ matrix.bin }}
+        run: |
+          BIN_PATH="./rust/target/release/${BIN}"
+          "$BIN_PATH" --version
+          "$BIN_PATH" --help >/dev/null
+          "$BIN_PATH" scan --help >/dev/null
+          mkdir -p stage dist
+          cp "$BIN_PATH" LICENSE README.md stage/
+          tar -czf "dist/dv-${TARGET}.tar.gz" -C stage .
+          ls -lh dist/
+      - name: Smoke test and package (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          TARGET: ${{ matrix.target }}
+          BIN: ${{ matrix.bin }}
+        run: |
+          $binPath = ".\rust\target\release\$env:BIN"
+          & $binPath --version
+          & $binPath --help | Out-Null
+          & $binPath scan --help | Out-Null
+          New-Item -ItemType Directory -Force -Path stage, dist | Out-Null
+          Copy-Item $binPath, LICENSE, README.md -Destination stage
+          Compress-Archive -Path stage\* -DestinationPath "dist\dv-$env:TARGET.zip" -Force
+          Get-ChildItem dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-${{ matrix.target }}
+          path: dist/*
+          if-no-files-found: error
+
+  publish:
+    needs: [check, build]
+    if: needs.check.outputs.should_release == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: dist-*
+          merge-multiple: true
+          path: release-assets
+      - name: Prepare assets and SHA256SUMS
+        shell: bash
+        run: |
+          cp scripts/install.sh release-assets/install.sh
+          for f in \
+            dv-aarch64-apple-darwin.tar.gz \
+            dv-x86_64-apple-darwin.tar.gz \
+            dv-x86_64-unknown-linux-gnu.tar.gz \
+            dv-aarch64-unknown-linux-gnu.tar.gz \
+            dv-x86_64-pc-windows-msvc.zip \
+            install.sh; do
+            test -f "release-assets/${f}" || { echo "Missing asset: ${f}"; exit 1; }
+          done
+          (cd release-assets && sha256sum dv-*.tar.gz dv-*.zip install.sh > SHA256SUMS && cat SHA256SUMS)
+      - name: Extract release notes from CHANGELOG.md
+        shell: bash
+        env:
+          TAG: ${{ needs.check.outputs.tag }}
+        run: |
+          python3 - <<'PY'
+          import os
+          import re
+
+          tag = os.environ["TAG"]
+          with open("CHANGELOG.md", encoding="utf-8") as f:
+              text = f.read()
+          pattern = re.compile(
+              rf"(^## \[{re.escape(tag)}\][^\n]*(?:\n|\Z).*?)(?=^## |\Z)",
+              re.MULTILINE | re.DOTALL,
+          )
+          m = pattern.search(text)
+          if not m:
+              raise SystemExit(f"Could not find section for [{tag}] in CHANGELOG.md")
+          notes = m.group(1).strip() + (
+              "\n\n---\n\n"
+              "### Install\n\n"
+              "```sh\n"
+              "curl -fsSL https://raw.githubusercontent.com/mosaice/divergence/main/scripts/install.sh | sh\n"
+              "```\n"
+          )
+          out_path = os.path.join(os.environ["RUNNER_TEMP"], "release-notes.md")
+          with open(out_path, "w", encoding="utf-8") as out:
+              out.write(notes)
+          print(f"Wrote release notes to {out_path}")
+          PY
+      - name: Create GitHub Release atomically
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.check.outputs.tag }}
+          TARGET_SHA: ${{ github.sha }}
+        run: |
+          existing="$(git ls-remote --tags origin "refs/tags/${TAG}")"
+          if [ -n "$existing" ]; then
+            echo "Tag ${TAG} already exists on origin; aborting publish."
+            exit 0
+          fi
+          gh release create "$TAG" release-assets/* \
+            --target "$TARGET_SHA" \
+            --title "$TAG" \
+            --notes-file "${RUNNER_TEMP}/release-notes.md"
