@@ -301,6 +301,31 @@ fn stale_ai_and_diff_comparability_checks() {
     assert_eq!(forks[0].state, "未判断");
     assert_eq!(forks[0].ai, json!({}));
 
+    // 写入 bundle_sha / prompt_sha 相同但 versions.judge 不符的旧判决 -> 同样必须判 stale
+    let vkey = cands[0].key.clone();
+    fs::write(
+        layout.verdict_path(&vkey).unwrap(),
+        serde_json::to_string(&json!({
+            "key": vkey,
+            "bundle_sha": "new-sha",
+            "prompt_sha": judge::prompt_sha(),
+            "versions": {"judge": 0},
+            "verdict": "fork",
+            "consistent": "no"
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    let (forks2, stale2) = store::build_forks(
+        &layout,
+        &cands,
+        &bundles,
+        &std::collections::BTreeMap::new(),
+    );
+    assert_eq!(stale2, 1);
+    assert!(forks2[0].stale);
+    assert_eq!(forks2[0].ai, json!({}));
+
     // 同版本但 impl_sha 不同必须判不可比
     let ma = json!({
         "versions": {"candidates": 2, "snapshot": 3},

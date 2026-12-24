@@ -10,7 +10,7 @@ use serde::Serialize;
 
 static NUM_RE: OnceLock<Option<Regex>> = OnceLock::new();
 
-use crate::algo::{ast_shape, fieldset, samename, Group};
+use crate::algo::{ast_shape, fieldset, round4, samename, Group};
 use crate::ast_engine::AstCache;
 use crate::config::Config;
 use crate::dataset::{Dataset, FileId, SamenameEntry, SymId, Unit, UnitId};
@@ -87,10 +87,6 @@ pub struct BenchReport {
     pub recall: BTreeMap<String, RecallSummary>,
     pub cost: BTreeMap<String, CostSummary>,
     pub labels: LabelsSummary,
-}
-
-fn round4(v: f64) -> f64 {
-    ((v * 10_000.0).round()) / 10_000.0
 }
 
 fn mutate_number_in_span(lines: &[String], start0: usize, end0: usize) -> Vec<String> {
@@ -280,12 +276,7 @@ fn summarize_labels(repo: &Path) -> LabelsSummary {
                 stale_ignored += 1;
                 continue;
             };
-            let ok = raw.get("key").and_then(serde_json::Value::as_str) == Some(stem)
-                && raw.get("bundle_sha").and_then(serde_json::Value::as_str)
-                    == Some(expected_sha.as_str())
-                && raw.get("prompt_sha").and_then(serde_json::Value::as_str)
-                    == Some(crate::judge::prompt_sha());
-            if ok {
+            if store::is_verdict_fresh(&raw, stem, expected_sha) {
                 fresh_matched += 1;
             } else {
                 stale_ignored += 1;

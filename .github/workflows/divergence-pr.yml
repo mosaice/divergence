@@ -12,6 +12,7 @@ on:
       - "spec/**"
       - "scripts/**"
       - "examples/self-check/polyglot.json"
+      - "examples/self-check/feedback.jsonl"
       - ".github/workflows/divergence-pr.yml"
 
 permissions:

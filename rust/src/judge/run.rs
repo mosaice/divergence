@@ -96,15 +96,7 @@ fn is_cached_fresh(layout: &Layout, key: &str, bundle_sha: &str) -> bool {
     let Ok(raw) = store::read_json_value(&vpath) else {
         return false;
     };
-    let want_ver = u64::from(protocol::spec().versions.judge);
-    raw.get("key").and_then(Value::as_str) == Some(key)
-        && raw.get("bundle_sha").and_then(Value::as_str) == Some(bundle_sha)
-        && raw.get("prompt_sha").and_then(Value::as_str) == Some(prompt_sha())
-        && raw
-            .get("versions")
-            .and_then(|v| v.get("judge"))
-            .and_then(Value::as_u64)
-            == Some(want_ver)
+    store::is_verdict_fresh(&raw, key, bundle_sha)
 }
 
 fn is_human_resolved(feedback: &BTreeMap<String, Value>, key: &str) -> bool {
