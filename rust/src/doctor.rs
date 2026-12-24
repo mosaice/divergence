@@ -19,6 +19,21 @@ pub struct CheckRow {
     pub detail: String,
 }
 
+pub fn install_hint(adapter_name: &str) -> Option<&'static str> {
+    match adapter_name {
+        "scip-rust" => {
+            Some("安装：rustup component add rust-analyzer（或用 dv scan --index <file.scip> 直接传入已有索引）")
+        }
+        "scip-python" => {
+            Some("安装：pnpm add -g @sourcegraph/scip-python 或 npm i -g @sourcegraph/scip-python（或 --index <file.scip>）")
+        }
+        "scip-typescript" => {
+            Some("安装：pnpm add -g @sourcegraph/scip-typescript 或 npm i -g @sourcegraph/scip-typescript（或 --index <file.scip>）")
+        }
+        _ => None,
+    }
+}
+
 fn check_git() -> CheckRow {
     match Command::new("git").arg("--version").output() {
         Ok(out) if out.status.success() => {
@@ -104,14 +119,17 @@ pub fn run(repo: &Path, cfg: &Config) -> Vec<CheckRow> {
                     if !names.iter().any(|n| n == info.name) {
                         continue;
                     }
+                    let detail = if info.available {
+                        info.version
+                    } else if let Some(hint) = install_hint(info.name) {
+                        format!("{} | {hint}", info.reason)
+                    } else {
+                        info.reason
+                    };
                     rows.push(CheckRow {
                         name: format!("adapter.{}", info.name),
                         ok: Some(info.available),
-                        detail: if info.available {
-                            info.version
-                        } else {
-                            info.reason
-                        },
+                        detail,
                     });
                 }
             }
@@ -144,4 +162,19 @@ pub fn render_text(rows: &[CheckRow]) -> String {
         lines.push(format!("[{tag}] {:<24} {}", r.name, r.detail));
     }
     lines.join("\n") + "\n"
+}
+
+#[cfg(test)]
+mod tests {
+    use super::install_hint;
+
+    #[test]
+    fn install_hint_covers_known_adapters() {
+        assert!(install_hint("scip-rust").is_some_and(|s| s.contains("rust-analyzer")));
+        assert!(install_hint("scip-python").is_some_and(|s| s.contains("@sourcegraph/scip-python")));
+        assert!(install_hint("scip-typescript")
+            .is_some_and(|s| s.contains("@sourcegraph/scip-typescript")));
+        assert!(install_hint("prebuilt").is_none());
+        assert!(install_hint("unknown").is_none());
+    }
 }

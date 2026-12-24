@@ -5,6 +5,11 @@ edition = "2021"
 rust-version = "1.80"
 description = "找出同一条业务规则被多处各写一份的代码（Rust 单二进制主干实现）"
 license = "MIT"
+repository = "https://github.com/mosaice/divergence"
+homepage = "https://mosaice.github.io/divergence/"
+readme = "../README.md"
+keywords = ["static-analysis", "scip", "tree-sitter", "code-review", "cli"]
+categories = ["command-line-utilities", "development-tools"]
 
 [lib]
 name = "divergence"

@@ -18,7 +18,7 @@
 4. **演进优先、不背兼容包袱**：数据带命名版本（`protocol.VERSIONS`），算法带行为版本
    与实现指纹；不写旧格式迁移代码、不保留旧算法实现，结构/行为变了就升版本、旧数据不再混算。
 5. **可复核**：任何结论都能追到「哪份材料包（`bundle_sha`）+ 哪个算法@版本 + 哪个模型/哪个人」。
-6. **Rust 单二进制主干 + Python 验证台**：主干交付为 **Rust 单二进制 `dv`**（`rust/`，静态编译 `tree-sitter`、原生流式二进制 `.scip` 解码、内置 `auto` 适配器）；Python（`src/divergence/`）同仓保留为算法快速验证台，复用同一二进制 `index.scip` 协议，不再背负「零必需依赖」交付包袱。**对 agent 友好**：单一来源、显式入口、可执行约束。
+6. **Rust 单二进制主干 + Python 验证台**：主干交付为 **Rust 单二进制 `dv`**（`rust/`，静态编译 `tree-sitter`、原生流式二进制 `.scip` 解码、内置 `auto` 适配器、完整 `scan`/`judge`/`verdict`/`snapshot`/`diff`/`report`/`config`/`layers`/`adapters`/`doctor`/`eval`/`bench` CLI 与子命令 `--help`；分发版不含 `demo`）；Python（`src/divergence/`）同仓保留为算法快速验证台，复用同一二进制 `index.scip` 协议，不再背负「零必需依赖」交付包袱。文档站由 `mkdocs.yml` 单源复用 `docs/*.md` 生成。**对 agent 友好**：单一来源、显式入口、可执行约束。
 
 ## 2. 分层（事实，也是规定）
 

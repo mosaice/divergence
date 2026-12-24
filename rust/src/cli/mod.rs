@@ -1,3 +1,4 @@
+pub mod help;
 pub mod judge;
 pub mod ledger;
 pub mod report;
@@ -64,10 +65,11 @@ pub fn usage() {
   dv adapters [--repo <dir>] [--config <file>] [--json]
   dv doctor [--repo <dir>] [--config <file>] [--json]
   dv eval [--repo <dir>] [--config <file>] [--snapshot <name>] [--labels <path>] [--second-labels <path>] [--json]
-  dv demo [--examples <dir>] [--keep <dir>]
   dv bench [--repo <dir>] [--config <file>] [--index <path.scip>] [--layers <l1,l2>] [--clones <N>] [--seed <N>] [--out <file>] [--json]
   dv --version
-  dv --help",
+  dv --help
+
+提示：运行 `dv <命令> --help` 查看各子命令的详细参数与示例。",
         env!("CARGO_PKG_VERSION")
     );
 }

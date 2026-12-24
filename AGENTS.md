@@ -38,7 +38,10 @@ Python 算法验证台（`src/divergence/`）：
 
 Rust 单二进制主干（`rust/src/`）：
 - L0 内核：`protocol langs scipdesc model pathutil config layout indexfile`
-- 引擎与适配器：`dataset ast_engine algo/{samename,fieldset,ast_shape,overlap} profiles typedecl bundle adapters/* scan main`
+- 引擎与适配器：`dataset ast_engine algo/{samename,fieldset,ast_shape,overlap} profiles typedecl bundle adapters/* scan`
+- 阶段、工具与 CLI：`settings judge store diff render doctor eval bench cli/{mod,help,scan,judge,ledger,report,tools} main`（分发版不带 `demo`，各子命令支持 `--help`）
+
+静态文档站：根目录 `mkdocs.yml` + `docs/`（FastAPI 风格 `mkdocs-material`，单源复用 `docs/*.md`）。
 
 ## 入口速查（只改这里）
 
