@@ -7,6 +7,7 @@ use std::path::Path;
 use serde::Serialize;
 use serde_json::Value;
 
+use crate::i18n::Lang;
 use crate::protocol;
 use crate::store::Fork;
 
@@ -296,11 +297,18 @@ pub fn evaluate(
     }
 }
 
-pub fn render_text(rep: &EvalReport) -> String {
-    let mut lines = vec![format!(
-        "评估快照 {}（候选 {}，已标注 {}，待复核堆积 {}，stale {}）",
-        rep.snapshot, rep.total_candidates, rep.labeled, rep.pending_backlog, rep.stale
-    )];
+pub fn render_text_lang(rep: &EvalReport, lang: Lang) -> String {
+    let mut lines = vec![if lang.is_zh() {
+        format!(
+            "评估快照 {}（候选 {}，已标注 {}，待复核堆积 {}，stale {}）",
+            rep.snapshot, rep.total_candidates, rep.labeled, rep.pending_backlog, rep.stale
+        )
+    } else {
+        format!(
+            "Eval snapshot {} (candidates {}, labeled {}, backlog {}, stale {})",
+            rep.snapshot, rep.total_candidates, rep.labeled, rep.pending_backlog, rep.stale
+        )
+    }];
     for p in &rep.precision_at {
         let p_str = p
             .precision
@@ -308,20 +316,38 @@ pub fn render_text(rep: &EvalReport) -> String {
         let s_str = p
             .precision_strict
             .map_or("-".to_string(), |v| format!("{:.2}%", v * 100.0));
-        lines.push(format!(
-            "  precision@{:<2}: {p_str}（{}/{} 已标，严格下界 {s_str}）",
-            p.k, p.positive, p.labeled
-        ));
+        lines.push(if lang.is_zh() {
+            format!(
+                "  precision@{:<2}: {p_str}（{}/{} 已标，严格下界 {s_str}）",
+                p.k, p.positive, p.labeled
+            )
+        } else {
+            format!(
+                "  precision@{:<2}: {p_str} ({}/{} labeled, strict lower bound {s_str})",
+                p.k, p.positive, p.labeled
+            )
+        });
     }
     if let Some(ag) = &rep.agreement {
         let rate = ag
             .rate
             .map_or("-".to_string(), |v| format!("{:.2}%", v * 100.0));
         let kappa = ag.kappa.map_or("-".to_string(), |v| format!("{v:.4}"));
-        lines.push(format!(
-            "  标注一致性: {rate}（{}/{}，kappa={kappa}）",
-            ag.agree, ag.pairs
-        ));
+        lines.push(if lang.is_zh() {
+            format!(
+                "  标注一致性: {rate}（{}/{}，kappa={kappa}）",
+                ag.agree, ag.pairs
+            )
+        } else {
+            format!(
+                "  agreement: {rate} ({}/{}, kappa={kappa})",
+                ag.agree, ag.pairs
+            )
+        });
     }
     lines.join("\n") + "\n"
+}
+
+pub fn render_text(rep: &EvalReport) -> String {
+    render_text_lang(rep, Lang::Zh)
 }

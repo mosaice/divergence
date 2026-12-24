@@ -8,7 +8,7 @@ Repository architecture, CLI polish, and bilingual product documentation release
 
 ### Added
 
-- **Bilingual CLI (`--lang en|zh`, `DV_LANG`, locale auto-detect)**: English and Simplified Chinese output across usage, all 12 subcommands, `dv doctor`, `dv report`, and error messages.
+- **Bilingual CLI (`--lang en|zh`, `DV_LANG`, locale auto-detect)**: English and Simplified Chinese output across `--help`, all 12 subcommands' outputs, `dv doctor`, and `dv report`.
 - **Bilingual product documentation site**: rebuilt with `mkdocs-material` + `mkdocs-static-i18n` (`/` in English, `/zh/` in Simplified Chinese) featuring real terminal outputs, complete CLI & `divergence.json` references, copy-paste GitHub Actions PR Audit guide, Troubleshooting, and honest Benchmarks & Limitations.
 - **Strict config validation**: `#[serde(deny_unknown_fields)]` across all `divergence.json` structs fails fast on typos (exit code `2`).
 - **Rust architecture guardrails**: added `rust/tests/architecture.rs` enforcing zero reverse dependency on `workbench/`, network isolation, `.divergence` path isolation, and CLI-only stdout/exit; upgraded crate lints to `#![deny(clippy::unwrap_used, clippy::expect_used, clippy::print_stdout, clippy::print_stderr)]`.

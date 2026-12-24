@@ -21,9 +21,15 @@ fn sorted_forks(forks: &[Fork]) -> Vec<&Fork> {
     out.sort_by(|a, b| {
         state_rank(&a.state)
             .cmp(&state_rank(&b.state))
+            .then_with(|| scan_priority(a).cmp(&scan_priority(b)))
+            .then_with(|| b.score.total_cmp(&a.score))
             .then_with(|| a.key.cmp(&b.key))
     });
     out
+}
+
+pub fn display_state(state: &str, lang: Lang) -> &str {
+    state_label(state, lang)
 }
 
 fn escape_md_cell(text: &str) -> String {
@@ -127,7 +133,12 @@ pub fn render_text_lang(snapshot_meta: &Value, forks: &[Fork], lang: Lang) -> St
             } else {
                 title
             };
-            lines.push(format!("  - [{lbl}] {label}  {}", f.key));
+            let signals = signal_only_badges(f, lang);
+            if signals.is_empty() {
+                lines.push(format!("  - [{lbl}] {label}  {}", f.key));
+            } else {
+                lines.push(format!("  - [{lbl}] {label}  [{}]  {}", signals, f.key));
+            }
             if let Some(impact) = f.ai.get("impact").and_then(Value::as_str) {
                 if !impact.is_empty() {
                     lines.push(format!("      impact: {impact}"));
@@ -189,11 +200,18 @@ pub fn render_md_lang(snapshot_meta: &Value, forks: &[Fork], lang: Lang) -> Stri
                 .map(|m| escape_md_cell(m))
                 .collect::<Vec<_>>()
                 .join("<br>");
+            let layers_base = f.layers.join(", ");
+            let signals = signal_only_badges(f, lang);
+            let layers_cell = if signals.is_empty() {
+                escape_md_cell(&layers_base)
+            } else {
+                escape_md_cell(&format!("{layers_base} ({signals})"))
+            };
             lines.push(format!(
                 "| `{}` | {} | {} | {} |",
                 f.key,
                 escape_md_cell(summary),
-                escape_md_cell(&f.layers.join(", ")),
+                layers_cell,
                 members
             ));
         }
@@ -227,13 +245,20 @@ fn scan_priority(f: &Fork) -> (usize, usize) {
     (bucket, pc_pen)
 }
 
-fn format_signal_badges_lang(f: &Fork, lang: Lang) -> String {
+fn signal_only_badges(f: &Fork, lang: Lang) -> String {
     let mut tags = Vec::new();
     if f.extra.numeric_diff == Some(true) {
         if f.extra.diff_numbers.is_empty() {
             tags.push("numeric_diff".to_string());
         } else {
-            tags.push(format!("numeric_diff({})", f.extra.diff_numbers.join(", ")));
+            let shown: Vec<&str> = f
+                .extra
+                .diff_numbers
+                .iter()
+                .take(4)
+                .map(String::as_str)
+                .collect();
+            tags.push(format!("numeric_diff({})", shown.join(", ")));
         }
     }
     if let Some(skel) = f.extra.ast_skel_sim {
@@ -248,10 +273,15 @@ fn format_signal_badges_lang(f: &Fork, lang: Lang) -> String {
                 .to_string(),
         );
     }
-    if tags.is_empty() {
+    tags.join(" · ")
+}
+
+fn format_signal_badges_lang(f: &Fork, lang: Lang) -> String {
+    let sig = signal_only_badges(f, lang);
+    if sig.is_empty() {
         f.layers.join(", ")
     } else {
-        tags.join(" · ")
+        sig
     }
 }
 
@@ -332,11 +362,19 @@ fn render_pr_md_scan_only(forks: &[Fork], lang: Lang) -> String {
     }
     lines.push(
         lang.pick(
-            "<details><summary>Human confirmation command</summary>\n",
-            "<details><summary>人工确认命令</summary>\n",
+            "<details><summary>How to review (human or Coding Agent)</summary>\n",
+            "<details><summary>如何复核（人或 Coding Agent）</summary>\n",
         )
         .to_string(),
     );
+    lines.push(
+        lang.pick(
+            "Download `REVIEW.md` and `40-bundles/<key>.md` from this run's artifact (or run `dv scan && dv report --changed origin/<base>` locally) and evaluate under `REVIEW.md`.",
+            "从本轮 CI artifact 下载 `REVIEW.md` 与 `40-bundles/<key>.md`（或本地执行 `dv scan && dv report --changed origin/<base>`），按 `REVIEW.md` 规则复核。",
+        )
+        .to_string(),
+    );
+    lines.push(String::new());
     lines.push("```bash".to_string());
     lines.push(
         lang.pick(
@@ -531,5 +569,70 @@ mod tests {
         assert!(en_pr.contains("## divergence PR audit"));
         assert!(en_pr.contains("### action (1)"));
         assert!(!en_pr.contains("要处理"));
+    }
+
+    #[test]
+    fn report_formats_share_priority_ranking_and_signals() {
+        let meta = json!({"name": "work"});
+        // Deliberately invert hex keys so key-order sorting would put the lowest-priority item first.
+        let mut high = sample_fork();
+        high.key = "ffff000000000003".to_string();
+        high.state = "未判断".to_string();
+        high.ai = json!({});
+        high.score = 0.80;
+        high.extra.numeric_diff = Some(true);
+        high.extra.diff_numbers = vec!["1", "2", "3", "4", "5"]
+            .into_iter()
+            .map(String::from)
+            .collect();
+
+        let mut mid = sample_fork();
+        mid.key = "aaaa000000000002".to_string();
+        mid.state = "未判断".to_string();
+        mid.ai = json!({});
+        mid.layers = vec!["samename".to_string()];
+        mid.score = 0.70;
+
+        let mut low = sample_fork();
+        low.key = "0000000000000001".to_string();
+        low.state = "未判断".to_string();
+        low.ai = json!({});
+        low.score = 0.99;
+        low.extra.producer_consumer = Some(true);
+
+        let forks = vec![low, mid, high];
+        for rendered in [
+            render_text_lang(&meta, &forks, Lang::En),
+            render_md_lang(&meta, &forks, Lang::En),
+            super::render_pr_md_lang(&forks, Lang::En),
+        ] {
+            let p_high = rendered.find("ffff000000000003").unwrap_or(usize::MAX);
+            let p_mid = rendered.find("aaaa000000000002").unwrap_or(usize::MAX);
+            let p_low = rendered.find("0000000000000001").unwrap_or(usize::MAX);
+            assert!(
+                p_high < p_mid && p_mid < p_low,
+                "wrong rank order in:\n{rendered}"
+            );
+            assert!(
+                rendered.contains("numeric_diff(1, 2, 3, 4)"),
+                "diff_numbers must cap at 4 in:\n{rendered}"
+            );
+            assert!(
+                !rendered.contains("numeric_diff(1, 2, 3, 4, 5)"),
+                "diff_numbers leaked 5th number in:\n{rendered}"
+            );
+            assert!(
+                rendered.contains("producer_consumer"),
+                "missing producer_consumer signal in:\n{rendered}"
+            );
+        }
+
+        let pr_en = super::render_pr_md_lang(&forks, Lang::En);
+        assert!(pr_en.contains("REVIEW.md"), "pr_en: {pr_en}");
+        assert!(pr_en.contains("40-bundles/<key>.md"), "pr_en: {pr_en}");
+        assert!(
+            !pr_en.contains("/Users/"),
+            "pr_en leaked host path: {pr_en}"
+        );
     }
 }

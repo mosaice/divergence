@@ -42,17 +42,17 @@ fn main() -> ExitCode {
             }
         }
         Some("scan") => cli::scan::cmd_scan(&args[1..], lang),
-        Some("judge") => cli::judge::cmd_judge(&args[1..]),
+        Some("judge") => cli::judge::cmd_judge(&args[1..], lang),
         Some("config") => cli::scan::cmd_config(&args[1..], lang),
         Some("layers") => cli::scan::cmd_layers(&args[1..], lang),
         Some("adapters") => cli::scan::cmd_adapters(&args[1..], lang),
         Some("verdict") => cli::ledger::cmd_verdict(&args[1..], lang),
         Some("snapshot") => cli::ledger::cmd_snapshot(&args[1..], lang),
-        Some("diff") => cli::report::cmd_diff(&args[1..]),
+        Some("diff") => cli::report::cmd_diff(&args[1..], lang),
         Some("report") => cli::report::cmd_report(&args[1..], lang),
         Some("doctor") => cli::tools::cmd_doctor(&args[1..], lang),
-        Some("eval") => cli::tools::cmd_eval(&args[1..]),
-        Some("bench") => cli::tools::cmd_bench(&args[1..]),
+        Some("eval") => cli::tools::cmd_eval(&args[1..], lang),
+        Some("bench") => cli::tools::cmd_bench(&args[1..], lang),
         Some(other) => {
             eprintln!(
                 "{}",

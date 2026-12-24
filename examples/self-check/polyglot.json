@@ -6,7 +6,6 @@
     "profile": "auto",
     "include": [
       "rust/src/",
-      "workbench/src/",
       "scripts/"
     ],
     "exclude": [

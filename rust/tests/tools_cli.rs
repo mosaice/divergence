@@ -285,3 +285,126 @@ fn bench_evaluates_shop_variants_without_writing_workdir() {
     assert_eq!(rep["recall"]["fieldset@7"]["by_variant"]["rename"], 1.0);
     assert!(!shop.join(".divergence").exists());
 }
+
+fn assert_no_cjk(label: &str, text: &str) {
+    assert!(
+        !text.chars().any(|c| ('\u{4E00}'..='\u{9FFF}').contains(&c)),
+        "{label} leaked CJK characters in --lang en mode:\n{text}"
+    );
+}
+
+#[test]
+fn all_subcommands_lang_en_have_zero_cjk_leaks() {
+    let root = repo_root();
+    let tmp = tempfile::tempdir().unwrap();
+    let shop = tmp.path().join("shop");
+    copy_dir(&root.join("examples/shop"), &shop);
+    git_init_commit(&shop);
+    let shop_s = shop.to_string_lossy().to_string();
+    let idx_s = shop.join("index.scip").to_string_lossy().to_string();
+
+    for (label, args) in [
+        ("help", vec!["--lang", "en", "--help"]),
+        ("layers", vec!["--lang", "en", "layers"]),
+        (
+            "adapters",
+            vec!["--lang", "en", "adapters", "--repo", &shop_s],
+        ),
+        (
+            "config",
+            vec!["--lang", "en", "config", "show", "--repo", &shop_s],
+        ),
+        ("doctor", vec!["--lang", "en", "doctor", "--repo", &shop_s]),
+        (
+            "scan",
+            vec!["--lang", "en", "scan", "--repo", &shop_s, "--index", &idx_s],
+        ),
+        (
+            "report-text",
+            vec!["--lang", "en", "report", "--repo", &shop_s],
+        ),
+        (
+            "report-md",
+            vec![
+                "--lang", "en", "report", "--repo", &shop_s, "--format", "md",
+            ],
+        ),
+        (
+            "report-pr-md",
+            vec![
+                "--lang", "en", "report", "--repo", &shop_s, "--format", "pr-md",
+            ],
+        ),
+        (
+            "judge-dry-run",
+            vec!["--lang", "en", "judge", "--repo", &shop_s, "--dry-run"],
+        ),
+        (
+            "bench",
+            vec![
+                "--lang", "en", "bench", "--repo", &shop_s, "--index", &idx_s, "--clones", "1",
+                "--seed", "0",
+            ],
+        ),
+    ] {
+        let (rc, out, err) = run_dv(&args);
+        assert_eq!(rc, 0, "{label} stderr: {err}\nstdout: {out}");
+        assert_no_cjk(label, &out);
+    }
+
+    let (rc, snap_a_out, err) = run_dv(&["--lang", "en", "snapshot", "--repo", &shop_s]);
+    assert_eq!(rc, 0, "snapshot stderr: {err}");
+    assert_no_cjk("snapshot", &snap_a_out);
+    let snap_a = snap_a_out.split_whitespace().nth(2).unwrap().to_string();
+
+    let (rc, verdict_out, err) = run_dv(&[
+        "--lang",
+        "en",
+        "verdict",
+        "--repo",
+        &shop_s,
+        "66e3d6b2744b15fd",
+        "--verdict",
+        "fork",
+        "--consistent",
+        "no",
+        "--note",
+        "test",
+    ]);
+    assert_eq!(rc, 0, "verdict stderr: {err}");
+    assert_no_cjk("verdict", &verdict_out);
+
+    let (rc, snap_b_out, err) = run_dv(&["--lang", "en", "snapshot", "--repo", &shop_s, "--force"]);
+    assert_eq!(rc, 0, "snapshot b stderr: {err}");
+    assert_no_cjk("snapshot-b", &snap_b_out);
+    let snap_b = snap_b_out.split_whitespace().nth(2).unwrap().to_string();
+
+    for fmt in ["text", "md"] {
+        let (rc, diff_out, err) = run_dv(&[
+            "--lang", "en", "diff", "--repo", &shop_s, &snap_a, &snap_b, "--format", fmt,
+        ]);
+        assert!(rc == 0 || rc == 1, "diff {fmt} rc={rc} stderr: {err}");
+        assert_no_cjk(&format!("diff-{fmt}"), &diff_out);
+    }
+
+    let labels = tmp.path().join("labels.jsonl");
+    fs::write(
+        &labels,
+        r#"{"key":"66e3d6b2744b15fd","label":"inconsistent"}"#,
+    )
+    .unwrap();
+    let labels_s = labels.to_string_lossy().to_string();
+    let (rc, eval_out, err) = run_dv(&[
+        "--lang",
+        "en",
+        "eval",
+        "--repo",
+        &shop_s,
+        "--snapshot",
+        &snap_b,
+        "--labels",
+        &labels_s,
+    ]);
+    assert_eq!(rc, 0, "eval stderr: {err}");
+    assert_no_cjk("eval", &eval_out);
+}

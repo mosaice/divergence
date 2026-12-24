@@ -7,8 +7,10 @@ use regex::Regex;
 use serde::Serialize;
 use serde_json::Value;
 
+use crate::i18n::Lang;
 use crate::model::{member_key, overlap_ratio, parse_member, MemberKey};
 use crate::protocol;
+use crate::render;
 use crate::store::Fork;
 
 pub const DEFAULT_MATCH_OVERLAP_MIN: f64 = 0.5;
@@ -468,80 +470,142 @@ pub fn annotate_baseline(forks: &mut [Fork], baseline: &[Fork], match_overlap_mi
     }
 }
 
-pub fn render_diff_text(report: &DiffReport) -> String {
+pub fn render_diff_text_lang(report: &DiffReport, lang: Lang) -> String {
     let mut lines = Vec::new();
-    lines.push(format!(
-        "对比 {} → {}（match_overlap_min={:.2}）",
-        report.a, report.b, report.match_overlap_min
-    ));
+    lines.push(if lang.is_zh() {
+        format!(
+            "对比 {} → {}（match_overlap_min={:.2}）",
+            report.a, report.b, report.match_overlap_min
+        )
+    } else {
+        format!(
+            "Diff {} -> {} (match_overlap_min={:.2})",
+            report.a, report.b, report.match_overlap_min
+        )
+    });
     if !report.comparable {
-        lines.push("口径不可比：".to_string());
+        lines.push(lang.pick("Not comparable:", "口径不可比：").to_string());
         for r in &report.reasons {
             lines.push(format!("  ! {r}"));
         }
     }
     for w in &report.warnings {
-        lines.push(format!("  提示：{w}"));
+        lines.push(format!("  {}{w}", lang.pick("note: ", "提示：")));
     }
     let d = &report.diff;
-    lines.push(format!(
-        "新增 {} · 消失 {} · 状态变化 {} · 成员变化 {} · 未变 {}",
-        d.new.len(),
-        d.vanished.len(),
-        d.transitioned.len(),
-        d.changed.len(),
-        d.unchanged.len()
-    ));
-    for (label, items) in [
-        ("新增", &d.new),
-        ("状态变化", &d.transitioned),
-        ("成员变化", &d.changed),
-        ("消失", &d.vanished),
+    lines.push(if lang.is_zh() {
+        format!(
+            "新增 {} · 消失 {} · 状态变化 {} · 成员变化 {} · 未变 {}",
+            d.new.len(),
+            d.vanished.len(),
+            d.transitioned.len(),
+            d.changed.len(),
+            d.unchanged.len()
+        )
+    } else {
+        format!(
+            "new {} · vanished {} · transitioned {} · changed {} · unchanged {}",
+            d.new.len(),
+            d.vanished.len(),
+            d.transitioned.len(),
+            d.changed.len(),
+            d.unchanged.len()
+        )
+    });
+    for (label_en, label_zh, items) in [
+        ("new", "新增", &d.new),
+        ("transitioned", "状态变化", &d.transitioned),
+        ("changed", "成员变化", &d.changed),
+        ("vanished", "消失", &d.vanished),
     ] {
         if items.is_empty() {
             continue;
         }
-        lines.push(format!("\n## {label}（{}）", items.len()));
+        lines.push(if lang.is_zh() {
+            format!("\n## {label_zh}（{}）", items.len())
+        } else {
+            format!("\n## {label_en} ({})", items.len())
+        });
         for it in items {
             let extra = it
                 .from_state
                 .as_deref()
-                .map(|s| format!("（原 {s}）"))
+                .map(|s| {
+                    let lbl = render::display_state(s, lang);
+                    if lang.is_zh() {
+                        format!("（原 {lbl}）")
+                    } else {
+                        format!(" (was {lbl})")
+                    }
+                })
                 .unwrap_or_default();
             let title = if it.title.is_empty() {
                 ""
             } else {
                 it.title.as_str()
             };
-            lines.push(format!("  - [{}] {}{}  {}", it.state, title, extra, it.key));
+            lines.push(format!(
+                "  - [{}] {}{}  {}",
+                render::display_state(&it.state, lang),
+                title,
+                extra,
+                it.key
+            ));
         }
     }
     lines.join("\n") + "\n"
 }
 
-pub fn render_diff_md(report: &DiffReport) -> String {
+pub fn render_diff_text(report: &DiffReport) -> String {
+    render_diff_text_lang(report, Lang::Zh)
+}
+
+pub fn render_diff_md_lang(report: &DiffReport, lang: Lang) -> String {
     let mut lines = Vec::new();
-    lines.push(format!("# 对比 `{}` → `{}`", report.a, report.b));
+    lines.push(if lang.is_zh() {
+        format!("# 对比 `{}` → `{}`", report.a, report.b)
+    } else {
+        format!("# Diff `{}` -> `{}`", report.a, report.b)
+    });
     lines.push(String::new());
     if !report.comparable {
-        lines.push("> **口径不可比**：".to_string());
+        lines.push(
+            lang.pick("> **Not comparable**:", "> **口径不可比**：")
+                .to_string(),
+        );
         for r in &report.reasons {
             lines.push(format!("> - {r}"));
         }
         lines.push(String::new());
     }
     for w in &report.warnings {
-        lines.push(format!("- 提示：{w}"));
+        lines.push(format!("- {}{w}", lang.pick("note: ", "提示：")));
     }
     let d = &report.diff;
-    lines.push(format!(
-        "- 新增 **{}** · 消失 **{}** · 状态变化 **{}** · 成员变化 **{}** · 未变 **{}**（`match_overlap_min={:.2}`）",
-        d.new.len(),
-        d.vanished.len(),
-        d.transitioned.len(),
-        d.changed.len(),
-        d.unchanged.len(),
-        report.match_overlap_min
-    ));
+    lines.push(if lang.is_zh() {
+        format!(
+            "- 新增 **{}** · 消失 **{}** · 状态变化 **{}** · 成员变化 **{}** · 未变 **{}**（`match_overlap_min={:.2}`）",
+            d.new.len(),
+            d.vanished.len(),
+            d.transitioned.len(),
+            d.changed.len(),
+            d.unchanged.len(),
+            report.match_overlap_min
+        )
+    } else {
+        format!(
+            "- new **{}** · vanished **{}** · transitioned **{}** · changed **{}** · unchanged **{}** (`match_overlap_min={:.2}`)",
+            d.new.len(),
+            d.vanished.len(),
+            d.transitioned.len(),
+            d.changed.len(),
+            d.unchanged.len(),
+            report.match_overlap_min
+        )
+    });
     lines.join("\n") + "\n"
+}
+
+pub fn render_diff_md(report: &DiffReport) -> String {
+    render_diff_md_lang(report, Lang::Zh)
 }
