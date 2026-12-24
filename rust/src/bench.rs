@@ -2,10 +2,13 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
+use std::sync::OnceLock;
 use std::time::Instant;
 
 use regex::Regex;
 use serde::Serialize;
+
+static NUM_RE: OnceLock<Option<Regex>> = OnceLock::new();
 
 use crate::algo::{ast_shape, fieldset, samename, Group};
 use crate::ast_engine::AstCache;
@@ -89,12 +92,20 @@ fn round4(v: f64) -> f64 {
     ((v * 10_000.0).round()) / 10_000.0
 }
 
-fn mutate_number_line(lines: &[String]) -> Vec<String> {
-    let Ok(num_re) = Regex::new(r"\b(\d+(?:\.\d+)?)\b") else {
+fn mutate_number_in_span(lines: &[String], start0: usize, end0: usize) -> Vec<String> {
+    let Some(num_re) = NUM_RE
+        .get_or_init(|| Regex::new(r"\b(\d+(?:\.\d+)?)\b").ok())
+        .as_ref()
+    else {
         return lines.to_vec();
     };
     let mut out = lines.to_vec();
-    for line in &mut out {
+    if out.is_empty() {
+        return out;
+    }
+    let lo = start0.min(out.len().saturating_sub(1));
+    let hi = end0.min(out.len().saturating_sub(1));
+    for line in out.iter_mut().take(hi + 1).skip(lo) {
         if let Some(m) = num_re.find(line) {
             let raw = m.as_str();
             if raw == "0" || raw == "1" {
@@ -180,6 +191,7 @@ fn clone_with_variant(
                     let s = SymId(ds.sym_desc.len() as u32);
                     ds.sym_desc.push(new_desc);
                     ds.sym_full.push(new_full.clone());
+                    ds.defined.insert(new_full.clone());
                     ds.sym_ids.insert(new_full, s);
                     s
                 }
@@ -192,7 +204,7 @@ fn clone_with_variant(
     if let Some(src_lines) = base.sources.lines(orig_path) {
         let mut owned: Vec<String> = src_lines.iter().cloned().collect();
         if change_const {
-            owned = mutate_number_line(&owned);
+            owned = mutate_number_in_span(&owned, orig.start0 as usize, orig.end0 as usize);
         }
         ds.sources.insert_synthetic(&clone_path, owned);
     }
@@ -237,6 +249,9 @@ fn group_has_both(groups: &[Group], orig_key: &str, clone_key: &str) -> bool {
 fn summarize_labels(repo: &Path) -> LabelsSummary {
     let layout = Layout::new(repo, None);
     let bundles = store::read_bundles_json(&layout).unwrap_or_default();
+    let cand_keys: Option<BTreeSet<String>> = store::read_candidates(&layout)
+        .ok()
+        .map(|cs| cs.into_iter().map(|c| c.key).collect());
     let mut verdict_files_total = 0usize;
     let mut fresh_matched = 0usize;
     let mut stale_ignored = 0usize;
@@ -252,7 +267,11 @@ fn summarize_labels(repo: &Path) -> LabelsSummary {
                 continue;
             }
             verdict_files_total += 1;
-            let Some(expected_sha) = bundles.get(stem) else {
+            let in_cands = match &cand_keys {
+                Some(ks) => ks.contains(stem),
+                None => true,
+            };
+            let Some(expected_sha) = bundles.get(stem).filter(|_| in_cands) else {
                 orphan_ignored += 1;
                 continue;
             };
@@ -260,8 +279,9 @@ fn summarize_labels(repo: &Path) -> LabelsSummary {
                 stale_ignored += 1;
                 continue;
             };
-            let ok = raw.get("bundle_sha").and_then(serde_json::Value::as_str)
-                == Some(expected_sha.as_str())
+            let ok = raw.get("key").and_then(serde_json::Value::as_str) == Some(stem)
+                && raw.get("bundle_sha").and_then(serde_json::Value::as_str)
+                    == Some(expected_sha.as_str())
                 && raw.get("prompt_sha").and_then(serde_json::Value::as_str)
                     == Some(crate::judge::prompt_sha());
             if ok {

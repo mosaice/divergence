@@ -13,10 +13,21 @@ struct TempDirGuard(PathBuf);
 
 impl TempDirGuard {
     fn new(prefix: &str) -> Result<Self, String> {
-        let seq = DEMO_TMP_SEQ.fetch_add(1, Ordering::Relaxed);
-        let dir = std::env::temp_dir().join(format!("{prefix}-{}-{seq}", std::process::id()));
-        fs::create_dir_all(&dir).map_err(|e| format!("创建临时目录失败：{e}"))?;
-        Ok(Self(dir))
+        let base = std::env::temp_dir();
+        let pid = std::process::id();
+        for _ in 0..32 {
+            let seq = DEMO_TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+            let nanos = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.subsec_nanos());
+            let dir = base.join(format!("{prefix}-{pid}-{nanos}-{seq}"));
+            match fs::create_dir(&dir) {
+                Ok(()) => return Ok(Self(dir)),
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(e) => return Err(format!("创建临时目录失败：{e}")),
+            }
+        }
+        Err("创建唯一临时目录失败（重试耗尽）".to_string())
     }
 
     fn path(&self) -> &Path {
@@ -43,12 +54,19 @@ use crate::timefmt;
 fn copy_dir(src: &Path, dst: &Path) -> Result<(), String> {
     fs::create_dir_all(dst).map_err(|e| format!("创建目录失败：{e}"))?;
     let entries = fs::read_dir(src).map_err(|e| format!("读目录失败：{e}"))?;
-    for entry in entries.flatten() {
+    for entry in entries {
+        let entry = entry.map_err(|e| format!("遍历目录失败：{e}"))?;
+        let ft = entry
+            .file_type()
+            .map_err(|e| format!("读取文件类型失败：{e}"))?;
+        if ft.is_symlink() {
+            continue;
+        }
         let p = entry.path();
         let target = dst.join(entry.file_name());
-        if p.is_dir() {
+        if ft.is_dir() {
             copy_dir(&p, &target)?;
-        } else if p.is_file() {
+        } else if ft.is_file() {
             fs::copy(&p, &target).map_err(|e| format!("拷贝失败：{e}"))?;
         }
     }
@@ -127,7 +145,19 @@ pub fn run(examples_opt: Option<&Path>, keep_dir: Option<&Path>) -> Result<Strin
         None
     };
     let repo_dir = match (keep_dir, &_tmp_guard) {
-        (Some(d), _) => d.to_path_buf(),
+        (Some(d), _) => {
+            if d.exists() {
+                if !d.is_dir() {
+                    return Err(format!("--keep 目标不是目录：{}", d.display()));
+                }
+                let mut entries =
+                    fs::read_dir(d).map_err(|e| format!("检查 --keep 目录失败：{e}"))?;
+                if entries.next().is_some() {
+                    return Err(format!("--keep 目录非空，拒绝覆盖：{}", d.display()));
+                }
+            }
+            d.to_path_buf()
+        }
         (None, Some(t)) => t.path().join("shop"),
         (None, None) => return Err("无法确定演示目录".into()),
     };
@@ -162,7 +192,8 @@ pub fn run(examples_opt: Option<&Path>, keep_dir: Option<&Path>) -> Result<Strin
         .or_else(|| canned.get(&first.key))
         .cloned()
         .unwrap_or(canned);
-    judge::validate(&reply, &first.members, 15).map_err(|errs| errs.join("；"))?;
+    judge::validate(&reply, &first.members, BundleParams::default().context)
+        .map_err(|errs| errs.join("；"))?;
     let bsha = bundles
         .get(&first.key)
         .ok_or_else(|| "缺少材料包 hash".to_string())?;

@@ -97,28 +97,34 @@ pub fn run(repo: &Path, cfg: &Config) -> Vec<CheckRow> {
         });
     }
 
-    match adapters::resolve_names(repo, cfg, None) {
-        Ok(names) => {
-            for info in settings::describe_adapters(repo, cfg) {
-                if !names.iter().any(|n| n == info.name) {
-                    continue;
+    if repo.is_dir() {
+        match adapters::resolve_names(repo, cfg, None) {
+            Ok(names) => {
+                for info in settings::describe_adapters(repo, cfg) {
+                    if !names.iter().any(|n| n == info.name) {
+                        continue;
+                    }
+                    rows.push(CheckRow {
+                        name: format!("adapter.{}", info.name),
+                        ok: Some(info.available),
+                        detail: if info.available {
+                            info.version
+                        } else {
+                            info.reason
+                        },
+                    });
                 }
+            }
+            Err(e) => {
+                let is_auto_empty = (cfg.adapter.name.is_empty() || cfg.adapter.name == "auto")
+                    && e.message.contains("未在");
                 rows.push(CheckRow {
-                    name: format!("adapter.{}", info.name),
-                    ok: Some(info.available),
-                    detail: if info.available {
-                        info.version
-                    } else {
-                        info.reason
-                    },
+                    name: "adapter".into(),
+                    ok: if is_auto_empty { None } else { Some(false) },
+                    detail: e.message,
                 });
             }
         }
-        Err(e) => rows.push(CheckRow {
-            name: "adapter".into(),
-            ok: None,
-            detail: e.message,
-        }),
     }
     rows
 }

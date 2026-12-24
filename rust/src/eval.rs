@@ -60,11 +60,18 @@ pub struct LabelRow {
     pub origin: String,
 }
 
-fn norm_label(val: Option<&Value>) -> Option<String> {
-    let raw = val.and_then(Value::as_str)?.trim().to_ascii_lowercase();
-    match raw.as_str() {
-        "inconsistent" | "consistent" | "not_fork" => Some(raw),
-        _ => None,
+fn parse_label_field(val: Option<&Value>, line_no: usize) -> Result<Option<String>, String> {
+    match val {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(raw)) => {
+            let norm = raw.trim().to_ascii_lowercase();
+            match norm.as_str() {
+                "" | "unknown" => Ok(None),
+                "inconsistent" | "consistent" | "not_fork" => Ok(Some(norm)),
+                other => Err(format!("labels 第 {line_no} 行含非法 label：{other:?}")),
+            }
+        }
+        Some(_) => Err(format!("labels 第 {line_no} 行 label 必须是字符串或 null")),
     }
 }
 
@@ -77,12 +84,16 @@ pub fn load_labels(path: &Path) -> Result<BTreeMap<String, LabelRow>, String> {
         if trimmed.is_empty() {
             continue;
         }
+        let line_no = i + 1;
         let val: Value = serde_json::from_str(trimmed)
-            .map_err(|e| format!("labels 第 {} 行 JSON 错误：{e}", i + 1))?;
-        let Some(key) = val.get("key").and_then(Value::as_str) else {
-            continue;
-        };
-        let Some(label) = norm_label(val.get("label")) else {
+            .map_err(|e| format!("labels 第 {line_no} 行 JSON 错误：{e}"))?;
+        let key = val
+            .get("key")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| format!("labels 第 {line_no} 行缺少非空 key"))?;
+        let Some(label) = parse_label_field(val.get("label"), line_no)? else {
             continue;
         };
         let origin = val
@@ -248,7 +259,8 @@ pub fn evaluate(
                     .get("consistent")
                     .and_then(Value::as_str)
                     .unwrap_or("unknown");
-                if h_v != ai_v || h_c != ai_c {
+                let both_known = !matches!(h_c, "" | "unknown") && !matches!(ai_c, "" | "unknown");
+                if h_v != ai_v || (both_known && h_c != ai_c) {
                     ai_fork_overridden += 1;
                 }
             }
@@ -259,6 +271,7 @@ pub fn evaluate(
             bump_bucket(&mut by_origin, row.origin.clone(), pos);
             let mut lkeys = f.layers.clone();
             lkeys.sort();
+            lkeys.dedup();
             bump_bucket(&mut by_layers, lkeys.join("+"), pos);
             bump_bucket(&mut by_score, score_bucket(f.score).to_string(), pos);
             bump_bucket(&mut by_size, size_bucket(f.size).to_string(), pos);
