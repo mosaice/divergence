@@ -83,48 +83,68 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # Use macos-15-intel with Apple's universal Xcode SDK to avoid macos-15 arm64 runner capacity outages
           - target: aarch64-apple-darwin
-            os: macos-15
+            os: macos-15-intel
             archive: tar.gz
             bin: dv
+            cross: true
           - target: x86_64-apple-darwin
             os: macos-15-intel
             archive: tar.gz
             bin: dv
+            cross: false
           - target: x86_64-unknown-linux-gnu
             os: ubuntu-22.04
             archive: tar.gz
             bin: dv
+            cross: false
           - target: aarch64-unknown-linux-gnu
             os: ubuntu-24.04-arm
             archive: tar.gz
             bin: dv
+            cross: false
           - target: x86_64-pc-windows-msvc
             os: windows-latest
             archive: zip
             bin: dv.exe
+            cross: false
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: rust
       - name: Run Rust tests
+        if: ${{ !matrix.cross }}
         run: cargo test --manifest-path rust/Cargo.toml --locked
-      - name: Build release binary
+      - name: Build release binary (native)
+        if: ${{ !matrix.cross }}
         run: cargo build --release --manifest-path rust/Cargo.toml --locked
+      - name: Build release binary (cross)
+        if: ${{ matrix.cross }}
+        run: cargo build --release --target "${{ matrix.target }}" --manifest-path rust/Cargo.toml --locked
       - name: Smoke test and package (Unix)
         if: runner.os != 'Windows'
         shell: bash
         env:
           TARGET: ${{ matrix.target }}
           BIN: ${{ matrix.bin }}
+          CROSS: ${{ matrix.cross }}
         run: |
-          BIN_PATH="./rust/target/release/${BIN}"
-          "$BIN_PATH" --version
-          "$BIN_PATH" --help >/dev/null
-          "$BIN_PATH" scan --help >/dev/null
+          if [ "$CROSS" = "true" ]; then
+            BIN_PATH="./rust/target/${TARGET}/release/${BIN}"
+            file "$BIN_PATH"
+            file "$BIN_PATH" | grep -qi "arm64"
+          else
+            BIN_PATH="./rust/target/release/${BIN}"
+            "$BIN_PATH" --version
+            "$BIN_PATH" --help >/dev/null
+            "$BIN_PATH" scan --help >/dev/null
+          fi
           mkdir -p stage dist
           cp "$BIN_PATH" LICENSE README.md stage/
           tar -czf "dist/dv-${TARGET}.tar.gz" -C stage .
