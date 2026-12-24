@@ -204,6 +204,9 @@ impl TypeIndex {
             let Some(lines) = sources.lines(&td.path) else {
                 continue;
             };
+            if lines.is_empty() {
+                continue;
+            }
             let lo = td.start0.min(lines.len().saturating_sub(1));
             let hi = td.end0_excl.min(lines.len()).max(lo + 1);
             let show_hi = hi.min(lo + MAX_DEF_LINES);

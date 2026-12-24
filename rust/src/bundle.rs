@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io;
 use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use rayon::prelude::*;
 use sha1::{Digest, Sha1};
@@ -70,12 +71,23 @@ fn sha1_hex(text: &str) -> String {
     out
 }
 
-/// 原子写文本文件（写同目录临时文件后 rename）。
+static TMP_SEQ: AtomicUsize = AtomicUsize::new(0);
+
+/// 原子写文本文件（写同目录唯一临时文件后 rename，并发安全且兼容无父目录路径）。
 pub fn atomic_write_text(path: &Path, text: &str) -> io::Result<()> {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)?;
+    let parent = path.parent();
+    if let Some(p) = parent {
+        if !p.as_os_str().is_empty() {
+            fs::create_dir_all(p)?;
+        }
     }
-    let tmp = path.with_extension(format!("tmp.{}", std::process::id()));
+    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("file");
+    let seq = TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+    let tmp_name = format!(".{name}.tmp.{}.{seq}", std::process::id());
+    let tmp = match parent {
+        Some(p) if !p.as_os_str().is_empty() => p.join(tmp_name),
+        _ => Path::new(&tmp_name).to_path_buf(),
+    };
     fs::write(&tmp, text)?;
     fs::rename(&tmp, path)?;
     Ok(())

@@ -1,7 +1,7 @@
 //! `ast_shape@1`（opt-in）：归一化 AST 2-gram 骨架相似（专治全改名副本）。
 
 use std::cmp::Reverse;
-use std::collections::{BTreeMap, BinaryHeap, HashMap};
+use std::collections::{BTreeMap, BinaryHeap, HashMap, HashSet};
 
 use rayon::prelude::*;
 
@@ -113,21 +113,21 @@ pub fn run(
     let df_cut = params
         .df_floor
         .max(params.max_df_abs.min((params.max_df * n as f64) as usize));
-    let mut pair_cnt: HashMap<(usize, usize), usize> = HashMap::new();
+    let mut pairs: HashSet<(usize, usize)> = HashSet::new();
     for list in postings.values() {
         if list.len() < 2 || list.len() > df_cut {
             continue;
         }
         for i in 0..list.len() {
             for j in (i + 1)..list.len() {
-                *pair_cnt.entry((list[i], list[j])).or_insert(0) += 1;
+                pairs.insert((list[i], list[j]));
             }
         }
     }
 
     let mut heap: BinaryHeap<Reverse<HeapItem>> = BinaryHeap::new();
     let mut edges: BTreeMap<(usize, usize), f64> = BTreeMap::new();
-    for ((a, b), _) in pair_cnt {
+    for (a, b) in pairs {
         let la = units[a].1.skel.len() as f64;
         let lb = units[b].1.skel.len() as f64;
         if la < params.min_sim * lb || lb < params.min_sim * la {

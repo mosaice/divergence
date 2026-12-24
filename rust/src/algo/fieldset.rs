@@ -107,7 +107,7 @@ pub fn literal_tokens(lines: &[String], hash_comments: bool, rust: bool) -> BTre
             if let Some(k) = line.find(&closer) {
                 raw_buf.push(line[..k].to_string());
                 let s = raw_buf.join("\n");
-                if !s.is_empty() && s.len() <= 120 && !is_common_literal(&s) {
+                if !s.is_empty() && s.chars().count() <= 120 && !is_common_literal(&s) {
                     out.insert(format!("str:{s}"));
                 }
                 raw_buf.clear();
@@ -258,7 +258,7 @@ pub fn literal_tokens(lines: &[String], hash_comments: bool, rust: bool) -> BTre
                     let closer = format!("\"{}", "#".repeat(hashes));
                     if let Some(rel_k) = line[start_content..].find(&closer) {
                         let s = &line[start_content..start_content + rel_k];
-                        if !s.is_empty() && s.len() <= 120 && !is_common_literal(s) {
+                        if !s.is_empty() && s.chars().count() <= 120 && !is_common_literal(s) {
                             out.insert(format!("str:{s}"));
                         }
                         j = start_content + rel_k + closer.len();
@@ -324,7 +324,7 @@ pub fn literal_tokens(lines: &[String], hash_comments: bool, rust: bool) -> BTre
                     j += 1;
                 }
                 if let Ok(s) = String::from_utf8(buf) {
-                    if !s.is_empty() && s.len() <= 120 && !is_common_literal(&s) {
+                    if !s.is_empty() && s.chars().count() <= 120 && !is_common_literal(&s) {
                         out.insert(format!("str:{s}"));
                     }
                 }

@@ -158,3 +158,52 @@ fn scan_is_byte_for_byte_deterministic() {
         fs::read_to_string(tmp2.path().join("40-bundles/bundles.json")).unwrap()
     );
 }
+
+#[test]
+fn pure_writers_do_not_trigger_false_producer_consumer_and_nested_fns_isolated() {
+    use divergence::ast_engine::group_producer_consumer;
+    let src_a = "def write_a(obj):\n    obj.alpha = 1\n    obj.beta = 2\n    obj.gamma = 3\n";
+    let src_b = "def write_b(obj):\n    obj.alpha = 1\n    obj.beta = 2\n    obj.delta = 4\n";
+    let fa = parse_functions("a.py", src_a.as_bytes());
+    let fb = parse_functions("b.py", src_b.as_bytes());
+    assert!(!fa[0].feat.read_keys.contains("alpha"));
+    assert!(!fb[0].feat.read_keys.contains("alpha"));
+    assert!(fa[0].feat.write_keys.contains("alpha"));
+    assert!(!group_producer_consumer(&[&fa[0].feat, &fb[0].feat]));
+
+    // 嵌套函数/闭包的分支不污染外层无分支函数
+    let nested = "def outer(x):\n    def inner(y):\n        if y > 0:\n            return y * 2\n        return y\n    return inner(x)\n";
+    let parsed = parse_functions("n.py", nested.as_bytes());
+    let outer = parsed.iter().find(|f| f.name == "outer").unwrap();
+    let inner = parsed.iter().find(|f| f.name == "inner").unwrap();
+    assert_eq!(outer.feat.branches, 0);
+    assert_eq!(inner.feat.branches, 1);
+}
+
+#[test]
+fn source_cache_blocks_symlink_escape_and_atomic_write_handles_bare_and_same_stem() {
+    use divergence::bundle::atomic_write_text;
+    use divergence::dataset::SourceCache;
+
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = tmp.path().join("repo");
+    let secret = tmp.path().join("secret.txt");
+    fs::create_dir_all(&repo).unwrap();
+    fs::write(&secret, "TOP_SECRET").unwrap();
+
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(&secret, repo.join("leak.rs")).unwrap();
+        let cache = SourceCache::new(&repo);
+        assert!(cache.lines("leak.rs").is_none());
+        assert!(cache.bytes("leak.rs").is_none());
+    }
+
+    // 同干不同扩展名不撞临时文件名
+    let p_jsonl = repo.join("candidates.jsonl");
+    let p_tsv = repo.join("candidates.tsv");
+    atomic_write_text(&p_jsonl, "jsonl\n").unwrap();
+    atomic_write_text(&p_tsv, "tsv\n").unwrap();
+    assert_eq!(fs::read_to_string(&p_jsonl).unwrap(), "jsonl\n");
+    assert_eq!(fs::read_to_string(&p_tsv).unwrap(), "tsv\n");
+}

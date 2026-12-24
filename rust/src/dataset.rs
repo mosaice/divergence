@@ -58,14 +58,18 @@ pub struct Dataset {
 
 pub struct SourceCache {
     repo: PathBuf,
+    repo_canon: PathBuf,
     cache: RwLock<HashMap<PathBuf, Option<Arc<Vec<String>>>>>,
     raw_cache: RwLock<HashMap<PathBuf, Option<Arc<Vec<u8>>>>>,
 }
 
 impl SourceCache {
     pub fn new(repo: &Path) -> Self {
+        let repo_canon =
+            crate::pathutil::realpath_like(repo).unwrap_or_else(|_| repo.to_path_buf());
         Self {
             repo: repo.to_path_buf(),
+            repo_canon,
             cache: RwLock::new(HashMap::new()),
             raw_cache: RwLock::new(HashMap::new()),
         }
@@ -83,7 +87,12 @@ impl SourceCache {
         if norm.starts_with('/') || norm.split('/').any(|s| s == "..") {
             return None;
         }
-        Some(self.repo.join(norm))
+        let candidate = self.repo.join(norm);
+        let resolved = crate::pathutil::realpath_like(&candidate).ok()?;
+        if !crate::pathutil::is_within_root(&self.repo_canon, &resolved) {
+            return None;
+        }
+        Some(resolved)
     }
 
     pub fn lines(&self, rel: &str) -> Option<Arc<Vec<String>>> {

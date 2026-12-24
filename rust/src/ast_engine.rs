@@ -6,7 +6,7 @@
 //! - 规则表直接复用 `langs::ast_ir()`（编译期嵌入 `spec/ast_ir.json`）。
 
 use std::cell::RefCell;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::Path;
 use std::sync::{Arc, RwLock};
 
@@ -245,9 +245,14 @@ fn extract_node(func_node: Node<'_>, data: &[u8], lang: LangKind) -> AstFeat {
     }
 
     let mut tokens: Vec<&'static str> = Vec::new();
+    let mut write_lhs_ids: HashSet<usize> = HashSet::new();
     let mut stack = vec![func_node];
     while let Some(cur) = stack.pop() {
         let kind = cur.kind();
+        // 嵌套函数/闭包单独统计，不把内层分支/特征混进外层函数
+        if cur.id() != func_node.id() && ir.ts_func_nodes.contains(kind) {
+            continue;
+        }
         if kind != "comment" && kind != "line_comment" && kind != "block_comment" {
             if let Some(tag) = canon_tag(cur, data) {
                 tokens.push(tag);
@@ -312,17 +317,9 @@ fn extract_node(func_node: Node<'_>, data: &[u8], lang: LangKind) -> AstFeat {
                     if let Some(k) = extract_key_name(left, data, lang) {
                         feat.write_keys.insert(k);
                     }
-                }
-                if let Some(right) = cur.child_by_field_name("right") {
-                    let mut rstack = vec![right];
-                    while let Some(rn) = rstack.pop() {
-                        if let Some(k) = extract_key_name(rn, data, lang) {
-                            feat.read_keys.insert(k);
-                        }
-                        let mut c = rn.walk();
-                        for ch in rn.children(&mut c) {
-                            rstack.push(ch);
-                        }
+                    // 非复合赋值的 LHS 是纯写入，避免主 DFS 访问子节点时污染 read_keys
+                    if matches!(kind, "assignment" | "assignment_expression") {
+                        write_lhs_ids.insert(left.id());
                     }
                 }
             }
@@ -331,7 +328,9 @@ fn extract_node(func_node: Node<'_>, data: &[u8], lang: LangKind) -> AstFeat {
             | "field_expression"
             | "subscript"
             | "subscript_expression"
-            | "index_expression" => {
+            | "index_expression"
+                if !write_lhs_ids.contains(&cur.id()) =>
+            {
                 if let Some(k) = extract_key_name(cur, data, lang) {
                     feat.read_keys.insert(k);
                 }
