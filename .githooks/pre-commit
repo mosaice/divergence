@@ -1,5 +1,5 @@
 #!/bin/sh
-# 编辑/提交期拦截（L0）：只跑秒级的确定性检查，失败就拦提交。
+# 编辑/提交期拦截（L0，Rust-First）：只跑秒级确定性检查，失败就拦提交。
 # 启用一次：git config core.hooksPath .githooks
 # 临时跳过（不推荐）：SKIP_HOOKS=1 git commit ...
 set -eu
@@ -11,22 +11,7 @@ ROOT="$(git rev-parse --show-toplevel)"
 cd "$ROOT"
 PY="${PYTHON:-python3}"
 
-# 1) 暂存的 .py 先过语法检查
-FILES="$(git diff --cached --name-only --diff-filter=ACM -- '*.py' || true)"
-if [ -n "$FILES" ]; then
-  # -z + xargs -0：文件名含空格也不会被拆词
-  git diff --cached -z --name-only --diff-filter=ACM -- '*.py' \
-    | xargs -0 "$PY" -m py_compile
-fi
-
-# 2) 架构 fitness + 护栏自测 + 规则编号一致性（规则唯一来源：workbench/tests/test_architecture.py）
-if ! PYTHONPATH=workbench:workbench/src "$PY" -m unittest tests.test_architecture tests.test_guardrails tests.test_invariants -q; then
-  echo "pre-commit: 架构约束/护栏自测未通过，提交被拦截。" >&2
-  echo "  修好再提交；紧急跳过：SKIP_HOOKS=1 git commit ...（PR 中需说明原因）" >&2
-  exit 1
-fi
-
-# 3) 若改动涉及 rust/ 或 spec/，且本机装有 cargo，自动运行 rustfmt + clippy
+# 1) Rust 主干优先：暂存 rust/ 或 spec/ 且装有 cargo 时，跑 rustfmt + clippy + architecture 测试
 RUST_FILES="$(git diff --cached --name-only --diff-filter=ACMD -- 'rust/' 'spec/' || true)"
 if [ -n "$RUST_FILES" ]; then
   if [ -n "${HOME:-}" ]; then
@@ -41,5 +26,27 @@ if [ -n "$RUST_FILES" ]; then
       echo "pre-commit: cargo clippy 未通过，提交被拦截。" >&2
       exit 1
     fi
+    if ! cargo test --manifest-path rust/Cargo.toml --test architecture --locked; then
+      echo "pre-commit: Rust 架构约束测试未通过，提交被拦截。" >&2
+      exit 1
+    fi
+  fi
+fi
+
+# 2) 暂存的 .py 先过语法检查
+FILES="$(git diff --cached --name-only --diff-filter=ACM -- '*.py' || true)"
+if [ -n "$FILES" ]; then
+  # -z + xargs -0：文件名含空格也不会被拆词
+  git diff --cached -z --name-only --diff-filter=ACM -- '*.py' \
+    | xargs -0 "$PY" -m py_compile
+fi
+
+# 3) Python 验证台 / 规范 / 规则 / 脚本改动时，跑架构 fitness + 护栏自测 + 规则编号一致性
+GUARD_FILES="$(git diff --cached --name-only --diff-filter=ACMD -- 'workbench/' 'spec/' 'scripts/' 'docs/' 'AGENTS.md' 'README.md' 'README.zh-CN.md' '.githooks/' '.github/' || true)"
+if [ -n "$GUARD_FILES" ]; then
+  if ! PYTHONPATH=workbench:workbench/src "$PY" -m unittest tests.test_architecture tests.test_guardrails tests.test_invariants -q; then
+    echo "pre-commit: 架构约束/护栏自测未通过，提交被拦截。" >&2
+    echo "  修好再提交；紧急跳过：SKIP_HOOKS=1 git commit ...（PR 中需说明原因）" >&2
+    exit 1
   fi
 fi

@@ -1,43 +1,95 @@
-"""scripts/self_check.py 自测：基线更新/通过/新增失败、消失报告、缺工具跳过。"""
+"""scripts/self_check.py 自测：基线/成员变化/消失报告/缺工具跳过（使用 fake dv stub）。"""
 import json
 import os
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
 import unittest
 
 from tests.helpers import ROOT
-from tests.test_py_fixture import _make_repo
 
 SCRIPT = os.path.join(ROOT, "scripts", "self_check.py")
 
+FAKE_DV = """\
+#!/usr/bin/env python3
+import json, os, sys
 
-def _env(**extra):
-    env = {k: v for k, v in os.environ.items()
-           if k not in ("DIVERGENCE_TOOLCHAIN", "DV_TOOLCHAIN")}
-    env.update(extra)
-    return env
+args = sys.argv[1:]
+mode = os.environ.get("FAKE_DV_MODE", "ok")
+if mode == "missing":
+    sys.stderr.write("missing tool: rust-analyzer\\n")
+    raise SystemExit(3)
+cfg = ""
+out = ""
+for i, a in enumerate(args):
+    if a == "--config" and i + 1 < len(args):
+        cfg = args[i + 1]
+    if a == "--out" and i + 1 < len(args):
+        out = args[i + 1]
+if cfg and os.path.isfile(cfg):
+    try:
+        with open(cfg, encoding="utf-8") as fh:
+            json.load(fh)
+    except Exception as exc:
+        sys.stderr.write(f"bad config: {exc}\\n")
+        raise SystemExit(2)
+cdir = os.path.join(out, "30-candidates")
+os.makedirs(cdir, exist_ok=True)
+cpath = os.path.join(cdir, "candidates.jsonl")
+cand = {
+    "key": "1111111111111111",
+    "members": ["src/rules.py:1-5:calc_a", "src/panel.py:1-5:calc_b"],
+}
+with open(cpath, "w", encoding="utf-8") as fh:
+    fh.write(json.dumps(cand) + "\\n")
+print(json.dumps({"candidates_path": cpath}))
+"""
 
 
 class SelfCheckTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix="dv_selfcheck_")
-        self.repo = _make_repo(os.path.join(self.tmp, "repo"))
+        self.repo = os.path.join(self.tmp, "repo")
+        os.makedirs(self.repo, exist_ok=True)
         self.baseline = os.path.join(self.tmp, "baseline.json")
-        with open(os.path.join(self.repo, "divergence.json"), "w", encoding="utf-8") as fh:
-            json.dump({"index": {"profile": "py"}}, fh)
+        self.cfg = os.path.join(self.repo, "polyglot.json")
+        with open(self.cfg, "w", encoding="utf-8") as fh:
+            json.dump({"index": {"profile": "auto"}}, fh)
+        self.fake_dv = os.path.join(self.tmp, "fake-dv")
+        with open(self.fake_dv, "w", encoding="utf-8") as fh:
+            fh.write(FAKE_DV)
+        os.chmod(self.fake_dv, os.stat(self.fake_dv).st_mode | stat.S_IEXEC)
 
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
-    def _run(self, *args, env=None):
-        return subprocess.run([sys.executable, SCRIPT, "--repo", self.repo,
-                               "--config", os.path.join(self.repo, "divergence.json"),
-                               "--index", os.path.join(self.repo, "index.scip"),
-                               "--baseline", self.baseline] + list(args),
-                              cwd=ROOT, env=env or _env(), stdout=subprocess.PIPE,
-                              stderr=subprocess.PIPE, universal_newlines=True)
+    def _run(self, *args, dv_bin=None, env=None):
+        merged = dict(os.environ)
+        if env:
+            merged.update(env)
+        cmd = [
+            sys.executable,
+            SCRIPT,
+            "--repo",
+            self.repo,
+            "--config",
+            self.cfg,
+            "--baseline",
+            self.baseline,
+            "--bin",
+            dv_bin if dv_bin is not None else self.fake_dv,
+            *args,
+        ]
+        return subprocess.run(
+            cmd,
+            cwd=ROOT,
+            env=merged,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            universal_newlines=True,
+        )
 
     def test_update_baseline_then_pass_then_new_candidate_fails(self):
         p = self._run("--update-baseline", "--json")
@@ -70,9 +122,7 @@ class SelfCheckTest(unittest.TestCase):
         self._run("--update-baseline")
         with open(self.baseline, encoding="utf-8") as fh:
             doc = json.load(fh)
-        accept = doc["accept"]
-        old_key, old_val = list(accept.items())[0]
-        # 换成不同 key 但成员完全一样（模拟 key 漂移）
+        old_val = list(doc["accept"].values())[0]
         accept = {"0000000000000000": {"members": old_val["members"]}}
         with open(self.baseline, "w", encoding="utf-8") as fh:
             json.dump({"accept": accept}, fh)
@@ -98,20 +148,20 @@ class SelfCheckTest(unittest.TestCase):
         self.assertEqual(out["new"], [])
 
     def test_missing_tools_skip_with_allow_missing(self):
-        env = _env(PATH="")
-        p = subprocess.run([sys.executable, SCRIPT, "--repo", self.repo,
-                            "--config", os.path.join(self.repo, "divergence.json"),
-                            "--baseline", self.baseline, "--allow-missing", "--json"],
-                           cwd=ROOT, env=env, stdout=subprocess.PIPE,
-                           stderr=subprocess.PIPE, universal_newlines=True)
+        # 1) dv 返回退出码 3（缺索引器）
+        p = self._run("--allow-missing", "--json", env={"FAKE_DV_MODE": "missing"})
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertTrue(json.loads(p.stdout)["skipped"])
-        # 不加 --allow-missing -> 缺工具退出 3
-        p = subprocess.run([sys.executable, SCRIPT, "--repo", self.repo,
-                            "--config", os.path.join(self.repo, "divergence.json"),
-                            "--baseline", self.baseline],
-                           cwd=ROOT, env=env, stdout=subprocess.PIPE,
-                           stderr=subprocess.PIPE, universal_newlines=True)
+        p = self._run(env={"FAKE_DV_MODE": "missing"})
+        self.assertEqual(p.returncode, 3)
+        self.assertIn("不可用", p.stderr)
+
+        # 2) dv 二进制本身不存在
+        missing_bin = os.path.join(self.tmp, "does-not-exist-dv")
+        p = self._run("--allow-missing", "--json", dv_bin=missing_bin)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertTrue(json.loads(p.stdout)["skipped"])
+        p = self._run(dv_bin=missing_bin)
         self.assertEqual(p.returncode, 3)
         self.assertIn("不可用", p.stderr)
 
@@ -119,11 +169,22 @@ class SelfCheckTest(unittest.TestCase):
         bad = os.path.join(self.tmp, "bad.json")
         with open(bad, "w", encoding="utf-8") as fh:
             fh.write("{not json")
-        p = subprocess.run([sys.executable, SCRIPT, "--repo", self.repo,
-                            "--config", bad, "--index",
-                            os.path.join(self.repo, "index.scip")],
-                           cwd=ROOT, env=_env(), stdout=subprocess.PIPE,
-                           stderr=subprocess.PIPE, universal_newlines=True)
+        p = subprocess.run(
+            [
+                sys.executable,
+                SCRIPT,
+                "--repo",
+                self.repo,
+                "--config",
+                bad,
+                "--bin",
+                self.fake_dv,
+            ],
+            cwd=ROOT,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            universal_newlines=True,
+        )
         self.assertEqual(p.returncode, 2)
 
 

@@ -1,8 +1,12 @@
 name: ci
 
-# L1 确定性门禁：Rust-First 主干无条件必跑；Python workbench 按路径按需跑（push main 全跑）。
+# Rust-First L1/L2 门禁：
+#   - 仅在 push main 与 PR 时运行（避免 PR 分支双倍运行）
+#   - Rust 主干无条件执行；L2 真三索引器 + Rust self_check 覆盖 rust/spec/fixtures/scripts 改动
+#   - Python workbench 收编为单个轻量按需 job（Python 3.12，仅改 workbench/spec/scripts/docs/规则 时触发）
 on:
   push:
+    branches: [main]
   pull_request:
 
 permissions:
@@ -10,7 +14,7 @@ permissions:
 
 jobs:
   rust:
-    # Rust 单二进制主干检查：每次 push 与 PR 无条件执行
+    # Rust 单二进制主干检查：每次 push main 与 PR 无条件执行
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -30,8 +34,8 @@ jobs:
   changes:
     runs-on: ubuntu-24.04
     outputs:
-      workbench: ${{ steps.detect.outputs.workbench }}
       rust_e2e: ${{ steps.detect.outputs.rust_e2e }}
+      workbench: ${{ steps.detect.outputs.workbench }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -43,26 +47,26 @@ jobs:
           BASE_REF: ${{ github.base_ref }}
         run: |
           if [ "$EVENT_NAME" != "pull_request" ]; then
-            echo "workbench=true" >> "$GITHUB_OUTPUT"
             echo "rust_e2e=true" >> "$GITHUB_OUTPUT"
+            echo "workbench=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           changed="$(git diff --name-only "origin/${BASE_REF}...HEAD")"
-          if printf '%s\n' "$changed" | grep -qE '^(workbench/|spec/|fixtures/|scripts/|examples/self-check/|\.github/workflows/ci\.yml|AGENTS\.md|README|docs/)'; then
-            echo "workbench=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "workbench=false" >> "$GITHUB_OUTPUT"
-          fi
-          if printf '%s\n' "$changed" | grep -qE '^(rust/|spec/|fixtures/|scripts/install\.sh|scripts/e2e_acceptance\.py|\.github/workflows/ci\.yml)'; then
+          if printf '%s\n' "$changed" | grep -qE '^(rust/|spec/|fixtures/|scripts/install\.sh|scripts/e2e_acceptance\.py|scripts/self_check\.py|examples/self-check/|\.github/workflows/ci\.yml)'; then
             echo "rust_e2e=true" >> "$GITHUB_OUTPUT"
           else
             echo "rust_e2e=false" >> "$GITHUB_OUTPUT"
+          fi
+          if printf '%s\n' "$changed" | grep -qE '^(workbench/|spec/|fixtures/|scripts/|examples/self-check/|\.githooks/|\.github/workflows/ci\.yml|AGENTS\.md|README|docs/)'; then
+            echo "workbench=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "workbench=false" >> "$GITHUB_OUTPUT"
           fi
 
   e2e-real-indexers:
     needs: changes
     if: needs.changes.outputs.rust_e2e == 'true'
-    # L2 真实三索引器端到端验收（rust-analyzer + scip-python + scip-typescript，禁 --index 绕过）
+    # L2 真三索引器 8 场景验收 + Rust dv self_check（禁 --index 绕过）
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -99,23 +103,23 @@ jobs:
           tar -czf "$DIST/dv-x86_64-unknown-linux-gnu.tar.gz" -C "$STAGE" .
           (cd "$DIST" && sha256sum dv-x86_64-unknown-linux-gnu.tar.gz > SHA256SUMS)
           python3 scripts/e2e_acceptance.py --bin ./rust/target/release/dv --dist-dir "$DIST"
+      - name: Run Rust self-check (polyglot.json)
+        env:
+          DIVERGENCE_TOOLCHAIN: ${{ runner.temp }}/tc
+        run: python3 scripts/self_check.py --bin ./rust/target/release/dv --quiet
 
-  gate:
+  workbench:
     needs: changes
     if: needs.changes.outputs.workbench == 'true'
-    # ubuntu-latest 已到 26.04，setup-python 在它上面装不了 3.9；固定 24.04 以保留 3.9 覆盖
+    # 次级 Python 算法验证台 & 脚本静态检查（仅单个 Python 3.12，按需触发）
     runs-on: ubuntu-24.04
-    strategy:
-      fail-fast: false
-      matrix:
-        python: ["3.9", "3.12", "3.13"]
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
-          python-version: "${{ matrix.python }}"
+          python-version: "3.12"
       - name: Run workbench gate (Python only; rust job runs in parallel)
         shell: bash
         env:
@@ -128,45 +132,6 @@ jobs:
           else
             python3 scripts/gate.py --force deep
           fi
-
-  self-check:
-    needs: changes
-    if: needs.changes.outputs.workbench == 'true'
-    # 自检（dogfood）：scip-python 索引 workbench/src + scripts → 与 examples/self-check/baseline.json 对比
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - name: Install scip-python (via pnpm) + optional Tree-sitter
-        run: |
-          npm install -g pnpm@12.30.1
-          TC="$RUNNER_TEMP/tc"
-          mkdir -p "$TC/node"
-          printf '{"private":true}\n' > "$TC/node/package.json"
-          (cd "$TC/node" && pnpm add @sourcegraph/scip-python@0.6.8)
-          pip install --no-cache-dir \
-            tree-sitter==0.27.0 \
-            tree-sitter-python==0.25.0 \
-            tree-sitter-typescript==0.23.2 \
-            tree-sitter-javascript==0.25.0 \
-            tree-sitter-rust==0.24.2
-      - name: Self-check (scip-python)
-        env:
-          DIVERGENCE_TOOLCHAIN: ${{ runner.temp }}/tc
-        run: python3 scripts/self_check.py --quiet
-
-  lint:
-    needs: changes
-    if: needs.changes.outputs.workbench == 'true'
-    # 开发期静态检查（Python 算法验证台）
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
       - name: Install ruff + basedpyright
         run: pip install --no-cache-dir ruff basedpyright
       - name: Run ruff
