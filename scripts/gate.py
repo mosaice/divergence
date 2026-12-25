@@ -52,6 +52,23 @@ HIGH_RISK = (
     "scripts/install.sh",
     "scripts/e2e_acceptance.py",
 )
+CAPABILITY_PATHS = (
+    "rust/src/cli/",
+    "rust/src/adapters/",
+    "rust/src/render.rs",
+    "rust/src/judge/",
+    "rust/src/doctor.rs",
+    "rust/src/settings.rs",
+    "rust/src/store.rs",
+    "rust/src/config.rs",
+    "rust/src/protocol.rs",
+    "spec/protocol.json",
+)
+TEST_PATHS = (
+    "rust/tests/",
+    "scripts/e2e_acceptance.py",
+    "workbench/tests/",
+)
 DOC_ONLY = re.compile(r"^(?:docs/|.*\.md$)")
 TIERS = ("fast", "full", "deep")
 _TIER_RANK = {"fast": 0, "full": 1, "deep": 2}
@@ -103,6 +120,31 @@ def classify(changed):
     return "full", ["常规改动：" + ", ".join(sorted(changed))]
 
 
+def check_capability_tests(changed):
+    """INV-11 机械守卫：改动对外能力代码时，必须同步改动至少一个测试文件（无豁免开关）。"""
+    if changed is None:
+        return False, "INV-11 违例：无法读取 git 改动范围（请检查 --changed-from 基线是否已 fetch）"
+    if not changed:
+        return True, ""
+    cap = sorted(
+        p for p in changed
+        if any(p == c or p.startswith(c) for c in CAPABILITY_PATHS)
+    )
+    if not cap:
+        return True, ""
+    tests = [
+        p for p in changed
+        if any(p == t or p.startswith(t) for t in TEST_PATHS)
+    ]
+    if tests:
+        return True, ""
+    return (
+        False,
+        "INV-11 违例：改动了对外能力代码（%s）但未同步改动任何测试文件（%s）"
+        % (", ".join(cap), ", ".join(TEST_PATHS)),
+    )
+
+
 def _run(title, cmd, env=None, quiet_stdout=False):
     print("== %s ==" % title)
     proc = subprocess.run(cmd, cwd=ROOT, env=env,
@@ -150,13 +192,28 @@ def main(argv=None):
                     help="对比基线（默认 HEAD；CI PR 传 origin/<base>）")
     ap.add_argument("--force", choices=TIERS, default="",
                     help="强制指定层级，跳过自动判断")
+    ap.add_argument("--check-capability-tests", action="store_true",
+                    help="仅执行 INV-11 能力变更 ↔ 测试同步检查")
     args = ap.parse_args(argv)
     py = os.environ.get("PYTHON", sys.executable)
+
+    changed = changed_files(args.changed_from)
+    if args.check_capability_tests:
+        ok, msg = check_capability_tests(changed)
+        if not ok:
+            print(msg, file=sys.stderr)
+            return 1
+        print("gate: INV-11 capability-test check OK")
+        return 0
 
     if args.force:
         tier, reasons = args.force, ["--force %s" % args.force]
     else:
-        tier, reasons = classify(changed_files(args.changed_from))
+        ok, msg = check_capability_tests(changed)
+        if not ok:
+            print(msg, file=sys.stderr)
+            return 1
+        tier, reasons = classify(changed)
     print("gate: tier=%s" % tier)
     for reason in reasons:
         print("  - %s" % reason)

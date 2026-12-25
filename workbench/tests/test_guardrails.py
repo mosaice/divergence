@@ -275,6 +275,28 @@ class GateTierTest(unittest.TestCase):
             gate.classify({"workbench/src/divergence/judge/run.py",
                            "docs/zh/contributing/quality-gates.md"})[0], "deep")
 
+    def test_capability_tests_guard(self):
+        gate = self._gate()
+        ok_none, msg_none = gate.check_capability_tests(None)
+        self.assertFalse(ok_none)
+        self.assertIn("INV-11", msg_none)
+        self.assertTrue(gate.check_capability_tests(set())[0])
+        self.assertTrue(gate.check_capability_tests({"docs/zh/index.md", "README.md"})[0])
+        self.assertTrue(gate.check_capability_tests(
+            {"rust/src/cli/report.rs", "rust/tests/contract_matrix.rs"})[0])
+        self.assertTrue(gate.check_capability_tests(
+            {"rust/src/adapters/mod.rs", "scripts/e2e_acceptance.py"})[0])
+        self.assertTrue(gate.check_capability_tests(
+            {"spec/protocol.json", "workbench/tests/test_invariants.py"})[0])
+        for cap_only in (
+            {"rust/src/cli/report.rs"},
+            {"rust/src/adapters/mod.rs", "docs/zh/reference/cli.md"},
+            {"spec/protocol.json"},
+        ):
+            ok, msg = gate.check_capability_tests(cap_only)
+            self.assertFalse(ok, cap_only)
+            self.assertIn("INV-11", msg)
+
 
 if __name__ == "__main__":
     unittest.main()

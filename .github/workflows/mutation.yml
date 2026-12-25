@@ -1,0 +1,63 @@
+name: mutation
+
+# 按需手动触发的变异测试（cargo-mutants）：专门检验测试套件是否真正能拦截代码破坏（不拖慢日常 PR）。
+on:
+  workflow_dispatch:
+    inputs:
+      base_ref:
+        description: "Diff base ref for --in-diff (ignored when file_filter is set)"
+        required: false
+        default: "HEAD~1"
+        type: string
+      file_filter:
+        description: "Optional single file path under rust/src/ to mutate directly"
+        required: false
+        default: ""
+        type: string
+      timeout:
+        description: "Per-mutant test timeout in seconds"
+        required: false
+        default: "60"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  mutants:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+      - uses: taiki-e/install-action@cargo-mutants
+      - name: Run cargo-mutants
+        shell: bash
+        env:
+          BASE_REF: ${{ inputs.base_ref }}
+          FILE_FILTER: ${{ inputs.file_filter }}
+          TIMEOUT: ${{ inputs.timeout }}
+        run: |
+          if [ -n "$FILE_FILTER" ]; then
+            cargo mutants --manifest-path rust/Cargo.toml --timeout "$TIMEOUT" --file "$FILE_FILTER"
+          else
+            git diff "$BASE_REF" -- rust/src/ > /tmp/mutants.diff
+            if [ -s /tmp/mutants.diff ]; then
+              cargo mutants --manifest-path rust/Cargo.toml --timeout "$TIMEOUT" --in-diff /tmp/mutants.diff
+            else
+              cargo mutants --manifest-path rust/Cargo.toml --timeout "$TIMEOUT" \
+                --file rust/src/judge/provider.rs \
+                --file rust/src/doctor.rs \
+                --file rust/src/settings.rs
+            fi
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mutants-out
+          path: rust/mutants.out
+          if-no-files-found: ignore

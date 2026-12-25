@@ -42,6 +42,7 @@ REGISTRY = {
               "tests.test_cli.CliTest.test_judge_fails_after_invalid_replies"],
     "INV-7": ["tests.test_cli.CliTest.test_readonly_commands_create_no_workdir"],
     "INV-8": ["tests.test_cli.CliTest.test_algorithm_contract_and_runtime_errors_become_exit2"],
+    "INV-11": ["tests.test_guardrails.GateTierTest.test_capability_tests_guard"],
 }
 
 HOOK_MODULES = ("tests.test_architecture", "tests.test_guardrails", "tests.test_invariants")

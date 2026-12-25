@@ -10,6 +10,9 @@
 | `divergence-pr.yml` | PRs | Dogfoods the compiled Rust `dv` binary against this repository (`examples/self-check/polyglot.json`) |
 | `release.yml` | Push to `main` (and manual `workflow_dispatch`) | Scheme A automated 5-platform release (`macOS ARM64/x86_64`, `Linux x86_64/ARM64`, `Windows x86_64`) + `SHA256SUMS`; smoke-tests extracted archive binaries and gates `publish` behind `e2e-release-artifact` (full L2 suite against the packaged release tarball) |
 | `docs.yml` | Changes to `docs/**` or `mkdocs.yml` | Strict bilingual `mkdocs build --strict` and deploy to GitHub Pages |
+| `mutation.yml` | Manual `workflow_dispatch` | On-demand `cargo-mutants` mutation testing against the diff or high-risk modules to catch weak tests |
+
+> The `changes` job in `ci.yml` strictly enforces `scripts/gate.py --check-capability-tests` (`INV-11`) on every PR: modifying public capability code without also updating test files fails CI with no bypass flag.
 
 ## 3-Layer Acceptance Standard
 
