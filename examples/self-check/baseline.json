@@ -449,8 +449,7 @@
         "rust/src/pathutil.rs:40-52:push_tail_components",
         "rust/src/pathutil.rs:54-113:realpath_like",
         "rust/src/store.rs:153-210:git_diff_u0"
-      ],
-      "note": "Linux rust-analyzer cfg variance: unrelated helpers sharing path separator literals"
+      ]
     },
     "c2c16cb6f0d0408a": {
       "members": [
@@ -512,6 +511,14 @@
         "rust/src/judge/provider.rs:278-377:complete_with_agent",
         "scripts/e2e_acceptance.py:167-183:run_cmd"
       ]
+    },
+    "db4a4a6c83b188bd": {
+      "members": [
+        "rust/src/layout.rs:21-32:safe_segment",
+        "rust/src/pathutil.rs:40-52:push_tail_components",
+        "rust/src/store.rs:153-210:git_diff_u0"
+      ],
+      "note": "Linux rust-analyzer cfg variance: unrelated helpers sharing path separator literals"
     },
     "ddacaca7604cceb7": {
       "members": [
