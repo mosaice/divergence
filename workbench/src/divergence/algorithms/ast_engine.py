@@ -9,6 +9,7 @@
 """
 import ast as _py_ast
 import hashlib
+import math
 from collections import OrderedDict
 
 from ..langs import AST_EXT_LANG, AST_IR, parse_number_float, rs_raw_start
@@ -141,6 +142,8 @@ def _norm_float(x):
 
 
 def _fmt_diff_num(v):
+    if not math.isfinite(v):
+        return str(v)
     v = _norm_float(v)
     if v == 0.0:
         return "0"
@@ -149,7 +152,7 @@ def _fmt_diff_num(v):
         return str(int(v))
     if 1e-6 <= av < 1e15:
         return f"{v:.6f}".rstrip("0").rstrip(".")
-    mant, exp = f"{v:.6e}".split("e")
+    mant, exp = f"{v:.5e}".split("e")
     return f"{mant.rstrip('0').rstrip('.')}e{exp}"
 
 
