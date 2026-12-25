@@ -23,19 +23,61 @@ impl Default for OverlapParams {
     }
 }
 
+const MIN_GROUPS_FOR_PERCENTILE: usize = 5;
+
 struct Item {
     source: LayerSource,
     members: Vec<String>,
     keys: BTreeSet<MemberKey>,
     score: f64,
+    norm: f64,
     evidence: String,
     extra: GroupExtra,
 }
 
 struct Ranked {
     tier: u8,
+    same_file: bool,
     rank_strength: f64,
+    effective_num_diff: bool,
+    has_literals: bool,
+    literal_diff: bool,
+    norm: f64,
     cand: Candidate,
+}
+
+fn score_position(score: f64, ordered: &[f64]) -> f64 {
+    if ordered.len() <= 1 {
+        return score;
+    }
+    let pos = ordered
+        .iter()
+        .position(|&s| s.to_bits() == score.to_bits())
+        .unwrap_or(0);
+    let pct = pos as f64 / (ordered.len() - 1) as f64;
+    if ordered.len() < MIN_GROUPS_FOR_PERCENTILE {
+        round4(0.5 * pct + 0.5 * score)
+    } else {
+        pct
+    }
+}
+
+fn assign_norm_scores(items: &mut [Item]) {
+    let mut pools: HashMap<&LayerSource, Vec<f64>> = HashMap::new();
+    for it in items.iter() {
+        pools.entry(&it.source).or_default().push(it.score);
+    }
+    let mut ordered_pools: HashMap<LayerSource, Vec<f64>> = HashMap::with_capacity(pools.len());
+    for (src, mut scores) in pools {
+        scores.sort_by(f64::total_cmp);
+        scores.dedup_by(|a, b| a.to_bits() == b.to_bits());
+        ordered_pools.insert(src.clone(), scores);
+    }
+    for it in items.iter_mut() {
+        if let Some(ordered) = ordered_pools.get(&it.source) {
+            it.norm = score_position(it.score, ordered);
+        }
+    }
 }
 
 fn jaccard(a: &BTreeSet<MemberKey>, b: &BTreeSet<MemberKey>) -> f64 {
@@ -196,8 +238,15 @@ fn merge_cluster(indices: Vec<usize>, items: &[Item], max_members: usize) -> Opt
         round_robin_truncate(&cluster, union_members, &canon_by_key, max_members);
     union_members.sort();
 
-    let (tier, strength, rank_strength, extra) =
+    let (tier, strength, rank_strength, effective_num_diff, has_literals, literal_diff, extra) =
         summarize_signals(&cluster, &sources, union_members.len());
+    let norm = cluster.iter().map(|it| it.norm).fold(0.0_f64, f64::max);
+    let same_file = union_members
+        .iter()
+        .map(|m| parse_member(m).path)
+        .collect::<BTreeSet<_>>()
+        .len()
+        == 1;
     let mut layers = Vec::new();
     for s in &sources {
         if !layers.contains(&s.name) {
@@ -208,7 +257,12 @@ fn merge_cluster(indices: Vec<usize>, items: &[Item], max_members: usize) -> Opt
     let size = union_members.len();
     Some(Ranked {
         tier,
+        same_file,
         rank_strength,
+        effective_num_diff,
+        has_literals,
+        literal_diff,
+        norm,
         cand: Candidate {
             cid: String::new(),
             key,
@@ -228,7 +282,7 @@ fn summarize_signals(
     cluster: &[&Item],
     sources: &[LayerSource],
     member_count: usize,
-) -> (u8, f64, f64, GroupExtra) {
+) -> (u8, f64, f64, bool, bool, bool, GroupExtra) {
     let has_fieldset = sources.iter().any(|s| s.name == "fieldset");
     let has_samename = sources.iter().any(|s| s.name == "samename");
     let has_ast_shape = sources.iter().any(|s| s.name == "ast_shape");
@@ -271,15 +325,12 @@ fn summarize_signals(
         .iter()
         .any(|c| c.evidence.contains("literals:") || c.extra.has_literals.unwrap_or(false));
 
+    let effective_num_diff = numeric_diff && !producer_consumer;
     let multi_layer =
         (has_fieldset && (has_samename || has_ast_shape)) || (has_ast_shape && has_samename);
     let rank_strength = strength - 0.005 * (member_count.saturating_sub(2) as f64)
         + if multi_layer { 0.04 } else { 0.0 }
-        + if numeric_diff && !producer_consumer {
-            0.08
-        } else {
-            0.0
-        }
+        + if effective_num_diff { 0.08 } else { 0.0 }
         + ast_skel_sim.map_or(0.0, |s| 0.10 * s)
         - if ast_dec_shared == Some(0) { 0.12 } else { 0.0 }
         - if same_base_impl { 0.08 } else { 0.0 }
@@ -296,33 +347,29 @@ fn summarize_signals(
         literal_diff: Some(literal_diff),
         has_literals: Some(has_literals),
     };
-    (tier, strength, rank_strength, extra)
+    (
+        tier,
+        strength,
+        rank_strength,
+        effective_num_diff,
+        has_literals,
+        literal_diff,
+        extra,
+    )
 }
 
 fn dedup_and_rank(mut ranked: Vec<Ranked>) -> Vec<Candidate> {
     ranked.sort_by(|a, b| {
-        let same_file_a = a
-            .cand
-            .members
-            .iter()
-            .map(|m| parse_member(m).path)
-            .collect::<BTreeSet<_>>()
-            .len()
-            == 1;
-        let same_file_b = b
-            .cand
-            .members
-            .iter()
-            .map(|m| parse_member(m).path)
-            .collect::<BTreeSet<_>>()
-            .len()
-            == 1;
         a.tier
             .cmp(&b.tier)
-            .then_with(|| same_file_a.cmp(&same_file_b))
+            .then_with(|| a.same_file.cmp(&b.same_file))
             .then_with(|| b.rank_strength.total_cmp(&a.rank_strength))
-            .then_with(|| b.cand.score.total_cmp(&a.cand.score))
-            .then_with(|| a.cand.key.cmp(&b.cand.key))
+            .then_with(|| b.effective_num_diff.cmp(&a.effective_num_diff))
+            .then_with(|| b.has_literals.cmp(&a.has_literals))
+            .then_with(|| b.literal_diff.cmp(&a.literal_diff))
+            .then_with(|| b.norm.total_cmp(&a.norm))
+            .then_with(|| a.cand.size.cmp(&b.cand.size))
+            .then_with(|| a.cand.members.join(";").cmp(&b.cand.members.join(";")))
     });
 
     let mut seen_keys = BTreeSet::new();
@@ -351,6 +398,7 @@ pub fn run(groups: Vec<Group>, params: &OverlapParams) -> Vec<Candidate> {
                 members,
                 keys,
                 score: round4(g.score.clamp(0.0, 1.0)),
+                norm: 0.0,
                 evidence: g.evidence.trim().to_string(),
                 extra: g.extra,
             }
@@ -359,11 +407,13 @@ pub fn run(groups: Vec<Group>, params: &OverlapParams) -> Vec<Candidate> {
     if items.is_empty() {
         return Vec::new();
     }
+    assign_norm_scores(&mut items);
     items.sort_by(|a, b| {
         a.source
             .cmp(&b.source)
             .then_with(|| b.score.total_cmp(&a.score))
             .then_with(|| a.members.cmp(&b.members))
+            .then_with(|| a.evidence.cmp(&b.evidence))
     });
 
     let comps = build_clusters(&items, params.cross_layer_overlap_min);

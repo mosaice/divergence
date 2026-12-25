@@ -72,11 +72,53 @@ pub struct LayerDiagnostics {
     pub pc_groups: usize,
 }
 
+/// Exact-decimal round-half-to-even to 4 fractional digits (matching Python `round(x, 4)`).
 pub fn round4(val: f64) -> f64 {
-    let v = (val * 10_000.0).round() / 10_000.0;
-    if v == 0.0 {
+    if !val.is_finite() || val.abs() >= 4_503_599_627_370_496.0 {
+        return val;
+    }
+    let rounded = format!("{val:.4}").parse::<f64>().unwrap_or(val);
+    if rounded == 0.0 {
         0.0
     } else {
-        v
+        rounded
     }
+}
+
+/// Canonical formatting for AST numeric diff values:
+/// `-0.0 -> "0"`, exact int (`|v| < 1e15`) -> integer string,
+/// `1e-6 <= |v| < 1e15` -> fixed 6-decimal trimmed of trailing `0`/`.`,
+/// else scientific with 2-digit signed exponent (e.g. `1e+16`, `1e-07`) trimmed in mantissa.
+pub fn fmt_diff_num(v: f64) -> String {
+    if v == 0.0 {
+        return "0".to_string();
+    }
+    if !v.is_finite() {
+        return format!("{v}");
+    }
+    let abs = v.abs();
+    if abs < 1e15 && v.fract() == 0.0 {
+        return format!("{}", v as i64);
+    }
+    if (1e-6..1e15).contains(&abs) {
+        let s = format!("{v:.6}");
+        let trimmed = s.trim_end_matches('0').trim_end_matches('.');
+        return if trimmed == "-0" || trimmed.is_empty() {
+            "0".to_string()
+        } else {
+            trimmed.to_string()
+        };
+    }
+    let raw = format!("{v:.5e}");
+    let Some((mant, exp_str)) = raw.split_once('e') else {
+        return raw;
+    };
+    let mant_trimmed = if mant.contains('.') {
+        mant.trim_end_matches('0').trim_end_matches('.')
+    } else {
+        mant
+    };
+    let exp_val: i32 = exp_str.parse().unwrap_or(0);
+    let sign = if exp_val < 0 { '-' } else { '+' };
+    format!("{mant_trimmed}e{sign}{:02}", exp_val.unsigned_abs())
 }

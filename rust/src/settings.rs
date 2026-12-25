@@ -16,10 +16,10 @@ use crate::protocol;
 
 const VALID_PROFILES: &[&str] = &["auto", "ts", "py", "rs"];
 // Explicit semantic implementation revisions so formatting/comment/test edits never invalidate `dv diff`.
-const SAMENAME_IMPL_REV: &str = "samename@1:rev1";
-const FIELDSET_IMPL_REV: &str = "fieldset@7:rev1";
-const AST_SHAPE_IMPL_REV: &str = "ast_shape@1:rev1";
-const OVERLAP_IMPL_REV: &str = "overlap@7:rev1";
+const SAMENAME_IMPL_REV: &str = "samename@1:rev2";
+const FIELDSET_IMPL_REV: &str = "fieldset@7:rev2";
+const AST_SHAPE_IMPL_REV: &str = "ast_shape@1:rev2";
+const OVERLAP_IMPL_REV: &str = "overlap@7:rev2";
 
 #[derive(Debug, Clone)]
 pub struct SettingsError(pub String);

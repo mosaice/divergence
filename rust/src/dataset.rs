@@ -242,14 +242,16 @@ impl DatasetBuilder {
             let Some(tname) = top_name(&occ.symbol) else {
                 continue;
             };
+            let rng = if !occ.enclosing_range.is_empty() {
+                &occ.enclosing_range
+            } else if !occ.range.is_empty() {
+                &occ.range
+            } else {
+                continue;
+            };
             if !self.samename_seen.insert((fid, tname.to_string())) {
                 continue;
             }
-            let rng = if !occ.enclosing_range.is_empty() {
-                &occ.enclosing_range
-            } else {
-                &occ.range
-            };
             let (s0, e0) = range_lines(rng);
             self.samename_entries.push(SamenameEntry {
                 file: fid,
