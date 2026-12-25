@@ -1,10 +1,19 @@
 """统一 AST 引擎、SCIP method_owners/is_implementation、ast_shape@1 与 overlap@7 测试。"""
+import ast as py_ast
+import json
+import math
+import os
 import unittest
 
-from divergence import algorithms, bundle, scipdesc
+from divergence import algorithms, bundle, langs, scipdesc
 from divergence.algorithms import ast_engine
+from divergence.algorithms.ast_shape import v1 as ast_shape_v1
 from divergence.dataset import ListDataset
 from divergence.params import resolve as resolve_params
+
+from tests.helpers import ROOT, require_ast_backend
+
+AST_CASES_FIXTURE = os.path.join(ROOT, "fixtures", "ast_cases.json")
 
 
 class ScipMethodOwnersTest(unittest.TestCase):
@@ -54,6 +63,25 @@ class AstEngineUnitTest(unittest.TestCase):
         self.assertIsNone(ast_engine.extract_function("src/a.py", ["return 1"], 1, 1, "f"))
         self.assertIsNone(ast_engine.extract_function("src/a.go", ["func f() {}"], 1, 1, "f"))
 
+    def test_extract_function_overlap_beyond_five_lines(self):
+        src = [
+            "def long_rule(x):",
+            "    a = 1",
+            "    b = 2",
+            "    c = 3",
+            "    d = 4",
+            "    e = 5",
+            "    f = 6",
+            "    if x > 10:",
+            "        return x * 0.8",
+            "    return x",
+        ]
+        # Overlaps [1..10] at [8..10] even though abs(1 - 8) == 7 > 5
+        feat = ast_engine.extract_function("src/long.py", src, 8, 10, "unknown_alias")
+        self.assertIsNotNone(feat)
+        assert feat is not None
+        self.assertEqual(feat["binops"], 1)
+
     def test_numeric_diff_detected_on_diverged_pair(self):
         src_a = [
             "def tax_a(base, region):",
@@ -77,9 +105,7 @@ class AstEngineUnitTest(unittest.TestCase):
         self.assertIn("0.15", diff_nums)
 
     def test_dual_backend_canonical_ir_parity_when_treesitter_available(self):
-        backends = ast_engine.active_backends()
-        if backends.get("py") != "tree-sitter":
-            self.skipTest("tree-sitter 未安装，跳过双后端一致性对比")
+        require_ast_backend(self, "py")
         src = [
             "def discount(price, tier, d, obj):",
             "    if tier == 'vip':",
@@ -143,24 +169,24 @@ class AstEngineUnitTest(unittest.TestCase):
         # 1 写方 + 4 读方链 -> 判定为生产者-消费者
         self.assertTrue(ast_engine.group_producer_consumer([fw, fr, fr, fr, fr]))
 
-        if ast_engine.active_backends().get("ts") == "tree-sitter":
-            ts_src = [
-                "function produce(obj: any, tier: string) {",
-                "  if (tier === 'vip') return { rate: 0.8, label: tier, code: 'V' };",
-                "  obj.total = 1;",
-                "  return { rate: 0.9, label: tier, code: 'N' };",
-                "}",
-                "function consume(x: any) {",
-                "  if (x.rate > 0 && x.label && x.code) return x.total;",
-                "  return 0;",
-                "}",
-            ]
-            fp = ast_engine.extract_function("src/p.ts", ts_src, 1, 5, "produce")
-            fc = ast_engine.extract_function("src/c.ts", ts_src, 6, 9, "consume")
-            assert fp is not None and fc is not None
-            self.assertTrue({"rate", "label", "code", "total"}.issubset(fp["write_keys"]))
-            self.assertTrue({"rate", "label", "code", "total"}.issubset(fc["read_keys"]))
-            self.assertTrue(ast_engine.group_producer_consumer([fp, fc]))
+        require_ast_backend(self, "ts")
+        ts_src = [
+            "function produce(obj: any, tier: string) {",
+            "  if (tier === 'vip') return { rate: 0.8, label: tier, code: 'V' };",
+            "  obj.total = 1;",
+            "  return { rate: 0.9, label: tier, code: 'N' };",
+            "}",
+            "function consume(x: any) {",
+            "  if (x.rate > 0 && x.label && x.code) return x.total;",
+            "  return 0;",
+            "}",
+        ]
+        fp = ast_engine.extract_function("src/p.ts", ts_src, 1, 5, "produce")
+        fc = ast_engine.extract_function("src/c.ts", ts_src, 6, 9, "consume")
+        assert fp is not None and fc is not None
+        self.assertTrue({"rate", "label", "code", "total"}.issubset(fp["write_keys"]))
+        self.assertTrue({"rate", "label", "code", "total"}.issubset(fc["read_keys"]))
+        self.assertTrue(ast_engine.group_producer_consumer([fp, fc]))
 
 
 class AstShapeAndOverlapV7Test(unittest.TestCase):
@@ -261,6 +287,203 @@ class AstShapeAndOverlapV7Test(unittest.TestCase):
         self.assertIn("ast_skel=1.00", text)
         self.assertIn("same_base_impl", text)
         self.assertNotIn("c001", text)
+
+    def test_ast_shape_collect_units_sorted_by_member(self):
+        src_a = [
+            "def rule_a(x, y):",
+            "    if x > 1 and y > 2:",
+            "        z = x * 0.13",
+            "        return z + y",
+            "    return x + 1",
+        ]
+        src_z = [
+            "def rule_z(x, y):",
+            "    if x > 1 and y > 2:",
+            "        z = x * 0.13",
+            "        return z + y",
+            "    return x + 1",
+        ]
+        docs = [
+            {"relative_path": "src/z.py", "occurrences": [{
+                "symbol": "scip-python python p 1.0 z/rule_z().",
+                "symbol_roles": 1, "range": [0, 4, 0, 10], "enclosing_range": [0, 0, 4, 16],
+            }]},
+            {"relative_path": "src/a.py", "occurrences": [{
+                "symbol": "scip-python python p 1.0 a/rule_a().",
+                "symbol_roles": 1, "range": [0, 4, 0, 10], "enclosing_range": [0, 0, 4, 16],
+            }]},
+        ]
+        ds = ListDataset(docs, lambda p: True, sources={"src/z.py": src_z, "src/a.py": src_a})
+        units, _ndocs = ast_shape_v1._collect_units(ds, min_shingles=4)
+        self.assertEqual([m for m, _ in units],
+                         ["src/a.py:1-5:rule_a", "src/z.py:1-5:rule_z"])
+
+    def test_ast_shape_rare_fallback_when_all_shingles_exceed_df_cut(self):
+        src = [
+            "def calc(base, region):",
+            "    if region == 'CN':",
+            "        rate = 0.13",
+            "    else:",
+            "        rate = 0.08",
+            "    return round(base * rate)",
+        ]
+        docs = [
+            {"relative_path": "src/f%d.py" % i, "occurrences": [{
+                "symbol": "scip-python python p 1.0 f%d/calc()." % i,
+                "symbol_roles": 1, "range": [0, 4, 0, 8], "enclosing_range": [0, 0, 5, 29],
+            }]}
+            for i in range(3)
+        ]
+        sources = {"src/f%d.py" % i: src for i in range(3)}
+        ds = ListDataset(docs, lambda p: True, sources=sources)
+        algo = algorithms.get("layer", "ast_shape")
+        # 3 identical units with df_floor=2: every shingle has df=3 > df_cut=2, so fallback must emit the group
+        out = algo.run(ds, resolve_params(algo.PARAMS, {"min_shingles": 6, "df_floor": 2}))
+        self.assertEqual(len(out["groups"]), 1)
+        self.assertEqual(len(out["groups"][0]["members"]), 3)
+
+
+class AstEngineGoldenVectorTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        with open(AST_CASES_FIXTURE, encoding="utf-8") as fh:
+            cls.cases = json.load(fh)
+
+    def _assert_no_neg_zero(self, nums, ctx):
+        for val in nums:
+            if val == 0.0:
+                self.assertGreater(math.copysign(1.0, val), 0.0, "%s: found -0.0" % ctx)
+
+    def test_parse_functions_golden_ts_and_py(self):
+        for lang in ("py", "ts", "js", "rs"):
+            require_ast_backend(self, lang)
+
+        for case in self.cases["parse_functions"]:
+            cid = case["id"]
+            path = case["path"]
+            ext = path.rsplit(".", 1)[-1].lower()
+            self.assertIn(ext, langs.AST_EXT_LANG, cid)
+            raw = case["source"].encode("utf-8")
+            got = ast_engine._ts_parse_functions(ext, raw)
+            self.assertIsNotNone(got, "%s: _ts_parse_functions returned None" % cid)
+            assert got is not None
+            expected = case["expected"]
+            self.assertEqual(len(got), len(expected), "%s: func count mismatch" % cid)
+            for item, exp in zip(got, expected):
+                ctx = "%s:%s" % (cid, exp["name"])
+                self.assertEqual(item["name"], exp["name"], ctx)
+                self.assertEqual(item["start"], exp["start"], ctx)
+                self.assertEqual(item["end"], exp["end"], ctx)
+                feat = item["feat"]
+                for scalar in ("branches", "compares", "binops", "cli_calls",
+                               "stmt_count", "has_rule_logic"):
+                    self.assertEqual(feat[scalar], exp[scalar], "%s.%s" % (ctx, scalar))
+                self.assertEqual(sorted(feat["dec_syms"]), exp["dec_syms"], "%s.dec_syms" % ctx)
+                self.assertEqual(sorted(feat["dec_nums"]), exp["dec_nums"], "%s.dec_nums" % ctx)
+                self._assert_no_neg_zero(feat["dec_nums"], "%s.dec_nums" % ctx)
+                self.assertEqual(sorted(feat["dec_strs"]), exp["dec_strs"], "%s.dec_strs" % ctx)
+                self.assertEqual(sorted(feat["write_keys"]), exp["write_keys"], "%s.write_keys" % ctx)
+                self.assertEqual(sorted(feat["read_keys"]), exp["read_keys"], "%s.read_keys" % ctx)
+                got_skel = sorted([list(edge) for edge in feat["skel"]])
+                self.assertEqual(got_skel, exp["skel"], "%s.skel" % ctx)
+
+            if ext == "py":
+                py_got = ast_engine._py_parse_functions(raw)
+                self.assertIsNotNone(py_got, "%s: _py_parse_functions returned None" % cid)
+                assert py_got is not None
+                self.assertEqual(len(py_got), len(expected), "%s(py): func count mismatch" % cid)
+                for item, exp in zip(py_got, expected):
+                    ctx = "%s(py):%s" % (cid, exp["name"])
+                    self.assertEqual(item["name"], exp["name"], ctx)
+                    self.assertEqual(item["start"], exp["start"], ctx)
+                    self.assertEqual(item["end"], exp["end"], ctx)
+                    feat = item["feat"]
+                    for scalar in ("branches", "compares", "binops", "cli_calls",
+                                   "stmt_count", "has_rule_logic"):
+                        self.assertEqual(feat[scalar], exp[scalar], "%s.%s" % (ctx, scalar))
+                    self.assertEqual(sorted(feat["write_keys"]), exp["write_keys"], "%s.write_keys" % ctx)
+                    self.assertEqual(sorted(feat["read_keys"]), exp["read_keys"], "%s.read_keys" % ctx)
+                    self._assert_no_neg_zero(feat["dec_nums"], "%s.dec_nums" % ctx)
+                    if cid == "py_ternary_decision_fallback":
+                        # stdlib ast IfExp inspects cur.test only (unlike TS conditional_expression fallback)
+                        self.assertEqual(sorted(feat["dec_syms"]), ["flag"], "%s.dec_syms" % ctx)
+                        self.assertEqual(sorted(feat["dec_nums"]), [], "%s.dec_nums" % ctx)
+                        self.assertEqual(sorted(feat["dec_strs"]), [], "%s.dec_strs" % ctx)
+                    else:
+                        self.assertEqual(sorted(feat["dec_syms"]), exp["dec_syms"], "%s.dec_syms" % ctx)
+                        self.assertEqual(sorted(feat["dec_nums"]), exp["dec_nums"], "%s.dec_nums" % ctx)
+                        self.assertEqual(sorted(feat["dec_strs"]), exp["dec_strs"], "%s.dec_strs" % ctx)
+                    if cid == "py_nested_function_isolation" and exp["name"] == "outer":
+                        self.assertFalse(
+                            any(child == "FN" for _parent, child in feat["skel"]),
+                            "%s: nested FN leaked into outer skel: %r" % (ctx, feat["skel"]),
+                        )
+
+        # Direct stdlib-ast check: literal Constant(-0.0) must normalize to +0.0
+        fn_node = py_ast.parse("def f(x):\n    if x < 0.0:\n        return 1\n").body[0]
+        for node in py_ast.walk(fn_node):
+            if isinstance(node, py_ast.Constant) and node.value == 0.0:
+                node.value = -0.0
+        py_feat = ast_engine._py_extract_node(fn_node)
+        self.assertEqual(sorted(py_feat["dec_nums"]), [0.0])
+        self._assert_no_neg_zero(py_feat["dec_nums"], "_py_extract_node(-0.0)")
+
+    def test_extract_function_golden(self):
+        require_ast_backend(self, "py")
+        for case in self.cases["extract_function"]:
+            cid = case["id"]
+            feat = ast_engine.extract_function(
+                case["path"],
+                case["source"].splitlines(),
+                case["start1"],
+                case["end1"],
+                case["name"],
+            )
+            if not case["expected_found"]:
+                self.assertIsNone(feat, cid)
+            else:
+                self.assertIsNotNone(feat, cid)
+                assert feat is not None
+                self.assertEqual(feat["binops"], case["expected_binops"], cid)
+                self.assertEqual(sorted(feat["dec_nums"]), case["expected_dec_nums"], cid)
+
+    def test_pair_ast_metrics_golden(self):
+        for case in self.cases["pair_ast_metrics"]:
+            cid = case["id"]
+            f1 = {
+                "dec_syms": frozenset(case["f1"]["dec_syms"]),
+                "dec_nums": frozenset(case["f1"]["dec_nums"]),
+                "dec_strs": frozenset(case["f1"]["dec_strs"]),
+                "skel": frozenset(tuple(e) for e in case["f1"]["skel"]),
+            }
+            f2 = {
+                "dec_syms": frozenset(case["f2"]["dec_syms"]),
+                "dec_nums": frozenset(case["f2"]["dec_nums"]),
+                "dec_strs": frozenset(case["f2"]["dec_strs"]),
+                "skel": frozenset(tuple(e) for e in case["f2"]["skel"]),
+            }
+            dec_shared, skel_sim, num_diff, diff_nums = ast_engine.pair_ast_metrics(f1, f2)
+            exp = case["expected"]
+            self.assertEqual(dec_shared, exp["dec_shared"], "%s.dec_shared" % cid)
+            self.assertEqual(skel_sim, exp["skel_sim"], "%s.skel_sim" % cid)
+            self.assertEqual(num_diff, exp["num_diff"], "%s.num_diff" % cid)
+            self.assertEqual(diff_nums, exp["diff_nums"], "%s.diff_nums" % cid)
+
+    def test_group_producer_consumer_golden(self):
+        for case in self.cases["group_producer_consumer"]:
+            cid = case["id"]
+            feats = [
+                {
+                    "write_keys": frozenset(f["write_keys"]),
+                    "read_keys": frozenset(f["read_keys"]),
+                }
+                for f in case["feats"]
+            ]
+            self.assertEqual(
+                ast_engine.group_producer_consumer(feats),
+                case["expected"],
+                cid,
+            )
 
 
 if __name__ == "__main__":

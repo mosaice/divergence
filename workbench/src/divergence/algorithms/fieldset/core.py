@@ -144,6 +144,8 @@ _MAX_DECIMAL_EXP = 30
 
 
 def _fmt_decimal(val):
+    if val.is_zero():
+        return "0"
     norm = val.normalize()
     if -_MAX_DECIMAL_EXP <= norm.adjusted() <= _MAX_DECIMAL_EXP:
         return format(norm, "f")
@@ -421,7 +423,8 @@ def literal_tokens(lines, hash_comments=False, rust=False):
                 if m:
                     val = _norm_number(m.group(0))
                     if val is not None and val not in COMMON_LITERALS:
-                        out.add("num:" + ("-" if neg else "") + val)
+                        prefix = "-" if neg and val != "0" else ""
+                        out.add("num:" + prefix + val)
                     j = m.end()
                     if rust:
                         sm = RS_SUFFIX_RE.match(line, j)
@@ -473,7 +476,7 @@ def build_features(data):
     feat_name = []
     feat_kind = []
     sym_feat = array("i", bytes(4 * len(sym_desc)))      # 0 表示无
-    for sym, sid in sym_id.items():
+    for sym, sid in sorted(sym_id.items()):
         if sym not in data["defined"]:
             continue
         d = sym_desc[sid]
@@ -612,7 +615,7 @@ def score_pairs(data, params):
         else:
             score = min(1.0, 0.55 * literal_sim + 0.15 * count_term
                         + 0.10 * literal_diff_signal)
-        shared.sort(key=lambda f: -idf[f - 1])
+        shared.sort(key=lambda f: (-idf[f - 1], feat_name[f - 1], f))
         sym_equal = sym_sets[a] == sym_sets[b]
         lit_equal = lit_a == lit_b
         meta = {
@@ -627,7 +630,7 @@ def score_pairs(data, params):
             "has_literals": bool(lit_a | lit_b),
         }
         scored.append((score, sidf, a, b, tuple(shared), bool(lit_a | lit_b), meta))
-    scored.sort(key=lambda x: (-x[0], -len(x[4]), -x[1]))
+    scored.sort(key=lambda x: (-x[0], -len(x[4]), -x[1], x[2], x[3]))
     pairs = scored[:params["top"]]
     return {"pairs": pairs, "rare": rare, "idf": idf,
             "candidate_pairs": len(cnt), "passing": len(scored),
@@ -706,13 +709,15 @@ def cluster(pairs, data, st, params):
         for f in shared:
             comp_feats[r][f] += 1
 
+    feat_name = data["feat_name"]
     out = []
     for r, mem in members.items():
         if len(mem) < 2:
             continue
-        feats = [f for f, c in sorted(comp_feats[r].items(),
-                                      key=lambda kv: (-kv[1], -st["idf"][kv[0] - 1]))
-                 if c >= 2][:10]
+        feats = [f for f, c in sorted(
+            comp_feats[r].items(),
+            key=lambda kv: (-kv[1], -st["idf"][kv[0] - 1], feat_name[kv[0] - 1], kv[0]))
+            if c >= 2][:10]
         if not feats:
             feats = list(shared_sample.get(r, ()))[:10]
         out.append({"score": round(best.get(r, 0.0), 4), "members": sorted(mem),

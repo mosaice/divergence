@@ -68,6 +68,12 @@ class MergeOverlapV7(object):
                 "evidence": (g.get("evidence") or "").strip(),
                 "extra": g.get("extra") or {},
             })
+        items.sort(key=lambda it: (
+            it["source"]["name"],
+            it["source"]["version"],
+            -it["score"],
+            it["members"],
+        ))
         ordered_scores = {k: sorted(v) for k, v in score_pool.items()}
         score_index = {k: {sc: i for i, sc in enumerate(v)}
                        for k, v in ordered_scores.items()}
@@ -139,6 +145,7 @@ class MergeOverlapV7(object):
                 sources.append(src)
                 if c["extra"]:
                     extras.setdefault(c["source"]["name"], {}).update(c["extra"])
+            sources.sort(key=lambda s: (s["name"], s["version"]))
 
             union_members, used = [], set()
             canon_by_key = {}
@@ -178,11 +185,7 @@ class MergeOverlapV7(object):
                         picked.append(m)
                 union_members = picked
                 omitted = [m for m in all_members if member_key(m) not in picked_keys]
-                note = "成员并集截断:%d->%d;省略:%s" % (
-                    len(all_members), len(union_members), ",".join(omitted[:50]))
-                if len(omitted) > 50:
-                    note += "…共%d个" % len(omitted)
-                evidence.append(note)
+            union_members.sort()
 
             names = []
             for s in sources:
