@@ -23,6 +23,16 @@ return Math.round(base * (region === "CN"    return Math.round(base * (region ==
 
 `subtotal=100, region=US` 时，cart/invoice 算出 **8**，checkout 算出 **13**。
 
+### 真实百万行案例：`oven-sh/bun`
+
+在 `oven-sh/bun @ f4d77acea`（5,248 个 `.rs` 文件、**412 MB** 二进制 `.scip`、109,223 个代码单元）上，`dv 0.4.2` 全量扫描 `src/` 仅耗时 **2.96 秒**（峰值 RSS **584 MB**），Top-12 人工复核命中 **8/12 真重复**（含 3 处客观实现差异，**0 条纯巧合噪音**）：
+
+- React Compiler `lower_object_property_key`：`helpers.rs:1166` 守卫了 `["__proto__"]`，`function.rs:365-374` 未带该守卫且字符串分类规则不同。
+- TLS 握手失败路径：`ProxyTunnel.rs:180-199` 会先检查 `peer_sent_certificate`，`HTTPContext.rs:1360-1367` 直接调用 `handshake_failure(error_no)`。
+- 数据表与工具重复：`HTML_TAGS`（151 项）与 `HTML_TAG`（149 项）出现条目漂移，以及跨 crate 重复的 `civil_from_days`。
+
+完整数据与大型 Rust 仓库复现命令见[实测评估与局限](docs/zh/benchmarks.md#bun-case-study)。
+
 ## 安装
 
 `dv` 以静态编译的 **Rust 单二进制**分发：内置 `tree-sitter`（Python / JS / TS / TSX / Rust）与原生二进制 `.scip` 解码，零运行时依赖。

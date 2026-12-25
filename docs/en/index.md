@@ -80,6 +80,16 @@ Candidates 1: action 1
       src/rules/invoice.ts:3-7:invoiceTax
 ```
 
+## Real-World Scale: `oven-sh/bun`
+
+Tested on `oven-sh/bun @ f4d77acea` (5,248 `.rs` files, **412 MB** binary `.scip`, 109,223 units): `dv 0.4.2` scanned the full `src/` tree in **2.96 s** (**584 MB** peak RSS), surfacing **8/12 real duplicates** (3 observed implementation differences, **0 `unrelated` noise**) in the top-12 review:
+
+- React Compiler `lower_object_property_key`: `helpers.rs:1166` guards `["__proto__"]`, while `function.rs:365-374` omits that guard.
+- TLS handshake failure: `ProxyTunnel.rs:180-199` checks `peer_sent_certificate`, while `HTTPContext.rs:1360-1367` calls `handshake_failure(error_no)` directly.
+- Data & helper drift: `HTML_TAGS` (151 entries) vs `HTML_TAG` (149 entries), plus duplicated `civil_from_days` across `bun_core` and `s3_signing`.
+
+See [Benchmarks & Limitations](benchmarks.md#bun-case-study) for full tables and the large-workspace recipe.
+
 ## How It Works
 
 ```mermaid
@@ -131,7 +141,7 @@ flowchart LR
 
     ---
 
-    Honest precision numbers from 6 open-source repositories, judge calibration results, and known blind spots.
+    6-repo precision baseline plus the `oven-sh/bun` million-line Rust case study.
 
     [:octicons-arrow-right-24: Read benchmarks](benchmarks.md)
 
