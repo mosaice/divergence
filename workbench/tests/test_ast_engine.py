@@ -150,6 +150,11 @@ class AstEngineUnitTest(unittest.TestCase):
             (1234567.0, "1234567"),
             (1e-7, "1e-07"),
             (1e16, "1e+16"),
+            (1.2345678e-7, "1.23457e-07"),
+            (1.23456789e16, "1.23457e+16"),
+            (float("inf"), "inf"),
+            (float("-inf"), "-inf"),
+            (float("nan"), "nan"),
         ]
         for val, want in expected:
             self.assertEqual(ast_engine._fmt_diff_num(val), want, repr(val))
