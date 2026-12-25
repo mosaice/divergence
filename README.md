@@ -28,11 +28,11 @@ For `subtotal=100, region=US`, cart/invoice compute **8** while checkout compute
 
 ### Real-world scale: `oven-sh/bun`
 
-Tested on `oven-sh/bun @ f4d77acea` (5,248 `.rs` files, **412 MB** binary `.scip`, 109,223 units): `dv 0.4.2` scanned the full `src/` tree in **2.96 s** (**584 MB** peak RSS), surfacing **8/12 real duplicates** (3 observed implementation differences, 0 `unrelated` noise) in the top-12 review:
+Tested on `oven-sh/bun @ f4d77acea` (5,248 `.rs` files, **412 MB** binary `.scip`, 109,223 units): `dv 0.4.2` scanned the full `src/` tree in **2.96 s** (**584 MB** peak memory). Reviewing the top 10 surfaced **6/10 real duplicates** (**2** with observed implementation differences, **0** pure false positives):
 
 - React Compiler `lower_object_property_key`: `helpers.rs:1166` guards `["__proto__"]`, while `function.rs:365-374` omits that guard and classifies identifier-like strings differently.
 - TLS handshake failure: `ProxyTunnel.rs:180-199` checks `peer_sent_certificate`, while `HTTPContext.rs:1360-1367` calls `handshake_failure(error_no)` directly.
-- Data & helper drift: `HTML_TAGS` (151 entries) vs `HTML_TAG` (149 entries), plus duplicated `civil_from_days` across `bun_core` and `s3_signing`.
+- Data & helper drift (from top 15): `HTML_TAGS` (151 entries) vs `HTML_TAG` (149 entries), plus duplicated `civil_from_days` across `bun_core` and `s3_signing`.
 
 See [Benchmarks & Limitations](docs/en/benchmarks.md#bun-case-study) for full tables and the copy-pasteable large-workspace recipe.
 

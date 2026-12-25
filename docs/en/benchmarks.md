@@ -43,28 +43,32 @@ To test `dv`'s speed and signal quality on a large AI-rewritten Rust codebase, w
 
 ### Scale & Performance
 
-| Stage | Wall time | Peak RSS | Scale |
+| Stage | Wall time | Peak memory (RSS) | Scale |
 |---|---:|---:|---|
-| `rust-analyzer scip` (one-time index) | 4m 21s | 5.6 GB (12.8 GB footprint) | 5,248 `.rs` → **412 MB `bun.scip`** |
+| `rust-analyzer scip` (one-time index) | 4m 21s | 5.6 GB | 5,248 `.rs` → **412 MB `bun.scip`** |
 | `dv 0.4.2` full `src/` | **2.96 s** (dataset 0.81s / layers 1.02s / merge 0.11s / bundles 1.02s) | **584 MB** | 4,004 docs / 109,223 units → **5,016 candidates** |
 | `dv 0.4.2` domain slice (`install` / `resolver` / `http` / `url` / `semver` / `sql` / `bundler`, etc.) | **1.31 s** | **150 MB** | 8,682 units → **697 candidates** |
 
-### Manual Review (`REVIEW.md` Rubric)
+### Top-Ranked Sample Review
 
-| Sample | Total | `fork` + `inconsistent` (divergent) | `fork` + `consistent` (duplicated) | `shared-shape` | `unrelated` | Real duplicates |
-|---|---:|---:|---:|---:|---:|---:|
-| Full `src/` Top-12 (Top-10 + #11, #15) | 12 | **3** | **5** | 4 | **0** | **8/12 (67%)** |
-| Domain slice Top-12 | 12 | **2** | **3** | 5 | 2 | **5/12 (42%)** |
+We did **not** manually inspect all 5,016 candidates. Following real-world triage usage, we reviewed the contiguous **top 10** from the full scan and the contiguous **top 12** from the domain slice (22 total):
+
+| Sample | Diverged (same rule, different behavior) | Duplicated (same rule, currently identical) | Shared data structure, different rule | Pure false positive (coincidence) |
+|---|---:|---:|---:|---:|
+| Full `src/` (top 10) | **2** | **4** | 4 | **0** |
+| Domain slice (top 12) | **2** | **3** | 5 | 2 |
+
+Takeaway: **6/10** in the full scan's top 10 are real duplicates (**2** with different behavior, **0** pure false positives), and **5/12** in the domain slice's top 12 are real duplicates (**2** with different behavior). The examples below also include two bonus checks from the full scan's top 15 (#11 `HTML_TAGS` and #15 `civil_from_days`).
 
 ### Representative Verified Examples
 
-1. **`lower_object_property_key` (`__proto__` guard & classification difference)**:
+1. **`lower_object_property_key` (full #2, `__proto__` guard & classification difference)**:
    `src/react_compiler/lowering/build_hir/helpers.rs:1158-1192` (line 1166) explicitly guards `!(computed && s.eql_comptime(b"__proto__"))` and always emits `ObjectPropertyKey::String`, whereas `src/react_compiler/lowering/build_hir/function.rs:355-410` (lines 365–374) omits that guard and classifies non-computed identifier-like `EString` keys as `Identifier`.
-2. **TLS handshake failure handling difference**:
+2. **TLS handshake failure handling difference (domain #6)**:
    On `!handshake_success`, `src/http/ProxyTunnel.rs:180-199` checks `peer_sent_certificate` and falls back to `Error::TLSHandshakeFailed` when no certificate was sent, while `src/http/HTTPContext.rs:1360-1367` calls `handshake_failure(handshake_error.error_no)` directly.
-3. **HTML tag list drift**:
+3. **HTML tag list drift (full #11 bonus check)**:
    `src/format/html/data.rs:455-608` (`HTML_TAGS`, **151** entries including `fencedframe`, `geolocation`, `selectedcontent`) vs `src/lint/react/a11y.rs:29-179` (`HTML_TAG`, **149** entries including `element`).
-4. **Cross-crate duplicated date conversion**:
+4. **Cross-crate duplicated date conversion (full #15 bonus check)**:
    `src/bun_core/util.rs:2444-2455` (`civil_from_days`) and `src/s3_signing/credentials.rs:878-896` (`epoch_to_utc_components`) duplicate the same Howard Hinnant `civil_from_days` algorithm across two crates.
 
 ### Large Rust Workspace Recipe
