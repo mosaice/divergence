@@ -15,7 +15,7 @@ use crate::store;
 #[derive(Debug, Clone, Serialize)]
 pub struct CheckRow {
     pub name: String,
-    /// `Some(true)` = OK，`Some(false)` = FAIL（触发 exit 3），`None` = WARN。
+    /// `Some(true)` = OK，`Some(false)` = FAIL（配置/路径错误 exit 2，缺工具 exit 3，见 `failure_exit_kind`），`None` = WARN。
     pub ok: Option<bool>,
     pub detail: String,
 }
@@ -191,6 +191,20 @@ pub fn run_with_lang(repo: &Path, cfg: &Config, lang: Lang) -> Vec<CheckRow> {
 
 pub fn has_failure(rows: &[CheckRow]) -> bool {
     rows.iter().any(|r| r.ok == Some(false))
+}
+
+/// 按 `INV-6` 区分配置/路径错误（`usage`=2）与缺外部索引器（`missing`=3）。
+pub fn failure_exit_kind(rows: &[CheckRow]) -> &'static str {
+    if rows
+        .iter()
+        .any(|r| r.ok == Some(false) && matches!(r.name.as_str(), "config" | "repo" | "adapter"))
+    {
+        "usage"
+    } else if has_failure(rows) {
+        "missing"
+    } else {
+        "ok"
+    }
 }
 
 pub fn render_text(rows: &[CheckRow]) -> String {

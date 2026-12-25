@@ -97,6 +97,8 @@ pub fn git(repo: &Path, args: &[&str]) -> Result<String, StoreError> {
         .arg("-C")
         .arg(repo)
         .args(args)
+        .env("LC_ALL", "C")
+        .env("LANG", "C")
         .output()
         .map_err(|e| StoreError(format!("调用 git 失败：{e}")))?;
     if !out.status.success() {
@@ -538,6 +540,19 @@ fn judge_audit_block(forks: &[Fork]) -> Value {
 }
 
 /// 存档快照（INV-4：绑定 HEAD，不一致时拒绝，除非 `force` 为 true）。
+fn update_snapshot_index(layout: &Layout, entry: SnapshotEntry) -> Result<(), StoreError> {
+    let mut idx = read_snapshot_index(layout)?;
+    if let Some(pos) = idx.snapshots.iter().position(|e| e.name == entry.name) {
+        idx.snapshots[pos] = entry;
+    } else {
+        idx.snapshots.push(entry);
+    }
+    let idx_txt = serde_json::to_string_pretty(&idx)
+        .map_err(|e| StoreError(format!("序列化 index.json 失败：{e}")))?;
+    atomic_write_text(&layout.index_json, &(idx_txt + "\n"))
+        .map_err(|e| StoreError(format!("写 index.json 失败：{e}")))
+}
+
 pub fn save_snapshot(repo: &Path, layout: &Layout, force: bool) -> Result<Value, StoreError> {
     let wmeta = read_work_meta(layout)?;
     let head = commit_info(repo, "HEAD")?;
@@ -546,12 +561,16 @@ pub fn save_snapshot(repo: &Path, layout: &Layout, force: bool) -> Result<Value,
         .and_then(Value::as_str)
         .unwrap_or("")
         .to_string();
-    let head_mismatch = !scanned_commit.is_empty() && scanned_commit != head.sha;
+    let head_mismatch = scanned_commit != head.sha;
     if head_mismatch && !force {
-        return Err(StoreError(format!(
-            "当前 HEAD（{}）与扫描提交（{}）不一致；先重跑 dv scan，或加 --force 强制存档",
-            head.short,
+        let shown = if scanned_commit.is_empty() {
+            "<无>".to_string()
+        } else {
             scanned_commit.chars().take(10).collect::<String>()
+        };
+        return Err(StoreError(format!(
+            "当前 HEAD（{}）与扫描提交（{shown}）不一致；先重跑 dv scan，或加 --force 强制存档",
+            head.short,
         )));
     }
     let candidates = read_candidates(layout)?;
@@ -575,6 +594,17 @@ pub fn save_snapshot(repo: &Path, layout: &Layout, force: bool) -> Result<Value,
     let forks_json = serde_json::to_vec(&forks)
         .map_err(|e| StoreError(format!("序列化 forks.json.gz 失败：{e}")))?;
     let gz_path = snap_dir.join("forks.json.gz");
+    let meta_path = snap_dir.join("meta.json");
+    let gz_existed = gz_path.is_file();
+    let meta_existed = meta_path.is_file();
+    let rollback_new = || {
+        if !meta_existed {
+            let _ = fs::remove_file(&meta_path);
+        }
+        if !gz_existed {
+            let _ = fs::remove_file(&gz_path);
+        }
+    };
     atomic_write_gzip(&gz_path, &forks_json)?;
 
     let counts: BTreeMap<String, usize> =
@@ -612,31 +642,30 @@ pub fn save_snapshot(repo: &Path, layout: &Layout, force: bool) -> Result<Value,
         "created_at": created_at,
         "judge": judge_audit_block(&forks),
     });
-    let meta_txt = serde_json::to_string_pretty(&meta)
-        .map_err(|e| StoreError(format!("序列化快照 meta.json 失败：{e}")))?;
-    if let Err(e) = atomic_write_text(&snap_dir.join("meta.json"), &(meta_txt + "\n")) {
-        let _ = fs::remove_file(&gz_path);
+    let meta_txt = match serde_json::to_string_pretty(&meta) {
+        Ok(t) => t,
+        Err(e) => {
+            rollback_new();
+            return Err(StoreError(format!("序列化快照 meta.json 失败：{e}")));
+        }
+    };
+    if let Err(e) = atomic_write_text(&meta_path, &(meta_txt + "\n")) {
+        rollback_new();
         return Err(StoreError(format!("写快照 meta.json 失败：{e}")));
     }
 
-    let mut idx = read_snapshot_index(layout)?;
     let entry = SnapshotEntry {
-        name: name.clone(),
+        name,
         commit: head.sha,
         commit_short: sha10,
         created_at,
         counts,
         total: forks.len(),
     };
-    if let Some(pos) = idx.snapshots.iter().position(|e| e.name == name) {
-        idx.snapshots[pos] = entry;
-    } else {
-        idx.snapshots.push(entry);
+    if let Err(e) = update_snapshot_index(layout, entry) {
+        rollback_new();
+        return Err(e);
     }
-    let idx_txt = serde_json::to_string_pretty(&idx)
-        .map_err(|e| StoreError(format!("序列化 index.json 失败：{e}")))?;
-    atomic_write_text(&layout.index_json, &(idx_txt + "\n"))
-        .map_err(|e| StoreError(format!("写 index.json 失败：{e}")))?;
     Ok(meta)
 }
 

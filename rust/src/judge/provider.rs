@@ -77,7 +77,11 @@ fn validate_endpoint(raw: &str) -> Result<String, ProviderError> {
         ));
     }
     let authority = rest.split('/').next().unwrap_or("");
-    if authority.is_empty() || authority.contains('@') {
+    if authority.is_empty()
+        || authority.contains('@')
+        || authority.contains('\\')
+        || origin_of(trimmed).is_none()
+    {
         return Err(ProviderError::new(
             format!("endpoint 主机名非法或包含 userinfo：{trimmed}"),
             false,
@@ -130,36 +134,52 @@ fn is_absolute_url(loc: &str) -> bool {
         && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'))
 }
 
+fn validate_redirect_url(url: &str) -> Result<String, ProviderError> {
+    let Some((scheme, rest)) = url.split_once("://") else {
+        return Err(ProviderError::new("非法重定向 URL", false));
+    };
+    if !scheme.eq_ignore_ascii_case("http") && !scheme.eq_ignore_ascii_case("https") {
+        return Err(ProviderError::new(
+            format!("拒绝重定向到非 http/https 协议：{scheme}"),
+            false,
+        ));
+    }
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    if authority.is_empty()
+        || authority.contains('@')
+        || authority.contains('\\')
+        || origin_of(url).is_none()
+    {
+        return Err(ProviderError::new(
+            format!("非法重定向主机名或包含 userinfo：{url}"),
+            false,
+        ));
+    }
+    Ok(url.to_string())
+}
+
 fn resolve_redirect(base: &str, location: &str) -> Result<String, ProviderError> {
     let loc = location.trim();
     if is_absolute_url(loc) {
-        let (scheme, _) = loc
-            .split_once("://")
-            .ok_or_else(|| ProviderError::new("非法重定向 URL", false))?;
-        if !scheme.eq_ignore_ascii_case("http") && !scheme.eq_ignore_ascii_case("https") {
-            return Err(ProviderError::new(
-                format!("拒绝重定向到非 http/https 协议：{scheme}"),
-                false,
-            ));
-        }
-        return Ok(loc.to_string());
+        return validate_redirect_url(loc);
     }
     let (scheme, rest) = base
         .split_once("://")
         .ok_or_else(|| ProviderError::new("非法基础 URL", false))?;
     if let Some(rel) = loc.strip_prefix("//") {
-        return Ok(format!("{scheme}://{rel}"));
+        return validate_redirect_url(&format!("{scheme}://{rel}"));
     }
     let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
     let origin = format!("{scheme}://{authority}");
-    if loc.starts_with('/') {
-        Ok(format!("{origin}{loc}"))
+    let resolved = if loc.starts_with('/') {
+        format!("{origin}{loc}")
     } else {
         let path_part = rest.split(['?', '#']).next().unwrap_or(rest);
         let path = path_part.find('/').map_or("/", |idx| &path_part[idx..]);
         let dir = path.rfind('/').map_or("/", |idx| &path[..=idx]);
-        Ok(format!("{origin}{dir}{loc}"))
-    }
+        format!("{origin}{dir}{loc}")
+    };
+    validate_redirect_url(&resolved)
 }
 
 fn read_capped(resp: ureq::Response, limit: u64) -> Result<Vec<u8>, ProviderError> {
@@ -263,6 +283,7 @@ pub fn complete_with_agent(
     let mut send_auth = trimmed_key.is_some();
     let start_origin = origin_of(&start_url);
 
+    let mut ever_https = matches!(&start_origin, Some((s, _, _)) if s == "https");
     for hop in 0..=MAX_REDIRECTS {
         let mut req = agent.post(&url).set("Content-Type", "application/json");
         if send_auth {
@@ -283,14 +304,15 @@ pub fn complete_with_agent(
                         .ok_or_else(|| ProviderError::new("重定向响应缺少 Location 头", false))?;
                     let next_url = resolve_redirect(&url, loc)?;
                     let next_origin = origin_of(&next_url);
-                    if let (Some((ref s_scheme, _, _)), Some((ref n_scheme, _, _))) =
-                        (&start_origin, &next_origin)
-                    {
-                        if s_scheme == "https" && n_scheme == "http" {
+                    if let Some((ref n_scheme, _, _)) = next_origin {
+                        if ever_https && n_scheme == "http" {
                             return Err(ProviderError::new(
                                 "拒绝从 https 降级重定向到 http",
                                 false,
                             ));
+                        }
+                        if n_scheme == "https" {
+                            ever_https = true;
                         }
                     }
                     let same_origin = matches!(

@@ -350,7 +350,7 @@ fn all_subcommands_lang_en_have_zero_cjk_leaks() {
         let (rc, out, err) = run_dv(&args);
         if label == "doctor" {
             assert!(
-                rc == 0 || rc == 3,
+                matches!(rc, 0 | 2 | 3),
                 "{label} rc={rc} stderr: {err}\nstdout: {out}"
             );
         } else {

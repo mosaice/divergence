@@ -253,10 +253,14 @@ fn judge_retries_invalid_reply_and_fails_with_exit4_when_exhausted() {
     assert_eq!(rc, 1, "retry stderr: {err}");
     let reqs = seen.lock().unwrap();
     assert_eq!(reqs.len(), 2);
-    assert!(reqs[1].contains("上次输出不符合协议") || reqs[1].contains("JSON"));
+    assert!(
+        reqs[1].contains("上次输出不符合协议"),
+        "missing retry feedback: {}",
+        reqs[1]
+    );
 
-    // retries=0 且始终返回非法回复 -> 退出码 4（INV-6）
-    let (base2, _seen2, th2) = spawn_mock_server(vec![(
+    // retries=0 且始终返回非法回复 -> 退出码 4（INV-6），且确实只打 1 次
+    let (base2, seen2, th2) = spawn_mock_server(vec![(
         200,
         vec![("Content-Type", "application/json".into())],
         openai_body("{\"bad\":true}"),
@@ -275,6 +279,7 @@ fn judge_retries_invalid_reply_and_fails_with_exit4_when_exhausted() {
     ]);
     th2.join().unwrap();
     assert_eq!(rc, 4);
+    assert_eq!(seen2.lock().unwrap().len(), 1);
 }
 
 #[test]
@@ -312,23 +317,111 @@ fn provider_strips_authorization_on_cross_origin_redirect() {
 
 #[test]
 fn provider_rejects_bad_timeout_and_url_and_truncates_large_error() {
-    // 超大/非有限 timeout 不得 panic
+    // 超大/非有限 timeout 不得 panic，必须命中校验错误
     let bad_timeout = ProviderConfig {
         endpoint: "http://127.0.0.1:9".into(),
         model: "m".into(),
         api_key: None,
         timeout_sec: 1e30,
     };
-    assert!(complete(&bad_timeout, "s", "u").is_err());
+    let e_to = complete(&bad_timeout, "s", "u").unwrap_err();
+    assert!(
+        e_to.message.contains("timeout_sec"),
+        "expected timeout_sec validation error, got: {}",
+        e_to.message
+    );
 
-    // 拒绝 query / userinfo
+    // 拒绝 query / userinfo / malformed empty host
     let bad_url = ProviderConfig {
         endpoint: "https://user@example.com/v1?foo=1".into(),
         model: "m".into(),
         api_key: None,
         timeout_sec: 5.0,
     };
-    assert!(complete(&bad_url, "s", "u").is_err());
+    let e_url = complete(&bad_url, "s", "u").unwrap_err();
+    assert!(
+        e_url.message.contains("query") || e_url.message.contains("userinfo"),
+        "unexpected bad_url error: {}",
+        e_url.message
+    );
+    let empty_host = ProviderConfig {
+        endpoint: "http://:8080/v1".into(),
+        model: "m".into(),
+        api_key: None,
+        timeout_sec: 5.0,
+    };
+    let e_host = complete(&empty_host, "s", "u").unwrap_err();
+    assert!(
+        e_host.message.contains("主机名非法"),
+        "expected empty host rejection, got: {}",
+        e_host.message
+    );
+
+    // 拒绝重定向 Location 含 userinfo 或反斜杠
+    for bad_loc in [
+        "http://user@127.0.0.1:1/x",
+        "http://127.0.0.1\\evil.example/x",
+    ] {
+        let (rbase, _, rth) = spawn_mock_server(vec![(
+            302,
+            vec![("Location", bad_loc.into())],
+            String::new(),
+        )]);
+        let rcfg = ProviderConfig {
+            endpoint: rbase,
+            model: "m".into(),
+            api_key: None,
+            timeout_sec: 5.0,
+        };
+        let rerr = complete(&rcfg, "s", "u").unwrap_err();
+        rth.join().unwrap();
+        assert!(
+            rerr.message.contains("重定向") || rerr.message.contains("非法"),
+            "bad Location {bad_loc:?} was not rejected cleanly: {}",
+            rerr.message
+        );
+    }
+
+    // HTTP 401 不可重试
+    let (auth_base, auth_seen, auth_th) = spawn_mock_server(vec![(
+        401,
+        vec![("Content-Type", "application/json".into())],
+        "{\"error\":\"unauthorized\"}".into(),
+    )]);
+    let auth_cfg = ProviderConfig {
+        endpoint: auth_base,
+        model: "m".into(),
+        api_key: Some("bad-key".into()),
+        timeout_sec: 5.0,
+    };
+    let auth_err = complete(&auth_cfg, "s", "u").unwrap_err();
+    auth_th.join().unwrap();
+    assert!(!auth_err.retryable, "401 must not be retryable");
+    assert_eq!(auth_seen.lock().unwrap().len(), 1);
+
+    // 真实读取超时：server sleep 0.8s, timeout_sec = 0.2s
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    let slow_th = thread::spawn(move || {
+        if let Ok((_stream, _)) = listener.accept() {
+            thread::sleep(std::time::Duration::from_millis(800));
+        }
+    });
+    let slow_cfg = ProviderConfig {
+        endpoint: format!("http://{addr}/v1"),
+        model: "m".into(),
+        api_key: None,
+        timeout_sec: 0.2,
+    };
+    let slow_err = complete(&slow_cfg, "s", "u").unwrap_err();
+    let _ = slow_th.join();
+    assert!(slow_err.retryable, "read timeout should be retryable");
+    assert!(
+        slow_err.message.contains("超时")
+            || slow_err.message.to_ascii_lowercase().contains("timed out"),
+        "unexpected timeout error: {}",
+        slow_err.message
+    );
 
     // >4KB 错误响应必须保留摘录并脱敏密钥
     let big_err = format!("gateway failed secret-key-123 {}", "x".repeat(5000));

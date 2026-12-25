@@ -191,11 +191,13 @@ def main(argv: list[str] | None = None) -> int:
         accepted: dict[str, dict[str, Any]] = {}
         for key in sorted(current):
             note = str((baseline.get(key) or {}).get("note", ""))
-            if not note:
+            if not note and key not in baseline:
                 ck = {_member_key(m) for m in current[key]["members"]}
-                for bv in baseline.values():
-                    bk = {_member_key(m) for m in (bv.get("members") or [])}
-                    if _overlap_ratio(ck, bk) >= OVERLAP_MIN:
+                for bk, bv in baseline.items():
+                    if bk in current:
+                        continue
+                    bk_set = {_member_key(m) for m in (bv.get("members") or [])}
+                    if _overlap_ratio(ck, bk_set) >= OVERLAP_MIN:
                         note = str(bv.get("note", ""))
                         if note:
                             break
