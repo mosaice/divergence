@@ -129,7 +129,14 @@ fn start_mock_openai(
                             .try_clone()
                             .unwrap_or_else(|e| panic!("try_clone: {e}")),
                     );
+                    let mut request_line = String::new();
+                    let _ = reader.read_line(&mut request_line);
+                    assert!(
+                        request_line.starts_with("POST /v1/chat/completions "),
+                        "unexpected request line: {request_line:?}"
+                    );
                     let mut content_len = 0usize;
+                    let mut saw_auth = false;
                     let mut line = String::new();
                     loop {
                         line.clear();
@@ -140,10 +147,26 @@ fn start_mock_openai(
                         if let Some(rest) = low.strip_prefix("content-length:") {
                             content_len = rest.trim().parse().unwrap_or(0);
                         }
+                        if low.starts_with("authorization: bearer test-key") {
+                            saw_auth = true;
+                        }
                     }
+                    assert!(saw_auth, "missing expected Authorization bearer header");
                     if content_len > 0 {
                         let mut body = vec![0u8; content_len];
                         let _ = reader.read_exact(&mut body);
+                        let req_json: Value = serde_json::from_slice(&body)
+                            .unwrap_or_else(|e| panic!("invalid request JSON: {e}"));
+                        assert!(
+                            req_json["model"].as_str().is_some_and(|s| !s.is_empty()),
+                            "missing model in request JSON"
+                        );
+                        assert!(
+                            req_json["messages"]
+                                .as_array()
+                                .is_some_and(|a| !a.is_empty()),
+                            "missing messages in request JSON"
+                        );
                     }
                     hits_c.fetch_add(1, Ordering::Relaxed);
                     let resp_body = json!({
@@ -719,5 +742,372 @@ fn cargo_root_discovery_workspace_vs_standalone() {
         ws_roots.len(),
         1,
         "expected single workspace root, got {ws_roots:?}"
+    );
+}
+
+fn init_git_repo(repo: &Path) {
+    for args in [
+        &["init", "-b", "main"][..],
+        &["config", "user.email", "t@example.com"],
+        &["config", "user.name", "Tester"],
+        &["add", "."],
+        &["commit", "-m", "init"],
+    ] {
+        let st = Command::new("git")
+            .current_dir(repo)
+            .args(args)
+            .status()
+            .unwrap_or_else(|e| panic!("git {args:?}: {e}"));
+        assert!(st.success(), "git {args:?} failed");
+    }
+}
+
+#[test]
+fn locale_safe_git_and_snapshot_meta_guards() {
+    let tmp = tempfile::tempdir().unwrap_or_else(|e| panic!("tempdir: {e}"));
+    let repo = tmp.path();
+    prepare_shop_repo(repo, false);
+
+    // 1. Non-git scan + snapshot under non-English locale must still report actionable message
+    assert_eq!(
+        run_dv(
+            repo,
+            &[
+                "--lang",
+                "en",
+                "scan",
+                "--repo",
+                ".",
+                "--index",
+                "index.scip"
+            ]
+        )
+        .status
+        .code(),
+        Some(0)
+    );
+    let out_loc = Command::new(dv_bin())
+        .current_dir(repo)
+        .args(["--lang", "en", "snapshot", "--repo", "."])
+        .env("LC_ALL", "zh_CN.UTF-8")
+        .env("LANG", "zh_CN.UTF-8")
+        .output()
+        .unwrap_or_else(|e| panic!("spawn dv: {e}"));
+    assert_eq!(out_loc.status.code(), Some(2));
+    let stderr = String::from_utf8_lossy(&out_loc.stderr).to_ascii_lowercase();
+    assert!(
+        stderr.contains("not a git repository"),
+        "locale broke non-git detection: {stderr}"
+    );
+
+    // 2. Scan and test corrupt work/meta.json in report
+    init_git_repo(repo);
+    assert_eq!(
+        run_dv(
+            repo,
+            &[
+                "--lang",
+                "en",
+                "scan",
+                "--repo",
+                ".",
+                "--index",
+                "index.scip"
+            ]
+        )
+        .status
+        .code(),
+        Some(0)
+    );
+    let meta_path = repo.join(".divergence/work/meta.json");
+    let meta_backup = fs::read_to_string(&meta_path).unwrap_or_default();
+    fs::write(&meta_path, b"{broken").unwrap_or_else(|e| panic!("write: {e}"));
+    assert_eq!(
+        run_dv(repo, &["--lang", "en", "report", "--repo", "."])
+            .status
+            .code(),
+        Some(2),
+        "report swallowed corrupt work/meta.json"
+    );
+
+    // 3. Empty scanned commit must be rejected by snapshot without --force (INV-4)
+    let mut meta_val: Value =
+        serde_json::from_str(&meta_backup).unwrap_or_else(|e| panic!("meta json: {e}"));
+    meta_val["commit"] = json!("");
+    fs::write(&meta_path, meta_val.to_string()).unwrap_or_else(|e| panic!("write: {e}"));
+    assert_eq!(
+        run_dv(repo, &["--lang", "en", "snapshot", "--repo", "."])
+            .status
+            .code(),
+        Some(2),
+        "snapshot bypassed HEAD check on empty scanned commit"
+    );
+    assert_eq!(
+        run_dv(
+            repo,
+            &["--lang", "en", "snapshot", "--repo", ".", "--force"]
+        )
+        .status
+        .code(),
+        Some(0),
+        "snapshot --force should succeed"
+    );
+
+    assert_snapshot_rollback_on_corrupt_index(repo);
+}
+
+fn assert_snapshot_rollback_on_corrupt_index(repo: &Path) {
+    // 4. Corrupt index.json must fail snapshot AND roll back newly created snapshot files
+    let idx_path = repo.join(".divergence").join("index.json");
+    let snaps_dir = repo.join(".divergence").join("snapshots");
+    let before_entries: std::collections::BTreeSet<_> = fs::read_dir(&snaps_dir)
+        .unwrap_or_else(|e| panic!("read_dir: {e}"))
+        .filter_map(Result::ok)
+        .map(|e| e.file_name())
+        .collect();
+    let idx_backup = fs::read_to_string(&idx_path).unwrap_or_else(|e| panic!("read index: {e}"));
+    // Move to a fresh commit so the snapshot directory doesn't exist yet
+    fs::write(repo.join("README.md"), "bump\n").unwrap_or_else(|e| panic!("write: {e}"));
+    assert!(Command::new("git")
+        .args(["add", "README.md"])
+        .current_dir(repo)
+        .status()
+        .is_ok_and(|s| s.success()));
+    assert!(Command::new("git")
+        .args(["commit", "-m", "bump"])
+        .current_dir(repo)
+        .status()
+        .is_ok_and(|s| s.success()));
+    fs::write(&idx_path, "{not-json").unwrap_or_else(|e| panic!("corrupt index: {e}"));
+    assert_eq!(
+        run_dv(
+            repo,
+            &["--lang", "en", "snapshot", "--repo", ".", "--force"]
+        )
+        .status
+        .code(),
+        Some(2),
+        "snapshot should fail on corrupt index.json"
+    );
+    for entry in fs::read_dir(&snaps_dir)
+        .unwrap_or_else(|e| panic!("read_dir: {e}"))
+        .filter_map(Result::ok)
+    {
+        if !before_entries.contains(&entry.file_name()) {
+            assert!(
+                !entry.path().join("meta.json").exists()
+                    && !entry.path().join("forks.json.gz").exists(),
+                "rollback left new snapshot files behind in {}",
+                entry.path().display()
+            );
+        }
+    }
+    fs::write(&idx_path, idx_backup).unwrap_or_else(|e| panic!("restore index: {e}"));
+}
+
+#[test]
+fn doctor_exit_codes_and_settings_validation_parity() {
+    let tmp = tempfile::tempdir().unwrap_or_else(|e| panic!("tempdir: {e}"));
+    let repo = tmp.path();
+
+    // Missing repo directory -> exit 2 (usage), NOT 3 (missing tool)
+    let missing_dir = repo.join("does-not-exist");
+    assert_eq!(
+        run_dv(
+            repo,
+            &[
+                "--lang",
+                "en",
+                "doctor",
+                "--repo",
+                &missing_dir.to_string_lossy()
+            ]
+        )
+        .status
+        .code(),
+        Some(2),
+        "doctor missing repo dir should exit 2"
+    );
+
+    // Invalid config -> exit 2 (usage), NOT 3 (missing tool)
+    let bad_cfg = repo.join("empty-layers.json");
+    fs::write(&bad_cfg, r#"{"layers": []}"#).unwrap_or_else(|e| panic!("write: {e}"));
+    assert_eq!(
+        run_dv(
+            repo,
+            &[
+                "--lang",
+                "en",
+                "doctor",
+                "--repo",
+                ".",
+                "--config",
+                "empty-layers.json"
+            ]
+        )
+        .status
+        .code(),
+        Some(2),
+        "doctor invalid config should exit 2"
+    );
+
+    // Settings parity checks
+    for (fname, content, label) in [
+        (
+            "bad-timeout.json",
+            r#"{"judge": {"timeout_sec": 5000}}"#,
+            "timeout_sec > MAX_TIMEOUT_SEC",
+        ),
+        (
+            "bad-maxdf.json",
+            r#"{"layers": [{"name": "fieldset", "params": {"max_df": 1.5}}]}"#,
+            "max_df > 1.0",
+        ),
+        (
+            "dup-layers.json",
+            r#"{"layers": [{"name": "samename"}, {"name": "samename"}]}"#,
+            "duplicate layers",
+        ),
+    ] {
+        fs::write(repo.join(fname), content).unwrap_or_else(|e| panic!("write: {e}"));
+        assert_eq!(
+            run_dv(
+                repo,
+                &["--lang", "en", "config", "show", "--repo", ".", "--config", fname]
+            )
+            .status
+            .code(),
+            Some(2),
+            "config show failed to reject {label}"
+        );
+    }
+
+    // Duplicate --layers override must also be rejected
+    assert_eq!(
+        run_dv(
+            repo,
+            &[
+                "--lang",
+                "en",
+                "scan",
+                "--repo",
+                ".",
+                "--layers",
+                "samename,samename",
+            ]
+        )
+        .status
+        .code(),
+        Some(2),
+        "scan failed to reject duplicate --layers override"
+    );
+}
+
+#[test]
+fn eval_corrupt_labels_and_diff_incompatible_cli() {
+    let tmp = tempfile::tempdir().unwrap_or_else(|e| panic!("tempdir: {e}"));
+    let repo = tmp.path();
+    prepare_shop_repo(repo, false);
+    init_git_repo(repo);
+    assert_eq!(
+        run_dv(
+            repo,
+            &[
+                "--lang",
+                "en",
+                "scan",
+                "--repo",
+                ".",
+                "--index",
+                "index.scip"
+            ]
+        )
+        .status
+        .code(),
+        Some(0)
+    );
+    let s1 = run_dv(repo, &["--lang", "en", "snapshot", "--repo", ".", "--json"]);
+    assert_eq!(s1.status.code(), Some(0));
+    let snap_a: Value = serde_json::from_slice(&s1.stdout).unwrap_or_else(|e| panic!("json: {e}"));
+    let name_a = snap_a["name"].as_str().unwrap_or_default().to_string();
+
+    // Corrupt labels.jsonl -> eval exits 2
+    let bad_labels = repo.join("bad-labels.jsonl");
+    fs::write(&bad_labels, b"<<<<<<< HEAD\n").unwrap_or_else(|e| panic!("write: {e}"));
+    assert_eq!(
+        run_dv(
+            repo,
+            &[
+                "--lang",
+                "en",
+                "eval",
+                "--repo",
+                ".",
+                "--snapshot",
+                &name_a,
+                "--labels",
+                "bad-labels.jsonl"
+            ]
+        )
+        .status
+        .code(),
+        Some(2),
+        "eval should exit 2 on corrupt labels"
+    );
+
+    // Second snapshot with tampered impl_sha -> diff CLI reports comparable=false
+    fs::write(repo.join("README.md"), "bump\n").unwrap_or_else(|e| panic!("write: {e}"));
+    for args in [&["add", "README.md"][..], &["commit", "-m", "second"]] {
+        assert!(Command::new("git")
+            .current_dir(repo)
+            .args(args)
+            .status()
+            .unwrap_or_else(|e| panic!("git: {e}"))
+            .success());
+    }
+    assert_eq!(
+        run_dv(
+            repo,
+            &[
+                "--lang",
+                "en",
+                "scan",
+                "--repo",
+                ".",
+                "--index",
+                "index.scip"
+            ]
+        )
+        .status
+        .code(),
+        Some(0)
+    );
+    let s2 = run_dv(repo, &["--lang", "en", "snapshot", "--repo", ".", "--json"]);
+    assert_eq!(s2.status.code(), Some(0));
+    let snap_b: Value = serde_json::from_slice(&s2.stdout).unwrap_or_else(|e| panic!("json: {e}"));
+    let name_b = snap_b["name"].as_str().unwrap_or_default().to_string();
+
+    let mb_path = repo.join(format!(".divergence/snapshots/{name_b}/meta.json"));
+    let mut mb: Value = serde_json::from_str(&fs::read_to_string(&mb_path).unwrap_or_default())
+        .unwrap_or_else(|e| panic!("meta: {e}"));
+    mb["algorithms"]["layers"][0]["impl_sha"] = json!("deadbeef");
+    fs::write(&mb_path, mb.to_string()).unwrap_or_else(|e| panic!("write: {e}"));
+
+    let diff_out = run_dv(
+        repo,
+        &[
+            "--lang", "en", "diff", &name_a, &name_b, "--repo", ".", "--format", "json",
+        ],
+    );
+    let dj: Value =
+        serde_json::from_slice(&diff_out.stdout).unwrap_or_else(|e| panic!("diff json: {e}"));
+    assert_eq!(
+        dj["comparable"],
+        json!(false),
+        "expected incompatible diff: {dj}"
+    );
+    assert!(
+        dj["reasons"].as_array().is_some_and(|a| !a.is_empty()),
+        "expected non-empty reasons: {dj}"
     );
 }

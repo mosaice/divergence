@@ -342,3 +342,53 @@ fn run_tool_and_probe_version_catch_fake_executable_failures() {
         ra.reason
     );
 }
+
+#[cfg(unix)]
+#[test]
+fn run_tool_caps_noisy_stderr_and_does_not_hang_on_grandchild_pipe() {
+    use std::os::unix::fs::PermissionsExt;
+    use std::time::{Duration, Instant};
+
+    let tmp = tempfile::tempdir().unwrap();
+    let cfg = Config::default();
+
+    // 1) >3 MB stderr with root cause on line 1 -> must not OOM/deadlock and must keep root cause
+    let noisy = tmp.path().join("noisy.sh");
+    fs::write(
+        &noisy,
+        "#!/bin/sh\necho 'Error: root cause line' >&2\nyes 'spam spam spam spam spam spam spam spam' | head -n 90000 >&2\nexit 1\n",
+    )
+    .unwrap();
+    fs::set_permissions(&noisy, fs::Permissions::from_mode(0o755)).unwrap();
+    let err = adapters::run_tool(&noisy, &[] as &[&str], tmp.path(), &cfg, false).unwrap_err();
+    assert!(
+        err.message.contains("Error: root cause line"),
+        "lost root cause: {}",
+        err.message
+    );
+
+    // 2) Child spawns grandchild inheriting stdout/stderr, then sleeps past timeout
+    let hang = tmp.path().join("hang.sh");
+    fs::write(&hang, "#!/bin/sh\nsleep 30 &\nsleep 30\n").unwrap();
+    fs::set_permissions(&hang, fs::Permissions::from_mode(0o755)).unwrap();
+    let t0 = Instant::now();
+    let err_to = adapters::run_tool_with_timeout(
+        &hang,
+        &[] as &[&str],
+        tmp.path(),
+        &cfg,
+        false,
+        Duration::from_millis(200),
+    )
+    .unwrap_err();
+    assert!(
+        err_to.message.contains("超时"),
+        "expected timeout error, got: {}",
+        err_to.message
+    );
+    assert!(
+        t0.elapsed() < Duration::from_secs(3),
+        "run_tool_with_timeout blocked on grandchild pipe: {:?}",
+        t0.elapsed()
+    );
+}

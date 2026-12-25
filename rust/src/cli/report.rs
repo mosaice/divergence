@@ -204,7 +204,11 @@ fn load_report_data(
         let bundles = store::read_bundles_json(layout).map_err(|e| e.to_string())?;
         let feedback = store::read_feedback(layout).map_err(|e| e.to_string())?;
         let (fs, _stale) = store::build_forks(layout, &cands, &bundles, &feedback);
-        let wm = store::read_work_meta(layout).unwrap_or_else(|_| json!({"name": "work"}));
+        let wm = if layout.work_meta().is_file() {
+            store::read_work_meta(layout).map_err(|e| e.to_string())?
+        } else {
+            json!({"name": "work"})
+        };
         Ok((wm, fs))
     } else {
         let name =

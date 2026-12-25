@@ -168,11 +168,14 @@ jobs:
           Remove-Item -Recurse -Force $ext, $shop -ErrorAction SilentlyContinue
           Expand-Archive -Path "dist\dv-$env:TARGET.zip" -DestinationPath $ext -Force
           & "$ext\$env:BIN" --version
+          if ($LASTEXITCODE -ne 0) { throw "--version failed with exit code $LASTEXITCODE" }
           & "$ext\$env:BIN" --lang en doctor --repo $ext --json | Out-Null
           if ($LASTEXITCODE -ne 0) { throw "doctor failed with exit code $LASTEXITCODE" }
           Copy-Item -Recurse "examples\shop" $shop
           & "$ext\$env:BIN" --lang en scan --repo $shop --index "$shop\index.scip" --quiet
+          if ($LASTEXITCODE -ne 0) { throw "scan failed with exit code $LASTEXITCODE" }
           $rep = & "$ext\$env:BIN" --lang en report --repo $shop
+          if ($LASTEXITCODE -ne 0) { throw "report failed with exit code $LASTEXITCODE" }
           if (-not ($rep -match "numeric_diff\(0\.08\)")) { throw "missing numeric_diff badge in Windows smoke test" }
           Get-ChildItem dist
       - uses: actions/upload-artifact@v4

@@ -67,7 +67,6 @@ jobs:
             --quiet
       - name: Build PR audit report (shadow)
         id: report
-        continue-on-error: true
         env:
           BASE_REF: ${{ github.base_ref }}
         run: |

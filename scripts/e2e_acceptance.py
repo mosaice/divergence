@@ -464,7 +464,7 @@ def scenario_7_full_git_workflow(dv: str, base: Path) -> str:
     # Add second diverging pair and snapshot again
     write_file(repo / "pkg" / "billing_a.py", PY_BILLING_A)
     write_file(repo / "pkg" / "billing_b.py", PY_BILLING_B)
-    assert_true(run_cmd(["git", "add", "."], cwd=repo).returncode == 0, "git add 2 failed")
+    assert_true(run_cmd(["git", "add", "pkg"], cwd=repo).returncode == 0, "git add 2 failed")
     assert_true(
         run_cmd(["git", "commit", "-m", "second"], cwd=repo).returncode == 0, "git commit 2 failed"
     )
@@ -524,6 +524,36 @@ def scenario_7_full_git_workflow(dv: str, base: Path) -> str:
     assert_true(dj["comparable"] is True, f"diff not comparable: {dj}")
     added = dj.get("diff", {}).get("new") or []
     assert_true(len(added) >= 1, f"diff missed added candidate: {dj}")
+    assert_true(
+        any("billing_" in m for item in added for m in (item.get("members") or [])),
+        f"diff added items did not include billing pair: {added}",
+    )
+
+    # Verify --changed on a real feature branch touching ONLY billing_a.py
+    assert_true(
+        run_cmd(["git", "checkout", "-b", "feat-billing"], cwd=repo).returncode == 0,
+        "git checkout feat-billing failed",
+    )
+    write_file(repo / "pkg" / "billing_a.py", PY_BILLING_A.replace("0.02", "0.03"))
+    assert_true(run_cmd(["git", "add", "pkg"], cwd=repo).returncode == 0, "git add 3 failed")
+    assert_true(
+        run_cmd(["git", "commit", "-m", "tweak billing_a"], cwd=repo).returncode == 0,
+        "git commit 3 failed",
+    )
+    scan3 = run_cmd([dv, "--lang", "en", "scan", "--repo", str(repo), "--json"])
+    assert_true(scan3.returncode == 0, f"scan3 failed: {scan3.stderr}")
+    chg_rep = run_cmd(
+        [dv, "--lang", "en", "report", "--repo", str(repo), "--changed", "main", "--format", "json"]
+    )
+    assert_true(chg_rep.returncode in (0, 1), f"report --changed failed: {chg_rep.stderr}")
+    chg_forks = json.loads(chg_rep.stdout).get("forks") or []
+    assert_true(len(chg_forks) == 1, f"expected 1 changed fork for billing_a, got: {chg_forks}")
+    assert_true(
+        any("billing_a.py" in m for m in chg_forks[0]["members"]),
+        f"changed fork missed billing_a.py: {chg_forks[0]}",
+    )
+    r_co = run_cmd(["git", "checkout", "main"], cwd=repo)
+    assert_true(r_co.returncode == 0, f"git checkout main failed: {r_co.stderr}")
 
     labels = base / "s7-labels.jsonl"
     write_file(labels, json.dumps({"key": key, "label": "not_fork"}) + "\n")
@@ -552,8 +582,11 @@ def scenario_7_full_git_workflow(dv: str, base: Path) -> str:
     )
     assert_true(bench.returncode == 0, f"bench failed: {bench.stderr}")
     bj = json.loads(bench.stdout)
-    assert_true(isinstance(bj, dict) and bool(bj), f"bench empty json: {bench.stdout}")
-    return f"snap={snap_a}->{snap_b} new={len(added)}"
+    assert_true(
+        isinstance(bj.get("recall"), dict) and bool(bj["recall"]),
+        f"bench missing recall map: {bench.stdout}",
+    )
+    return f"snap={snap_a}->{snap_b} new={len(added)} changed=1"
 
 
 def scenario_8_install_sh(dist_dir: Path, base: Path) -> str:

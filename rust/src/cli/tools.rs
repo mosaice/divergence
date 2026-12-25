@@ -60,11 +60,7 @@ pub fn cmd_doctor(args: &[String], lang: Lang) -> ExitCode {
     } else {
         print!("{}", doctor::render_text(&rows));
     }
-    if doctor::has_failure(&rows) {
-        exit_code("missing")
-    } else {
-        exit_code("ok")
-    }
+    exit_code(doctor::failure_exit_kind(&rows))
 }
 
 pub fn cmd_eval(args: &[String], lang: Lang) -> ExitCode {

@@ -161,8 +161,14 @@ pub fn validate_ops(cfg: &Config) -> Result<(), SettingsError> {
     if cfg.judge.parallel < 1 {
         return Err(SettingsError("judge.parallel 必须 >= 1".to_string()));
     }
-    if !cfg.judge.timeout_sec.is_finite() || cfg.judge.timeout_sec <= 0.0 {
-        return Err(SettingsError("judge.timeout_sec 必须 > 0".to_string()));
+    let max_to = crate::judge::provider::MAX_TIMEOUT_SEC;
+    if !cfg.judge.timeout_sec.is_finite()
+        || cfg.judge.timeout_sec <= 0.0
+        || cfg.judge.timeout_sec > max_to
+    {
+        return Err(SettingsError(format!(
+            "judge.timeout_sec 必须在 (0, {max_to}] 之间"
+        )));
     }
     Ok(())
 }
@@ -220,7 +226,7 @@ fn validate_algo_param(algo: &str, key: &str, val: &Value) -> Result<(), Setting
             let _ = to_usize(val, &label, 2)?;
         }
         ("fieldset", "max_df") | ("ast_shape", "max_df") => {
-            let _ = to_f64(val, &label, 0.0, None)?;
+            let _ = to_f64(val, &label, 0.0, Some(1.0))?;
         }
         ("fieldset", "ast_gate") => {
             if !val.is_boolean() {
@@ -321,6 +327,33 @@ fn canonical_json(val: &Value) -> String {
     }
 }
 
+fn check_unique_layers(layers: &[crate::config::LayerEntry]) -> Result<(), SettingsError> {
+    let mut seen = std::collections::BTreeSet::new();
+    for entry in layers {
+        let cname = entry.name.trim();
+        if !seen.insert(cname) {
+            return Err(SettingsError(format!("layers 包含重复算法层：{cname}")));
+        }
+    }
+    Ok(())
+}
+
+fn check_unique_selected(selected: &[String]) -> Result<Vec<(String, u32)>, SettingsError> {
+    let mut seen = std::collections::BTreeSet::new();
+    let mut out = Vec::with_capacity(selected.len());
+    for raw in selected {
+        let (name, ver) = parse_algo_ref(raw, "算法层")?;
+        if !seen.insert(name.clone()) {
+            return Err(SettingsError(format!("layers 包含重复算法层：{name}")));
+        }
+        if name == "overlap" {
+            return Err(SettingsError("overlap 是 merge 算法，不是 layer".into()));
+        }
+        out.push((name, ver));
+    }
+    Ok(out)
+}
+
 pub fn resolve_settings(
     cfg: &Config,
     layers_override: Option<&[String]>,
@@ -349,12 +382,10 @@ pub fn resolve_settings(
             "layers 不能为空（至少启用一个算法层）".into(),
         ));
     }
-    let mut layer_records = Vec::with_capacity(selected_layers.len());
-    for raw in &selected_layers {
-        let (name, ver) = parse_algo_ref(raw, "算法层")?;
-        if name == "overlap" {
-            return Err(SettingsError("overlap 是 merge 算法，不是 layer".into()));
-        }
+    check_unique_layers(&cfg.layers)?;
+    let parsed_layers = check_unique_selected(&selected_layers)?;
+    let mut layer_records = Vec::with_capacity(parsed_layers.len());
+    for (name, ver) in parsed_layers {
         let sha = algo_impl_sha(&name).unwrap_or_default();
         let mut params = default_layer_params(&name);
         if let Some(entry) = cfg.layers.iter().find(|l| l.name == name) {

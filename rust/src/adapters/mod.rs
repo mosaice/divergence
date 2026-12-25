@@ -545,12 +545,68 @@ pub fn format_tool_failure(
     }
 }
 
+const MAX_TOOL_OUTPUT_BYTES: usize = 2 * 1024 * 1024;
+
+fn read_capped_pipe(mut reader: impl Read, limit: usize) -> Vec<u8> {
+    let head_cap = limit / 2;
+    let tail_cap = limit - head_cap;
+    let mut head = Vec::new();
+    let mut tail = Vec::new();
+    let mut chunk = [0u8; 8192];
+    loop {
+        let n = match reader.read(&mut chunk) {
+            Ok(0) => break,
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(_) => break,
+            Ok(n) => n,
+        };
+        let mut slice = &chunk[..n];
+        if head.len() < head_cap {
+            let take = (head_cap - head.len()).min(slice.len());
+            head.extend_from_slice(&slice[..take]);
+            slice = &slice[take..];
+        }
+        if !slice.is_empty() && tail_cap > 0 {
+            if slice.len() >= tail_cap {
+                tail.clear();
+                tail.extend_from_slice(&slice[slice.len() - tail_cap..]);
+            } else {
+                let overflow = (tail.len() + slice.len()).saturating_sub(tail_cap);
+                if overflow > 0 {
+                    tail.drain(..overflow);
+                }
+                tail.extend_from_slice(slice);
+            }
+        }
+    }
+    head.extend_from_slice(&tail);
+    head
+}
+
 pub fn run_tool<S: AsRef<OsStr>>(
     bin: &Path,
     args: &[S],
     cwd: &Path,
     cfg: &Config,
     node_heap: bool,
+) -> Result<(), AdapterError> {
+    run_tool_with_timeout(
+        bin,
+        args,
+        cwd,
+        cfg,
+        node_heap,
+        Duration::from_secs(TOOL_TIMEOUT_SECS),
+    )
+}
+
+pub fn run_tool_with_timeout<S: AsRef<OsStr>>(
+    bin: &Path,
+    args: &[S],
+    cwd: &Path,
+    cfg: &Config,
+    node_heap: bool,
+    timeout: Duration,
 ) -> Result<(), AdapterError> {
     let mut env = cfg.clean_env();
     if node_heap {
@@ -575,9 +631,8 @@ pub fn run_tool<S: AsRef<OsStr>>(
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|e| AdapterError::usage(format!("调用 {} 失败：{e}", bin.display())))?;
-    let mut stdout_pipe = child.stdout.take();
-    let mut stderr_pipe = child.stderr.take();
-    let timeout = Duration::from_secs(TOOL_TIMEOUT_SECS);
+    let stdout_pipe = child.stdout.take();
+    let stderr_pipe = child.stderr.take();
     let start = Instant::now();
     let tool_name = bin
         .file_name()
@@ -585,28 +640,16 @@ pub fn run_tool<S: AsRef<OsStr>>(
         .unwrap_or("tool")
         .to_string();
 
-    let (status, stdout_buf, stderr_buf) = std::thread::scope(|s| {
-        let out_h = s.spawn(move || {
-            let mut buf = Vec::new();
-            if let Some(mut r) = stdout_pipe.take() {
-                let _ = r.read_to_end(&mut buf);
-            }
-            buf
-        });
-        let err_h = s.spawn(move || {
-            let mut buf = Vec::new();
-            if let Some(mut r) = stderr_pipe.take() {
-                let _ = r.read_to_end(&mut buf);
-            }
-            buf
-        });
-        let status = wait_with_timeout(&mut child, start, timeout, &tool_name);
-        let out = out_h.join().unwrap_or_default();
-        let err = err_h.join().unwrap_or_default();
-        (status, out, err)
+    let out_h = std::thread::spawn(move || {
+        stdout_pipe.map_or_else(Vec::new, |r| read_capped_pipe(r, MAX_TOOL_OUTPUT_BYTES))
     });
+    let err_h = std::thread::spawn(move || {
+        stderr_pipe.map_or_else(Vec::new, |r| read_capped_pipe(r, MAX_TOOL_OUTPUT_BYTES))
+    });
+    let status = wait_with_timeout(&mut child, start, timeout, &tool_name)?;
+    let stdout_buf = out_h.join().unwrap_or_default();
+    let stderr_buf = err_h.join().unwrap_or_default();
 
-    let status = status?;
     if !status.success() {
         let stderr = String::from_utf8_lossy(&stderr_buf);
         let stdout = String::from_utf8_lossy(&stdout_buf);

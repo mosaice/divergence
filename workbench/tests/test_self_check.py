@@ -187,6 +187,44 @@ class SelfCheckTest(unittest.TestCase):
         )
         self.assertEqual(p.returncode, 2)
 
+    def test_update_baseline_does_not_steal_note_from_disappeared_overlap(self):
+        # 1) 已有 key 无 note，重叠的已消失 key 带 note -> 不能把 note 串到已有 key 上
+        baseline_doc = {
+            "accept": {
+                "1111111111111111": {
+                    "members": ["src/rules.py:1-5:calc_a", "src/panel.py:1-5:calc_b"],
+                },
+                "2222222222222222": {
+                    "members": ["src/rules.py:1-5:calc_a", "src/panel.py:1-5:calc_b", "src/extra.py:1-2:x"],
+                    "note": "linux-only note",
+                },
+            }
+        }
+        with open(self.baseline, "w", encoding="utf-8") as fh:
+            json.dump(baseline_doc, fh)
+        p = self._run("--update-baseline", "--json")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        with open(self.baseline, encoding="utf-8") as fh:
+            updated = json.load(fh)["accept"]
+        self.assertNotIn("note", updated["1111111111111111"])
+
+        # 2) 全新 key 重叠了带 note 的已消失 key -> 允许继承 note
+        baseline_doc2 = {
+            "accept": {
+                "9999999999999999": {
+                    "members": ["src/rules.py:1-5:calc_a", "src/panel.py:1-5:calc_b"],
+                    "note": "migrated note",
+                },
+            }
+        }
+        with open(self.baseline, "w", encoding="utf-8") as fh:
+            json.dump(baseline_doc2, fh)
+        p2 = self._run("--update-baseline", "--json")
+        self.assertEqual(p2.returncode, 0, p2.stderr)
+        with open(self.baseline, encoding="utf-8") as fh:
+            updated2 = json.load(fh)["accept"]
+        self.assertEqual(updated2["1111111111111111"].get("note"), "migrated note")
+
 
 if __name__ == "__main__":
     unittest.main()

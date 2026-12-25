@@ -498,11 +498,11 @@ fn non_git_repo_doctor_warns_and_git_commands_fail_cleanly() {
         "expected WARN (null), got: {repo_git}"
     );
 
-    // On shop copy (TS files without tsconfig.json), doctor must flag missing tsconfig.json clearly
+    // On shop copy (TS files without tsconfig.json), doctor must flag missing tsconfig.json clearly (exit 2 per INV-6)
     let (src_drc, src_dout, _) = run_dv(&["--lang", "en", "doctor", "--repo", &repo_s, "--json"]);
     assert_eq!(
-        src_drc, 3,
-        "expected exit 3 on missing tsconfig.json: {src_dout}"
+        src_drc, 2,
+        "expected exit 2 on missing tsconfig.json: {src_dout}"
     );
     assert!(
         src_dout.contains("tsconfig.json"),
