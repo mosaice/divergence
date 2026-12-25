@@ -32,6 +32,70 @@ What to expect: `dv` is a **triage tool that narrows down what a human or Coding
 - **Regression check (synthetic clones)**: Run `dv bench --repo . --index index.scip` (offline, fixed seed; injects 5 mutation families to track recall).
 - **Real precision**: After labeling a small batch, run `dv eval --snapshot <name> --labels labels.jsonl`.
 
+<a id="bun-case-study"></a>
+
+## Million-Line Real-World Case Study: `oven-sh/bun`
+
+To test `dv`'s speed and signal quality on a large AI-rewritten Rust codebase, we ran it on `oven-sh/bun @ f4d77acea` (2026-12-23, **5,248 `.rs` files** under `src/` following Bun's Zig → Rust rewrite).
+
+- **Setup & reproducibility**: `dv 0.4.2`, `rust-analyzer 1.100.1`, `RUSTUP_TOOLCHAIN=stable`, with `buildScripts` and `procMacro` disabled (skipping nightly downloads and C++/JSC builds). Because `vendor/lolhtml` is not checked in, `cargo metadata` fell back to `--no-deps` while still indexing 4,004 documents.
+- **Note**: Findings below report **observed static differences and duplications**; whether a difference is intentional is for the repository's maintainers to decide.
+
+### Scale & Performance
+
+| Stage | Wall time | Peak RSS | Scale |
+|---|---:|---:|---|
+| `rust-analyzer scip` (one-time index) | 4m 21s | 5.6 GB (12.8 GB footprint) | 5,248 `.rs` → **412 MB `bun.scip`** |
+| `dv 0.4.2` full `src/` | **2.96 s** (dataset 0.81s / layers 1.02s / merge 0.11s / bundles 1.02s) | **584 MB** | 4,004 docs / 109,223 units → **5,016 candidates** |
+| `dv 0.4.2` domain slice (`install` / `resolver` / `http` / `url` / `semver` / `sql` / `bundler`, etc.) | **1.31 s** | **150 MB** | 8,682 units → **697 candidates** |
+
+### Manual Review (`REVIEW.md` Rubric)
+
+| Sample | Total | `fork` + `inconsistent` (divergent) | `fork` + `consistent` (duplicated) | `shared-shape` | `unrelated` | Real duplicates |
+|---|---:|---:|---:|---:|---:|---:|
+| Full `src/` Top-12 (Top-10 + #11, #15) | 12 | **3** | **5** | 4 | **0** | **8/12 (67%)** |
+| Domain slice Top-12 | 12 | **2** | **3** | 5 | 2 | **5/12 (42%)** |
+
+### Representative Verified Examples
+
+1. **`lower_object_property_key` (`__proto__` guard & classification difference)**:
+   `src/react_compiler/lowering/build_hir/helpers.rs:1158-1192` (line 1166) explicitly guards `!(computed && s.eql_comptime(b"__proto__"))` and always emits `ObjectPropertyKey::String`, whereas `src/react_compiler/lowering/build_hir/function.rs:355-410` (lines 365–374) omits that guard and classifies non-computed identifier-like `EString` keys as `Identifier`.
+2. **TLS handshake failure handling difference**:
+   On `!handshake_success`, `src/http/ProxyTunnel.rs:180-199` checks `peer_sent_certificate` and falls back to `Error::TLSHandshakeFailed` when no certificate was sent, while `src/http/HTTPContext.rs:1360-1367` calls `handshake_failure(handshake_error.error_no)` directly.
+3. **HTML tag list drift**:
+   `src/format/html/data.rs:455-608` (`HTML_TAGS`, **151** entries including `fencedframe`, `geolocation`, `selectedcontent`) vs `src/lint/react/a11y.rs:29-179` (`HTML_TAG`, **149** entries including `element`).
+4. **Cross-crate duplicated date conversion**:
+   `src/bun_core/util.rs:2444-2455` (`civil_from_days`) and `src/s3_signing/credentials.rs:878-896` (`epoch_to_utc_components`) duplicate the same Howard Hinnant `civil_from_days` algorithm across two crates.
+
+### Large Rust Workspace Recipe
+
+For giant Rust workspaces with C++/FFI dependencies or a pinned nightly `rust-toolchain.toml`, disable build scripts and proc macros when generating `.scip`, then slice by domain in `dv`:
+
+```sh
+git clone --depth 1 https://github.com/oven-sh/bun.git bun
+printf '{"cargo":{"buildScripts":{"enable":false}},"procMacro":{"enable":false}}\n' > ra-config.json
+
+# 1. Build the binary SCIP index once (use stable to skip nightly/cross-target downloads)
+(cd bun && RUSTUP_TOOLCHAIN=stable rust-analyzer scip . \
+  --output ../bun.scip \
+  --config-path ../ra-config.json \
+  --exclude-vendored-libraries)
+
+# 2. Slice to business-rule-dense crates and cap bundle output (dv-domain.json)
+cat > dv-domain.json <<'JSON'
+{
+  "index": {
+    "profile": "rs",
+    "include": ["src/install/", "src/resolver/", "src/http/", "src/url/", "src/semver/", "src/sql/", "src/bundler/"]
+  },
+  "bundle": { "limit": 30 }
+}
+JSON
+
+dv scan --repo bun --index bun.scip --config dv-domain.json
+dv report --repo bun --format text
+```
+
 ---
 
 <details markdown="1">

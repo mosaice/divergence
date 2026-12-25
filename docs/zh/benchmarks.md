@@ -32,6 +32,70 @@
 - **看召回有没有退化（合成克隆）**：运行 `dv bench --repo . --index index.scip`（离线、固定种子，会植入 5 类变异副本测试召回率）。
 - **看真实准确率**：标注少量候选后运行 `dv eval --snapshot <name> --labels labels.jsonl`。
 
+<a id="bun-case-study"></a>
+
+## 百万行真实大仓实测：`oven-sh/bun`
+
+为了验证 `dv` 在真实大型 AI 重构 Rust 仓库上的性能上限与检出质量，我们对 `oven-sh/bun @ f4d77acea`（2026-12-23，历经 Zig → Rust 大规模重构后 `src/` 下共 **5,248 个 `.rs` 文件**）做了一轮实测。
+
+- **环境与前提**：`dv 0.4.2`、`rust-analyzer 1.100.1`、`RUSTUP_TOOLCHAIN=stable`，关闭 `buildScripts` 与 `procMacro`（避免拉取 nightly 或编译 C++/JSC）；因该仓库未随仓附带 `vendor/lolhtml`，`cargo metadata` 自动退回 `--no-deps` 模式，仍成功索引 4,004 个文档。
+- **客观声明**：以下仅记录**静态可核对的实现差异与重复代码**，是否属于有意设计需由项目维护者裁定，不作为漏洞定性。
+
+### 规模与性能
+
+| 阶段 | 耗时 | 峰值 RSS | 规模 |
+|---|---:|---:|---|
+| `rust-analyzer scip`（一次性索引） | 4m 21s | 5.6 GB（footprint 12.8 GB） | 5,248 `.rs` → **412 MB `bun.scip`** |
+| `dv 0.4.2` 全量 `src/` | **2.96 s**（dataset 0.81s / layers 1.02s / merge 0.11s / bundles 1.02s） | **584 MB** | 4,004 文档 / 109,223 单元 → **5,016 候选** |
+| `dv 0.4.2` 核心域切片（`install` / `resolver` / `http` / `url` / `semver` / `sql` / `bundler` 等） | **1.31 s** | **150 MB** | 8,682 单元 → **697 候选** |
+
+### 人工复核结果（`REVIEW.md` 口径）
+
+| 样本 | 总数 | `fork` + `inconsistent`（差异实现） | `fork` + `consistent`（一致重复） | `shared-shape` | `unrelated` | 真重复占比 |
+|---|---:|---:|---:|---:|---:|---:|
+| 全量 `src/` Top-12（Top-10 + #11, #15） | 12 | **3** | **5** | 4 | **0** | **8/12（67%）** |
+| 核心域切片 Top-12 | 12 | **2** | **3** | 5 | 2 | **5/12（42%）** |
+
+### 代表性核对案例
+
+1. **`lower_object_property_key`（`__proto__` 守卫与分类差异）**：
+   `src/react_compiler/lowering/build_hir/helpers.rs:1158-1192`（第 1166 行）显式排除 `!(computed && s.eql_comptime(b"__proto__"))`，且统一输出 `ObjectPropertyKey::String`；而 `src/react_compiler/lowering/build_hir/function.rs:355-410`（第 365–374 行）未带该 `__proto__` 守卫，并把非计算、符合标识符规则的 `EString` 归类为 `Identifier`。
+2. **TLS 握手失败路径差异**：
+   在 `!handshake_success` 分支下，`src/http/ProxyTunnel.rs:180-199` 会先检查 `peer_sent_certificate`，无证书时回退为 `Error::TLSHandshakeFailed`；而 `src/http/HTTPContext.rs:1360-1367` 直接调用 `handshake_failure(handshake_error.error_no)`。
+3. **HTML 标签表漂移**：
+   `src/format/html/data.rs:455-608`（`HTML_TAGS`，**151** 项，含 `fencedframe` / `geolocation` / `selectedcontent`）与 `src/lint/react/a11y.rs:29-179`（`HTML_TAG`，**149** 项，含 `element`）已出现条目差异。
+4. **跨 crate 完全重复的日期换算**：
+   `src/bun_core/util.rs:2444-2455`（`civil_from_days`）与 `src/s3_signing/credentials.rs:878-896`（`epoch_to_utc_components`）各自实现了一遍相同的 Howard Hinnant `civil_from_days` 算法。
+
+### 大型 Rust 仓库复现用法
+
+面对混合 C++/FFI 或锁定 nightly 工具链的百万行 Rust 仓库，推荐先用 `rust-analyzer scip` 关闭构建脚本与过程宏生成 `.scip`，再用 `dv` 按业务域切片扫描：
+
+```sh
+git clone --depth 1 https://github.com/oven-sh/bun.git bun
+printf '{"cargo":{"buildScripts":{"enable":false}},"procMacro":{"enable":false}}\n' > ra-config.json
+
+# 1. 生成离线二进制索引（用 stable 避免额外下载 nightly 与跨平台 target）
+(cd bun && RUSTUP_TOOLCHAIN=stable rust-analyzer scip . \
+  --output ../bun.scip \
+  --config-path ../ra-config.json \
+  --exclude-vendored-libraries)
+
+# 2. 按业务域切片并限制材料包数量（dv-domain.json）
+cat > dv-domain.json <<'JSON'
+{
+  "index": {
+    "profile": "rs",
+    "include": ["src/install/", "src/resolver/", "src/http/", "src/url/", "src/semver/", "src/sql/", "src/bundler/"]
+  },
+  "bundle": { "limit": 30 }
+}
+JSON
+
+dv scan --repo bun --index bun.scip --config dv-domain.json
+dv report --repo bun --format text
+```
+
 ---
 
 <details markdown="1">
