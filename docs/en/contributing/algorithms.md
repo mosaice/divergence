@@ -68,11 +68,11 @@ Algorithms are pure functions taking `(data, params)` and returning contract-val
 
 The Rust engine and Python workbench enforce identical deterministic semantics (guarded by L1 golden vectors in `fixtures/ast_cases.json` and the 10/10 L2 offline differential check in `scripts/parity_check.py`):
 
-- **AST engine (`ast_engine`)**: Nested-function-isolated tree 2-gram `skel`, canonical `BOOL` tokens, compound assignment (`+=`) LHS recorded as both write and read keys, overlap-based `extract_function` selection (Q7 #2), and `-0.0` normalized to `+0.0`.
+- **AST engine (`ast_engine`)**: Nested-function-isolated tree 2-gram `skel`, canonical `BOOL` tokens, compound assignment (`+=`) LHS recorded as both write and read keys, overlap- and span-distance-based `extract_function` selection, and `-0.0` normalized to `+0.0`.
 - **Rounding & numeric diffs**: Exact-decimal `round4` ties-to-even; canonical `diff_nums` formatting sorted lexicographically.
 - **`samename@1`**: Skips empty-range occurrences.
 - **`fieldset@7`**: Aligned `short_name`, `feat_name` tie-break, decoupled `best_dec`, and cross-pair lex-sorted `diff_nums`.
-- **`ast_shape@1`**: `top`-only edge retention (Q7 #1), working rare-shingle fallback, and `;shingles:` suffix in `evidence`.
+- **`ast_shape@1`**: `top`-only edge retention, working rare-shingle fallback, and `;shingles:` suffix in `evidence`.
 - **`overlap@7`**: Full 9-tuple tie-breaker (including `score_position` normalization and `has_literals`), clean truncated `evidence`, and omitted members preserved in `omitted`.
 
 ### `overlap@7` Ranking Formula

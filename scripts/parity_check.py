@@ -120,12 +120,16 @@ def _resolve_python(explicit: str | None) -> tuple[Path, dict[str, str]]:
         assert backends is not None
         return exe, backends
 
-    candidates: list[Path] = [Path(sys.executable), ROOT / "workbench" / ".venv" / "bin" / "python"]
-    common_parent = _git_common_dir_parent(ROOT)
-    if common_parent is not None:
-        shared_venv = common_parent / "workbench" / ".venv" / "bin" / "python"
-        if shared_venv not in candidates:
-            candidates.append(shared_venv)
+    candidates: list[Path] = [Path(sys.executable)]
+    if os.environ.get("DV_NO_VENV_AUTO") != "1":
+        local_venv = ROOT / "workbench" / ".venv" / "bin" / "python"
+        if local_venv not in candidates:
+            candidates.append(local_venv)
+        common_parent = _git_common_dir_parent(ROOT)
+        if common_parent is not None:
+            shared_venv = common_parent / "workbench" / ".venv" / "bin" / "python"
+            if shared_venv not in candidates:
+                candidates.append(shared_venv)
 
     attempts: list[str] = []
     for exe in candidates:
@@ -150,11 +154,6 @@ def _resolve_rust_bin(explicit: str | None) -> Path:
         if not path.is_file():
             raise RuntimeError(f"--bin executable not found: {path}")
         return path.resolve()
-
-    for rel in ("rust/target/release/dv", "rust/target/debug/dv"):
-        cand = ROOT / rel
-        if cand.is_file():
-            return cand.resolve()
 
     proc = subprocess.run(
         ["cargo", "build", "--manifest-path", str(ROOT / "rust" / "Cargo.toml"), "--locked", "--bin", "dv"],
@@ -284,7 +283,7 @@ def _run_cell(
         "--quiet",
     ]
     rust_proc = subprocess.run(rust_cmd, capture_output=True, text=True)
-    if rust_proc.returncode not in (0, 1):
+    if rust_proc.returncode != 0:
         return {
             "fixture": fixture_rel,
             "layers": layers,
@@ -312,7 +311,7 @@ def _run_cell(
         "--quiet",
     ]
     py_proc = subprocess.run(py_cmd, env=py_env, capture_output=True, text=True)
-    if py_proc.returncode not in (0, 1):
+    if py_proc.returncode != 0:
         return {
             "fixture": fixture_rel,
             "layers": layers,

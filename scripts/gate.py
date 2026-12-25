@@ -62,6 +62,8 @@ CAPABILITY_PATHS = (
     "rust/src/adapters/",
     "rust/src/algo/",
     "rust/src/ast_engine.rs",
+    "rust/src/langs.rs",
+    "rust/src/dataset.rs",
     "rust/src/render.rs",
     "rust/src/judge/",
     "rust/src/doctor.rs",
@@ -70,6 +72,7 @@ CAPABILITY_PATHS = (
     "rust/src/config.rs",
     "rust/src/protocol.rs",
     "workbench/src/divergence/algorithms/",
+    "workbench/src/divergence/langs.py",
     "spec/protocol.json",
     "spec/ast_ir.json",
     "spec/languages.json",
@@ -246,12 +249,16 @@ def run_deep(py, backends=None):
         )
         raise SystemExit(2)
     env = _env(require_ast=True)
+    self_check_cmd = [py, "scripts/self_check.py", "--quiet", "--allow-missing"]
     if _cargo_enabled():
+        debug_bin = os.path.join("rust", "target", "debug", "dv")
+        _run("rust build debug dv",
+             ["cargo", "build", "--manifest-path", "rust/Cargo.toml", "--locked", "--bin", "dv"])
         _run("parity check（Rust dv vs Python workbench, 10/10）",
-             [py, "scripts/parity_check.py", "--python", py], env=env)
+             [py, "scripts/parity_check.py", "--bin", debug_bin, "--python", py], env=env)
+        self_check_cmd.extend(["--bin", debug_bin])
     # scripts/self_check.py 已切 Rust dv 二进制（纯标准库，不依赖 workbench/）
-    _run("self-check（Rust dv polyglot 自检；缺二进制/工具时跳过）",
-         [py, "scripts/self_check.py", "--quiet", "--allow-missing"])
+    _run("self-check（Rust dv polyglot 自检；缺二进制/工具时跳过）", self_check_cmd)
     _run("bench smoke（离线 fixture）",
          [py, "-m", "divergence", "bench", "--index",
           "fixtures/tiny/index.scip", "--quiet", "--json"], env=env,

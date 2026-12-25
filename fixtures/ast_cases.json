@@ -585,6 +585,266 @@
           ]
         }
       ]
+    },
+    {
+      "id": "ts_nested_closure_in_decision",
+      "path": "ts_dec_nested.ts",
+      "source": "function checkSome(xs: any[], a: number) { if (xs.some(x => x > 99)) { return a + (function() { return 77; })(); } return 0; }\n",
+      "notes": "Nested arrow/function expressions inside condition and return must not leak x, 99.0, or 77.0 into checkSome.",
+      "expected": [
+        {
+          "name": "",
+          "start": 1,
+          "end": 1,
+          "branches": 0,
+          "compares": 1,
+          "binops": 0,
+          "cli_calls": 0,
+          "stmt_count": 2,
+          "has_rule_logic": true,
+          "dec_syms": ["x"],
+          "dec_nums": [99.0],
+          "dec_strs": [],
+          "write_keys": [],
+          "read_keys": [],
+          "skel": [
+            ["CMP", "ID"],
+            ["CMP", "NUM"],
+            ["FN", "CMP"],
+            ["FN", "ID"]
+          ]
+        },
+        {
+          "name": "",
+          "start": 1,
+          "end": 1,
+          "branches": 0,
+          "compares": 0,
+          "binops": 0,
+          "cli_calls": 0,
+          "stmt_count": 1,
+          "has_rule_logic": false,
+          "dec_syms": [],
+          "dec_nums": [],
+          "dec_strs": [],
+          "write_keys": [],
+          "read_keys": [],
+          "skel": [
+            ["FN", "RET"],
+            ["RET", "NUM"]
+          ]
+        },
+        {
+          "name": "checkSome",
+          "start": 1,
+          "end": 1,
+          "branches": 1,
+          "compares": 0,
+          "binops": 1,
+          "cli_calls": 0,
+          "stmt_count": 2,
+          "has_rule_logic": true,
+          "dec_syms": ["a", "some", "xs"],
+          "dec_nums": [],
+          "dec_strs": [],
+          "write_keys": [],
+          "read_keys": [],
+          "skel": [
+            ["ATTR", "ID"],
+            ["BIN", "CALL"],
+            ["BIN", "ID"],
+            ["CALL", "ATTR"],
+            ["FN", "ID"],
+            ["FN", "IF"],
+            ["FN", "RET"],
+            ["IF", "CALL"],
+            ["IF", "RET"],
+            ["RET", "BIN"],
+            ["RET", "NUM"]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "py_match_statement_subject",
+      "path": "py_match.py",
+      "source": "def match_tier(tier):\n    match tier:\n        case \"gold\":\n            return 0.8\n        case _:\n            return 1.0\n",
+      "notes": "Python match_statement collects decision features from its subject field only.",
+      "expected": [
+        {
+          "name": "match_tier",
+          "start": 1,
+          "end": 6,
+          "branches": 1,
+          "compares": 0,
+          "binops": 0,
+          "cli_calls": 0,
+          "stmt_count": 1,
+          "has_rule_logic": true,
+          "dec_syms": ["tier"],
+          "dec_nums": [],
+          "dec_strs": [],
+          "write_keys": [],
+          "read_keys": [],
+          "skel": [
+            ["FN", "ID"],
+            ["FN", "SWITCH"],
+            ["RET", "NUM"],
+            ["SWITCH", "ID"],
+            ["SWITCH", "RET"],
+            ["SWITCH", "STR"]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "py_subscript_callee_and_multi_del",
+      "path": "py_sub_del.py",
+      "source": "def run_ops(handlers, d, x):\n    handlers[\"save\"](x)\n    del d[\"alpha\"], d[\"beta\"]\n    return d.get(\"kept\")\n",
+      "notes": "Subscript callee ('save') and multi-target del ('alpha', 'beta') must not enter read_keys.",
+      "expected": [
+        {
+          "name": "run_ops",
+          "start": 1,
+          "end": 4,
+          "branches": 0,
+          "compares": 0,
+          "binops": 0,
+          "cli_calls": 0,
+          "stmt_count": 3,
+          "has_rule_logic": false,
+          "dec_syms": [],
+          "dec_nums": [],
+          "dec_strs": [],
+          "write_keys": [],
+          "read_keys": ["kept"],
+          "skel": [
+            ["ATTR", "ID"],
+            ["CALL", "ATTR"],
+            ["CALL", "ID"],
+            ["CALL", "STR"],
+            ["CALL", "SUB"],
+            ["FN", "CALL"],
+            ["FN", "ID"],
+            ["FN", "RET"],
+            ["FN", "SUB"],
+            ["RET", "CALL"],
+            ["SUB", "ID"],
+            ["SUB", "STR"]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ts_subscript_callee",
+      "path": "ts_sub_callee.ts",
+      "source": "function runOps(handlers: any, x: any) {\n  handlers[\"save\"](x);\n  return handlers.get(\"kept\");\n}\n",
+      "notes": "TS subscript callee ('save') must not enter read_keys.",
+      "expected": [
+        {
+          "name": "runOps",
+          "start": 1,
+          "end": 4,
+          "branches": 0,
+          "compares": 0,
+          "binops": 0,
+          "cli_calls": 0,
+          "stmt_count": 2,
+          "has_rule_logic": false,
+          "dec_syms": [],
+          "dec_nums": [],
+          "dec_strs": [],
+          "write_keys": [],
+          "read_keys": ["kept"],
+          "skel": [
+            ["ATTR", "ID"],
+            ["CALL", "ATTR"],
+            ["CALL", "ID"],
+            ["CALL", "STR"],
+            ["CALL", "SUB"],
+            ["FN", "CALL"],
+            ["FN", "ID"],
+            ["FN", "RET"],
+            ["RET", "CALL"],
+            ["SUB", "ID"],
+            ["SUB", "STR"]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ts_unicode_dec_strs_char_len",
+      "path": "ts_unicode_dec.ts",
+      "source": "function checkZh(x: string) {\n  if (x === \"是\") return 1;\n  if (x === \"是的\") return 2;\n  return 0;\n}\n",
+      "notes": "dec_strs filters by Unicode char count >= 2, not UTF-8 byte length (single CJK char '是' excluded, '是的' included).",
+      "expected": [
+        {
+          "name": "checkZh",
+          "start": 1,
+          "end": 5,
+          "branches": 2,
+          "compares": 2,
+          "binops": 0,
+          "cli_calls": 0,
+          "stmt_count": 3,
+          "has_rule_logic": true,
+          "dec_syms": ["x"],
+          "dec_nums": [],
+          "dec_strs": ["是的"],
+          "write_keys": [],
+          "read_keys": [],
+          "skel": [
+            ["CMP", "ID"],
+            ["CMP", "STR"],
+            ["FN", "ID"],
+            ["FN", "IF"],
+            ["FN", "RET"],
+            ["IF", "CMP"],
+            ["IF", "RET"],
+            ["RET", "NUM"]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rs_comments_line_and_block",
+      "path": "rs_comments.rs",
+      "source": "pub fn lookup(map: &Map) -> i32 {\n    // line comment\n    /* block comment */\n    let v = map.get(/* k */ \"rate\");\n    if v > 0 {\n        return v;\n    }\n    0\n}\n",
+      "notes": "Rust line and block comments must produce identical stmt_count and read_keys in Rust and Python.",
+      "expected": [
+        {
+          "name": "lookup",
+          "start": 1,
+          "end": 9,
+          "branches": 1,
+          "compares": 1,
+          "binops": 0,
+          "cli_calls": 0,
+          "stmt_count": 3,
+          "has_rule_logic": true,
+          "dec_syms": ["v"],
+          "dec_nums": [0.0],
+          "dec_strs": [],
+          "write_keys": [],
+          "read_keys": ["rate"],
+          "skel": [
+            ["ASSIGN", "CALL"],
+            ["ASSIGN", "ID"],
+            ["ATTR", "ID"],
+            ["CALL", "ATTR"],
+            ["CALL", "STR"],
+            ["CMP", "ID"],
+            ["CMP", "NUM"],
+            ["FN", "ASSIGN"],
+            ["FN", "ID"],
+            ["FN", "IF"],
+            ["FN", "NUM"],
+            ["IF", "CMP"],
+            ["IF", "RET"],
+            ["RET", "ID"]
+          ]
+        }
+      ]
     }
   ],
   "extract_function": [
@@ -633,6 +893,18 @@
       "name": "calc_tax",
       "notes": "Non-overlapping span [1..2] vs function [21..22]; abs(21-1)==20 > 5, must return None.",
       "expected_found": false
+    },
+    {
+      "id": "non_overlap_span_distance_tie_break",
+      "path": "win_tie_break.py",
+      "source": "\n\n\n\ndef x():\n    return 0\n\n\n\n\n\n\n\ndef x(a):\n    _ = 0\n    _ = 0\n    _ = 0\n    _ = 0\n    _ = 0\n    _ = 0\n    _ = 0\n    _ = 0\n    _ = 0\n    _ = 0\n    _ = 0\n    _ = 0\n    _ = 0\n    _ = 0\n    _ = 0\n    _ = 0\n    _ = 0\n    _ = 0\n    _ = 0\n    _ = 0\n    _ = 0\n    _ = 0\n    _ = 0\n    _ = 0\n    _ = 0\n    return a + 1\n",
+      "start1": 10,
+      "end1": 12,
+      "name": "x",
+      "notes": "Two functions named x at 5..6 (0 binops) and 14..40 (1 binop); query 10..12 picks 5..6 by span distance.",
+      "expected_found": true,
+      "expected_binops": 0,
+      "expected_dec_nums": []
     }
   ],
   "pair_ast_metrics": [
@@ -844,6 +1116,50 @@
         "skel_sim": 0.0938,
         "num_diff": false,
         "diff_nums": []
+      }
+    },
+    {
+      "id": "diff_nums_canonical_boundaries_small",
+      "f1": {
+        "dec_syms": ["rate"],
+        "dec_nums": [1e-6, 1e-5, 2.5e-5, 0.000123456],
+        "dec_strs": [],
+        "skel": []
+      },
+      "f2": {
+        "dec_syms": ["rate"],
+        "dec_nums": [3.14159265, 123.456789],
+        "dec_strs": [],
+        "skel": []
+      },
+      "notes": "Canonical fmt_diff_num small/fixed boundary values (all 6 fit without [:6] truncation).",
+      "expected": {
+        "dec_shared": 1,
+        "skel_sim": 0.0,
+        "num_diff": true,
+        "diff_nums": ["0.000001", "0.00001", "0.000025", "0.000123", "123.456789", "3.141593"]
+      }
+    },
+    {
+      "id": "diff_nums_canonical_boundaries_large",
+      "f1": {
+        "dec_syms": ["limit"],
+        "dec_nums": [1234.5678, 1000000.0],
+        "dec_strs": [],
+        "skel": []
+      },
+      "f2": {
+        "dec_syms": ["limit"],
+        "dec_nums": [1234567.0],
+        "dec_strs": [],
+        "skel": []
+      },
+      "notes": "Canonical fmt_diff_num large integer/fixed boundary values (lex-sorted, no scientific notation).",
+      "expected": {
+        "dec_shared": 1,
+        "skel_sim": 0.0,
+        "num_diff": true,
+        "diff_nums": ["1000000", "1234.5678", "1234567"]
       }
     }
   ],

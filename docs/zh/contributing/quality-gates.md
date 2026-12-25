@@ -6,13 +6,13 @@
 
 | 工作流 | 触发条件 | 用途 |
 |---|---|---|
-| `ci.yml` | PR 与推送 `main`（不再对 PR 分支重复跑 push） | `rust`（`fmt`/`clippy`/`test`）无条件执行；改动 `rust/`、`spec/`、`fixtures/`、`scripts/install.sh`、`scripts/e2e_acceptance.py`、`scripts/self_check.py`、`examples/self-check/` 或 `ci.yml` 时运行 `e2e-real-indexers`（L2 真三索引器验收 + Rust `self_check.py`）；改动 `rust/`、`workbench/src/divergence/`、`spec/`、`fixtures/`、`scripts/parity_check.py` 或 `ci.yml` 时运行 `parity`（L2 10/10 跨语言差分门禁，`DV_REQUIRE_AST=1`）；仅在改动 `workbench/`、`spec/`、`fixtures/`、`scripts/`、`examples/self-check/`、`.githooks/`、`ci.yml`、`AGENTS.md`、`README*` 或 `docs/` 时运行单个轻量 Python 3.12 `workbench` job（安装 `workbench/pyproject.toml` `[ast]` 依赖并开启 `DV_REQUIRE_AST=1`，跑单测 + `ruff` + `basedpyright`） |
+| `ci.yml` | PR 与推送 `main`（不再对 PR 分支重复跑 push） | `rust`（`fmt`/`clippy`/`test`）无条件执行；改动 `rust/`、`spec/`、`fixtures/`、`scripts/install.sh`、`scripts/e2e_acceptance.py`、`scripts/self_check.py`、`examples/self-check/` 或 `ci.yml` 时运行 `e2e-real-indexers`（L2 真三索引器验收 + Rust `self_check.py`）；改动 `rust/`、`workbench/src/divergence/`、`workbench/pyproject.toml`、`spec/`、`fixtures/`、`examples/shop/`、`examples/edge/`、`scripts/parity_check.py` 或 `ci.yml` 时运行 `parity`（L2 10/10 跨语言差分门禁，`DV_REQUIRE_AST=1`）；仅在改动 `workbench/`、`spec/`、`fixtures/`、`scripts/`、`examples/self-check/`、`.githooks/`、`ci.yml`、`AGENTS.md`、`README*` 或 `docs/` 时运行单个轻量 Python 3.12 `workbench` job（安装 `workbench/pyproject.toml` `[ast]` 依赖并开启 `DV_REQUIRE_AST=1`，跑单测 + `ruff` + `basedpyright`） |
 | `divergence-pr.yml` | PR | 使用编译后的 Rust `dv` 单二进制对本仓执行多语言自检（`examples/self-check/polyglot.json`） |
 | `release.yml` | 推送 `main`（及手动 `workflow_dispatch`） | 方案 A 自动 5 平台发版（macOS ARM64/x86_64、Linux x86_64/ARM64、Windows x86_64）+ `SHA256SUMS`；对**解压后的归档二进制**做冒烟，并强制过 `e2e-release-artifact`（全套 L2 真三索引器验收）后才允许 `publish` |
 | `docs.yml` | 改动 `docs/**` 或 `mkdocs.yml` | 严格构建双语站点（`mkdocs build --strict`）并部署 GitHub Pages |
 | `mutation.yml` | 手动 `workflow_dispatch` | 按需对改动 diff 或核心模块运行 `cargo-mutants` 变异测试，检验测试套件真实杀伤力 |
 
-> `ci.yml` 的 `changes` 任务在每个 PR 上强制执行 `scripts/gate.py --check-capability-tests`（`INV-11`）：改动对外能力代码（含 `rust/src/algo/`、`rust/src/ast_engine.rs`、`workbench/src/divergence/algorithms/`、`spec/ast_ir.json`、`spec/languages.json`）却未同步改动任何测试文件时直接红灯拦截（无豁免开关）。
+> `ci.yml` 的 `changes` 任务在每个 PR 上强制执行 `scripts/gate.py --check-capability-tests`（`INV-11`）：改动对外能力代码（含 `rust/src/algo/`、`rust/src/ast_engine.rs`、`rust/src/langs.rs`、`rust/src/dataset.rs`、`workbench/src/divergence/algorithms/`、`workbench/src/divergence/langs.py`、`spec/ast_ir.json`、`spec/languages.json`）却未同步改动任何测试文件时直接红灯拦截（无豁免开关）。
 >
 > `INV-12` 强制 CI 开启 `DV_REQUIRE_AST=1`：在 `workbench` 与 `parity` 任务中禁止因缺 `tree-sitter` 而静默跳过 AST 测试。
 

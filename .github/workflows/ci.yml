@@ -64,7 +64,7 @@ jobs:
           else
             echo "workbench=false" >> "$GITHUB_OUTPUT"
           fi
-          if printf '%s\n' "$changed" | grep -qE '^(rust/|workbench/src/divergence/|spec/|fixtures/|scripts/parity_check\.py|\.github/workflows/ci\.yml)'; then
+          if printf '%s\n' "$changed" | grep -qE '^(rust/|workbench/src/divergence/|workbench/pyproject\.toml|spec/|fixtures/|examples/shop/|examples/edge/|scripts/parity_check\.py|\.github/workflows/ci\.yml)'; then
             echo "parity=true" >> "$GITHUB_OUTPUT"
           else
             echo "parity=false" >> "$GITHUB_OUTPUT"

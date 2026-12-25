@@ -68,11 +68,11 @@
 
 Rust 主干与 Python 验证台在以下确定性语义上严格等价（由 `fixtures/ast_cases.json` L1 黄金向量与 `scripts/parity_check.py` L2 10/10 离线差分门禁守卫）：
 
-- **AST 引擎（`ast_engine`）**：按嵌套函数隔离的树形 2-gram `skel` 骨架、统一 `BOOL` 规范 token、复合赋值（如 `+=`）LHS 同时记写键与读键；函数区间匹配采用最大重叠规则（Q7 #2 `extract_function`）；`-0.0` 归一化为 `+0.0`。
+- **AST 引擎（`ast_engine`）**：按嵌套函数隔离的树形 2-gram `skel` 骨架、统一 `BOOL` 规范 token、复合赋值（如 `+=`）LHS 同时记写键与读键；函数区间匹配采用基于区间重叠与端点距离匹配（`extract_function`）；`-0.0` 归一化为 `+0.0`。
 - **数值舍入与差异**：`round4` 采用十进制精确半偶舍入（ties-to-even）；`diff_nums` 统一格式化并按字典序排序。
 - **`samename@1`**：过滤空行号区间（empty-range）的符号出现。
 - **`fieldset@7`**：统一 `short_name`、`feat_name` 平局顺序、解耦 `best_dec` 与跨配对字典序 `diff_nums`。
-- **`ast_shape@1`**：保留 `top` 截断边集（Q7 #1）、全高频时触发稀有 shingle 回退、证据串附 `;shingles:` 标记。
+- **`ast_shape@1`**：保留 `top` 截断边集、全高频时触发稀有 shingle 回退、证据串附 `;shingles:` 标记。
 - **`overlap@7`**：完整 9 元组排序/平局键（含 `score_position` 归一化分、`has_literals`），截断输出保持干净的 `evidence` 并将省略项写入 `omitted`。
 
 ### `overlap@7` 排序公式

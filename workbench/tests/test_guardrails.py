@@ -303,21 +303,27 @@ class GateTierTest(unittest.TestCase):
         self.assertIn("scripts/parity_check.py", gate.HIGH_RISK)
         self.assertEqual(gate.classify({"scripts/parity_check.py"})[0], "deep")
 
-        # CAPABILITY_PATHS must cover algorithm / ast_engine / spec parity files
+        # CAPABILITY_PATHS must cover algorithm / ast_engine / spec / langs / dataset parity files
         for expected in (
             "rust/src/algo/",
             "rust/src/ast_engine.rs",
+            "rust/src/langs.rs",
+            "rust/src/dataset.rs",
             "workbench/src/divergence/algorithms/",
+            "workbench/src/divergence/langs.py",
             "spec/ast_ir.json",
             "spec/languages.json",
         ):
             self.assertIn(expected, gate.CAPABILITY_PATHS)
 
-        # Negative: changing ast_engine or algorithms without tests must fail INV-11
+        # Negative: changing ast_engine, algorithms, langs, or dataset without tests must fail INV-11
         for cap_only in (
             {"rust/src/ast_engine.rs"},
             {"rust/src/algo/overlap.rs"},
+            {"rust/src/langs.rs"},
+            {"rust/src/dataset.rs"},
             {"workbench/src/divergence/algorithms/ast_engine.py"},
+            {"workbench/src/divergence/langs.py"},
             {"spec/ast_ir.json"},
             {"spec/languages.json"},
         ):
@@ -401,6 +407,72 @@ class GateTierTest(unittest.TestCase):
                 )
                 self.assertNotEqual(proc.returncode, 0)
                 self.assertIn("tree-sitter", proc.stderr)
+
+    def test_parity_check_round4_guards(self):
+        import importlib.util
+        from pathlib import Path
+        from unittest import mock
+
+        path = os.path.join(ROOT, "scripts", "parity_check.py")
+        spec = importlib.util.spec_from_file_location("dv_parity_under_test", path)
+        assert spec is not None and spec.loader is not None
+        parity = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(parity)  # pyright: ignore[reportAttributeAccessIssue]
+
+        # 1) DV_NO_VENV_AUTO=1 under bare system python3 exits 2 (no silent venv fallback)
+        py_no_ts = shutil.which("python3")
+        if py_no_ts:
+            probe = subprocess.run(
+                [py_no_ts, "-c", "import tree_sitter"],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            )
+            if probe.returncode != 0:
+                sub_env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+                sub_env["DV_NO_VENV_AUTO"] = "1"
+                proc = subprocess.run(
+                    [py_no_ts, path],
+                    cwd=ROOT, env=sub_env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                    universal_newlines=True,
+                )
+                self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
+                self.assertIn("tree-sitter", proc.stderr)
+
+        # 2) _resolve_rust_bin(None) always builds fresh debug dv instead of reusing release binary
+        fake_root = Path(tempfile.mkdtemp(prefix="dv_parity_bin_"))
+        try:
+            rel_bin = fake_root / "rust" / "target" / "release" / "dv"
+            dbg_bin = fake_root / "rust" / "target" / "debug" / "dv"
+            rel_bin.parent.mkdir(parents=True, exist_ok=True)
+            dbg_bin.parent.mkdir(parents=True, exist_ok=True)
+            rel_bin.write_text("stale", encoding="utf-8")
+            dbg_bin.write_text("fresh", encoding="utf-8")
+            captured = []
+
+            def fake_run(cmd, **_kwargs):
+                captured.append(cmd)
+                return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+
+            with mock.patch.object(parity, "ROOT", fake_root), \
+                 mock.patch.object(parity.subprocess, "run", side_effect=fake_run):
+                chosen = parity._resolve_rust_bin(None)
+            self.assertEqual(len(captured), 1)
+            self.assertEqual(captured[0][:3], ["cargo", "build", "--manifest-path"])
+            self.assertEqual(chosen, dbg_bin.resolve())
+        finally:
+            shutil.rmtree(fake_root, ignore_errors=True)
+
+        # 3) _run_cell treats returncode == 1 as failure (strict rc == 0 per INV-6)
+        with tempfile.TemporaryDirectory(prefix="dv_parity_rc_") as tmp_dir:
+            def fail_rc1(cmd, **_kwargs):
+                return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="rc1 boom")
+
+            with mock.patch.object(parity.subprocess, "run", side_effect=fail_rc1):
+                cell = parity._run_cell(
+                    Path("/bin/false"), Path(sys.executable),
+                    "fixtures/tiny", "samename,fieldset", Path(tmp_dir),
+                )
+            self.assertFalse(cell["ok"])
+            self.assertTrue(any("rc=1" in d for d in cell["diffs"]), cell["diffs"])
 
 
 if __name__ == "__main__":
