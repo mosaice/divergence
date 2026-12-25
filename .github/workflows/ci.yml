@@ -36,6 +36,7 @@ jobs:
     outputs:
       rust_e2e: ${{ steps.detect.outputs.rust_e2e }}
       workbench: ${{ steps.detect.outputs.workbench }}
+      parity: ${{ steps.detect.outputs.parity }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -49,6 +50,7 @@ jobs:
           if [ "$EVENT_NAME" != "pull_request" ]; then
             echo "rust_e2e=true" >> "$GITHUB_OUTPUT"
             echo "workbench=true" >> "$GITHUB_OUTPUT"
+            echo "parity=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           changed="$(git diff --name-only "origin/${BASE_REF}...HEAD")"
@@ -61,6 +63,11 @@ jobs:
             echo "workbench=true" >> "$GITHUB_OUTPUT"
           else
             echo "workbench=false" >> "$GITHUB_OUTPUT"
+          fi
+          if printf '%s\n' "$changed" | grep -qE '^(rust/|workbench/src/divergence/|spec/|fixtures/|scripts/parity_check\.py|\.github/workflows/ci\.yml)'; then
+            echo "parity=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "parity=false" >> "$GITHUB_OUTPUT"
           fi
       - name: Enforce INV-11 capability-test guard
         if: github.event_name == 'pull_request'
@@ -125,12 +132,17 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Install workbench [ast] tree-sitter dependencies
+        run: |
+          python3 -c 'import tomllib; print("\n".join(tomllib.load(open("workbench/pyproject.toml", "rb"))["project"]["optional-dependencies"]["ast"]))' > "$RUNNER_TEMP/dv-ast-reqs.txt"
+          pip install --no-cache-dir -r "$RUNNER_TEMP/dv-ast-reqs.txt"
       - name: Run workbench gate (Python only; rust job runs in parallel)
         shell: bash
         env:
           EVENT_NAME: ${{ github.event_name }}
           BASE_REF: ${{ github.base_ref }}
           DV_SKIP_CARGO: "1"
+          DV_REQUIRE_AST: "1"
         run: |
           if [ "$EVENT_NAME" = "pull_request" ]; then
             python3 scripts/gate.py --changed-from "origin/${BASE_REF}"
@@ -143,3 +155,28 @@ jobs:
         run: ruff check --config workbench/pyproject.toml workbench/src workbench/tests scripts
       - name: Run basedpyright
         run: basedpyright -p workbench/pyproject.toml
+
+  parity:
+    needs: changes
+    if: needs.changes.outputs.parity == 'true'
+    # L2 跨语言差分等价门禁（Rust dv vs Python workbench，强制 4 语种 tree-sitter）
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install workbench [ast] tree-sitter dependencies
+        run: |
+          python3 -c 'import tomllib; print("\n".join(tomllib.load(open("workbench/pyproject.toml", "rb"))["project"]["optional-dependencies"]["ast"]))' > "$RUNNER_TEMP/dv-ast-reqs.txt"
+          pip install --no-cache-dir -r "$RUNNER_TEMP/dv-ast-reqs.txt"
+      - name: Build Rust dv binary
+        run: cargo build --manifest-path rust/Cargo.toml --locked --bin dv
+      - name: Run L2 differential parity check (10/10)
+        env:
+          DV_REQUIRE_AST: "1"
+        run: python3 scripts/parity_check.py --bin ./rust/target/debug/dv

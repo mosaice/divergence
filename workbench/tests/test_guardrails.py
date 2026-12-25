@@ -297,6 +297,111 @@ class GateTierTest(unittest.TestCase):
             self.assertFalse(ok, cap_only)
             self.assertIn("INV-11", msg)
 
+    def test_parity_paths_and_capability_guards(self):
+        gate = self._gate()
+        # HIGH_RISK must include scripts/parity_check.py
+        self.assertIn("scripts/parity_check.py", gate.HIGH_RISK)
+        self.assertEqual(gate.classify({"scripts/parity_check.py"})[0], "deep")
+
+        # CAPABILITY_PATHS must cover algorithm / ast_engine / spec parity files
+        for expected in (
+            "rust/src/algo/",
+            "rust/src/ast_engine.rs",
+            "workbench/src/divergence/algorithms/",
+            "spec/ast_ir.json",
+            "spec/languages.json",
+        ):
+            self.assertIn(expected, gate.CAPABILITY_PATHS)
+
+        # Negative: changing ast_engine or algorithms without tests must fail INV-11
+        for cap_only in (
+            {"rust/src/ast_engine.rs"},
+            {"rust/src/algo/overlap.rs"},
+            {"workbench/src/divergence/algorithms/ast_engine.py"},
+            {"spec/ast_ir.json"},
+            {"spec/languages.json"},
+        ):
+            ok, msg = gate.check_capability_tests(cap_only)
+            self.assertFalse(ok, cap_only)
+            self.assertIn("INV-11", msg)
+
+        # Positive: paired with parity_check.py or rust/tests/ or workbench/tests/ passes
+        self.assertTrue(gate.check_capability_tests(
+            {"rust/src/ast_engine.rs", "scripts/parity_check.py"})[0])
+        self.assertTrue(gate.check_capability_tests(
+            {"workbench/src/divergence/algorithms/ast_engine.py", "workbench/tests/test_ast_engine.py"})[0])
+
+    def test_ast_missing_behavior_fast_and_deep(self):
+        import io
+        from contextlib import redirect_stderr
+        from unittest import mock
+
+        gate = self._gate()
+        no_ts_backends = {"py": "stdlib-ast"}
+
+        # 1) DV_NO_VENV_AUTO=1 prevents falling back to workbench/.venv
+        env_no_venv = {
+            k: v for k, v in os.environ.items()
+            if k not in ("DV_REQUIRE_AST", "PYTHON")
+        }
+        env_no_venv["DV_NO_VENV_AUTO"] = "1"
+        with mock.patch.dict(os.environ, env_no_venv, clear=True), \
+             mock.patch.object(gate, "_probe_ast_backends", return_value=(no_ts_backends, "")):
+            resolved_py, backends = gate.resolve_python()
+            self.assertEqual(resolved_py, sys.executable)
+            self.assertEqual(backends, no_ts_backends)
+
+        # 2) fast + missing tree-sitter + DV_REQUIRE_AST unset -> warns unverified, does not fail
+        stderr_warn = io.StringIO()
+        with mock.patch.dict(os.environ, env_no_venv, clear=True), \
+             mock.patch.object(gate, "_run", return_value=None), \
+             redirect_stderr(stderr_warn):
+            gate.run_fast(sys.executable, backends=no_ts_backends)
+        self.assertIn("unverified (missing tree-sitter)", stderr_warn.getvalue())
+
+        # 3) fast + missing tree-sitter + DV_REQUIRE_AST=1 -> fails non-zero
+        env_req = dict(env_no_venv, DV_REQUIRE_AST="1")
+        stderr_fail = io.StringIO()
+        with mock.patch.dict(os.environ, env_req, clear=True), \
+             mock.patch.object(gate, "_run", return_value=None), \
+             redirect_stderr(stderr_fail):
+            with self.assertRaises(SystemExit) as ctx:
+                gate.run_fast(sys.executable, backends=no_ts_backends)
+        self.assertNotEqual(ctx.exception.code, 0)
+        self.assertIn("tree-sitter", stderr_fail.getvalue())
+
+        # 4) deep + missing tree-sitter (even with DV_REQUIRE_AST unset) -> fails non-zero
+        stderr_deep = io.StringIO()
+        with mock.patch.dict(os.environ, env_no_venv, clear=True), \
+             mock.patch.object(gate, "_probe_ast_backends", return_value=(no_ts_backends, "")), \
+             mock.patch.object(gate, "_run", return_value=None), \
+             redirect_stderr(stderr_deep):
+            rc = gate.main(["--force", "deep"])
+        self.assertNotEqual(rc, 0)
+        self.assertIn("tree-sitter", stderr_deep.getvalue())
+
+        # 5) deep + real subprocess with DV_NO_VENV_AUTO=1 + DV_SKIP_CARGO=1 + python without tree-sitter
+        py_no_ts = shutil.which("python3")
+        if py_no_ts:
+            probe = subprocess.run(
+                [py_no_ts, "-c", "import tree_sitter"],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            )
+            if probe.returncode != 0:
+                sub_env = {
+                    k: v for k, v in os.environ.items()
+                    if k not in ("DV_REQUIRE_AST", "PYTHON")
+                }
+                sub_env["DV_NO_VENV_AUTO"] = "1"
+                sub_env["DV_SKIP_CARGO"] = "1"
+                proc = subprocess.run(
+                    [py_no_ts, os.path.join(ROOT, "scripts", "gate.py"), "--force", "deep"],
+                    cwd=ROOT, env=sub_env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                    universal_newlines=True,
+                )
+                self.assertNotEqual(proc.returncode, 0)
+                self.assertIn("tree-sitter", proc.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()
