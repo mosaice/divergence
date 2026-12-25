@@ -474,6 +474,14 @@ class GateTierTest(unittest.TestCase):
             self.assertFalse(cell["ok"])
             self.assertTrue(any("rc=1" in d for d in cell["diffs"]), cell["diffs"])
 
+        # 4) _rust_debug_bin honors CARGO_TARGET_DIR
+        exe = "dv.exe" if os.name == "nt" else "dv"
+        env_no_target = {k: v for k, v in os.environ.items() if k != "CARGO_TARGET_DIR"}
+        with mock.patch.dict(os.environ, env_no_target, clear=True):
+            self.assertEqual(parity._rust_debug_bin(), parity.ROOT / "rust" / "target" / "debug" / exe)
+        with mock.patch.dict(os.environ, dict(env_no_target, CARGO_TARGET_DIR="/custom/target"), clear=True):
+            self.assertEqual(parity._rust_debug_bin(), Path("/custom/target") / "debug" / exe)
+
 
 if __name__ == "__main__":
     unittest.main()

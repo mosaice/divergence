@@ -148,6 +148,12 @@ def _resolve_python(explicit: str | None) -> tuple[Path, dict[str, str]]:
     )
 
 
+def _rust_debug_bin() -> Path:
+    cargo_target = os.environ.get("CARGO_TARGET_DIR")
+    target_dir = Path(cargo_target) if cargo_target else ROOT / "rust" / "target"
+    return target_dir / "debug" / ("dv.exe" if os.name == "nt" else "dv")
+
+
 def _resolve_rust_bin(explicit: str | None) -> Path:
     if explicit:
         path = Path(explicit)
@@ -162,7 +168,7 @@ def _resolve_rust_bin(explicit: str | None) -> Path:
     )
     if proc.returncode != 0:
         raise RuntimeError(f"cargo build failed:\n{proc.stderr or proc.stdout}")
-    debug_bin = ROOT / "rust" / "target" / "debug" / "dv"
+    debug_bin = _rust_debug_bin()
     if not debug_bin.is_file():
         raise RuntimeError(f"expected built binary not found: {debug_bin}")
     return debug_bin.resolve()

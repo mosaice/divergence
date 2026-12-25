@@ -30,7 +30,7 @@ if _SCRIPT_DIR not in sys.path:
 from _repo import ROOT, SRC, WORKBENCH  # noqa: E402
 from parity_check import REQUIRED_BACKENDS as REQUIRED_AST_BACKENDS  # noqa: E402
 from parity_check import _all_ts_ready as _all_ast_ready  # noqa: E402
-from parity_check import _git_common_dir_parent, _probe_python_backends  # noqa: E402
+from parity_check import _git_common_dir_parent, _probe_python_backends, _rust_debug_bin  # noqa: E402
 
 HIGH_RISK = (
     # 主干交付（Rust）与跨语言规范/夹具
@@ -251,7 +251,7 @@ def run_deep(py, backends=None):
     env = _env(require_ast=True)
     self_check_cmd = [py, "scripts/self_check.py", "--quiet", "--allow-missing"]
     if _cargo_enabled():
-        debug_bin = os.path.join("rust", "target", "debug", "dv")
+        debug_bin = str(_rust_debug_bin())
         _run("rust build debug dv",
              ["cargo", "build", "--manifest-path", "rust/Cargo.toml", "--locked", "--bin", "dv"])
         _run("parity check（Rust dv vs Python workbench, 10/10）",

@@ -1144,22 +1144,22 @@
       "id": "diff_nums_canonical_boundaries_large",
       "f1": {
         "dec_syms": ["limit"],
-        "dec_nums": [1234.5678, 1000000.0],
+        "dec_nums": [1234.5678, 1000000.0, 1.2345678e-7],
         "dec_strs": [],
         "skel": []
       },
       "f2": {
         "dec_syms": ["limit"],
-        "dec_nums": [1234567.0],
+        "dec_nums": [1234567.0, 1.23456789e16],
         "dec_strs": [],
         "skel": []
       },
-      "notes": "Canonical fmt_diff_num large integer/fixed boundary values (lex-sorted, no scientific notation).",
+      "notes": "Canonical fmt_diff_num large integer/fixed + .5e scientific precision boundary values (all 5 fit without [:6] truncation, lex-sorted).",
       "expected": {
         "dec_shared": 1,
         "skel_sim": 0.0,
         "num_diff": true,
-        "diff_nums": ["1000000", "1234.5678", "1234567"]
+        "diff_nums": ["1.23457e+16", "1.23457e-07", "1000000", "1234.5678", "1234567"]
       }
     }
   ],
