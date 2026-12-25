@@ -60,6 +60,7 @@ def _collect_units(data, min_shingles):
                 continue
             member = "%s:%d-%d:%s" % (rel, s0 + 1, e0 + 1, name)
             units.append((member, feat))
+    units.sort(key=lambda it: it[0])
     return units, ndocs
 
 
@@ -96,8 +97,10 @@ class AstShapeV1(object):
         df_cut = max(params["df_floor"], min(params["max_df_abs"], int(params["max_df"] * n)))
         rare = {sh for sh, c in df.items() if 2 <= c <= df_cut}
         # 对小仓库/全同构夹具：若 df 过滤后空，退回使用出现 >=2 次的所有 2-gram
+        fallback = False
         if not rare:
             rare = {sh for sh, c in df.items() if c >= 2}
+            fallback = True
 
         posting = defaultdict(list)
         skels = []
@@ -114,7 +117,7 @@ class AstShapeV1(object):
         heap = []
         cand_pairs = 0
         for _sh, us in posting.items():
-            if len(us) < 2 or len(us) > max(df_cut, params["df_floor"]):
+            if len(us) < 2 or (not fallback and len(us) > df_cut):
                 continue
             for i in range(len(us) - 1):
                 a = us[i]

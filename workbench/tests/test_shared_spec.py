@@ -1,5 +1,6 @@
 """跨语言规范 JSON（spec/*.json）与 L0 langs.py 黄金测试向量。"""
 import json
+import math
 import os
 import tempfile
 import unittest
@@ -49,6 +50,19 @@ class SharedSpecTest(unittest.TestCase):
                 self.assertIsNone(got, "parse_number_float(%r)" % row["tok"])
             else:
                 self.assertAlmostEqual(got, row["expected"], msg="parse_number_float(%r)" % row["tok"])
+
+    def test_langs_seam2_edge_cases(self):
+        neg_zero = langs.parse_number_float("-0.0")
+        self.assertIsNotNone(neg_zero)
+        assert neg_zero is not None
+        self.assertEqual(neg_zero, 0.0)
+        self.assertGreater(math.copysign(1.0, neg_zero), 0.0)
+        self.assertEqual(langs.strip_num_suffix("0x1f32"), "0x1f32")
+        self.assertEqual(langs.strip_num_suffix("0xaf64"), "0xaf64")
+        self.assertEqual(langs.strip_num_suffix("-0x1f32"), "-0x1f32")
+        self.assertEqual(langs.strip_num_suffix("0x10u32"), "0x10")
+        self.assertIsNone(langs.rs_char_end("'\\x + 'a'", 0))
+        self.assertIsNone(langs.rs_char_end("'\\n\t'", 0))
 
     def test_protocol_matches_spec_json(self):
         spec = _load_json(os.path.join(SPEC_DIR, "protocol.json"))

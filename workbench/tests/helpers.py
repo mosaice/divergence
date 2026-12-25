@@ -92,3 +92,16 @@ def dv(repo, *args, env=None):
     return subprocess.run([sys.executable, "-m", "divergence"] + list(args), cwd=repo,
                           env=base, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                           universal_newlines=True)
+
+
+def require_ast_backend(test_case, lang):
+    """确认 `lang` 的 tree-sitter 后端可用；当 `DV_REQUIRE_AST=1` 时缺后端 fail 而非 skip。"""
+    from divergence.algorithms import ast_engine
+
+    backends = ast_engine.active_backends()
+    if backends.get(lang) == "tree-sitter":
+        return
+    msg = "tree-sitter 后端 %r 不可用（active_backends=%r）" % (lang, backends)
+    if os.environ.get("DV_REQUIRE_AST") == "1":
+        test_case.fail("DV_REQUIRE_AST=1: " + msg)
+    test_case.skipTest(msg)
