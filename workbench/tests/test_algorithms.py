@@ -557,6 +557,46 @@ class MergeV2Test(unittest.TestCase):
         self.assertEqual(cand["members"],
                          ["src/a.ts:1-2:f", "src/b.ts:1-2:f", "src/c.ts:1-2:f"])
 
+    def test_overlap_v7_diff_numbers_uses_cluster_order_and_evidence_tie_break(self):
+        # 2-member fieldset (["5"]) + 3-member ast_shape (["7"]) -> cluster order is fieldset then ast_shape,
+        # whereas alphabetical sources order is ast_shape then fieldset. diff_numbers must follow cluster order.
+        fs_small = {
+            "source": {"name": "fieldset", "version": 7},
+            "group": {
+                "members": ["src/a.ts:1-2:f", "src/b.ts:1-2:f"],
+                "score": 0.7,
+                "evidence": "fields:x,y",
+                "extra": {"numeric_diff": True, "diff_numbers": ["5"]},
+            },
+        }
+        ast_big = {
+            "source": {"name": "ast_shape", "version": 1},
+            "group": {
+                "members": ["src/a.ts:1-2:f", "src/b.ts:1-2:f", "src/c.ts:1-2:f"],
+                "score": 0.8,
+                "evidence": "ast_skel:0.90",
+                "extra": {"numeric_diff": True, "diff_numbers": ["7"]},
+            },
+        }
+        out, _ = self._v2([ast_big, fs_small])
+        cand = contract.validate_candidates(out["candidates"])[0]
+        self.assertEqual(cand["layers"], ["ast_shape", "fieldset"])
+        self.assertEqual(cand["extra"]["diff_numbers"], ["5", "7"])
+
+        # Pre-sort tie-break by evidence keeps output invariant when source, score, and members tie
+        ev_a = {
+            "source": {"name": "fieldset", "version": 7},
+            "group": {"members": ["src/a.ts:1-2:f", "src/b.ts:1-2:f"], "score": 0.7, "evidence": "fields:a"},
+        }
+        ev_b = {
+            "source": {"name": "fieldset", "version": 7},
+            "group": {"members": ["src/a.ts:1-2:f", "src/b.ts:1-2:f"], "score": 0.7, "evidence": "fields:b"},
+        }
+        out_ab = self._v2([ev_a, ev_b])[0]["candidates"]
+        out_ba = self._v2([ev_b, ev_a])[0]["candidates"]
+        self.assertEqual(out_ab, out_ba)
+        self.assertEqual(out_ab[0]["evidence"], "fieldset:fields:a")
+
     def test_complete_link_group_merge_avoids_chain_pollution(self):
         # G1~G2 (3/5=.6)、G2~G3 (3/5=.6)，但 G1~G3=2/6=.33 < .5；
         # 旧连通分量会把三组合并成 {a..f}（引入无关 a/f），complete-link 不会。

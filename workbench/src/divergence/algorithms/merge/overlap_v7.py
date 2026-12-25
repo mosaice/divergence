@@ -73,6 +73,7 @@ class MergeOverlapV7(object):
             it["source"]["version"],
             -it["score"],
             it["members"],
+            it["evidence"],
         ))
         ordered_scores = {k: sorted(v) for k, v in score_pool.items()}
         score_index = {k: {sc: i for i, sc in enumerate(v)}
@@ -209,8 +210,8 @@ class MergeOverlapV7(object):
                 or bool((s.get("extra") or {}).get("ast_num_diff"))
                 for s in sources)
             diff_numbers = []
-            for s in sources:
-                for num in ((s.get("extra") or {}).get("diff_numbers") or []):
+            for c in cluster:
+                for num in ((c.get("extra") or {}).get("diff_numbers") or []):
                     if num not in diff_numbers and len(diff_numbers) < 6:
                         diff_numbers.append(num)
             same_base_impl = any(bool((s.get("extra") or {}).get("same_base_impl"))

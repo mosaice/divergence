@@ -4,6 +4,7 @@ import json
 import math
 import os
 import unittest
+from unittest import mock
 
 from divergence import algorithms, bundle, langs, scipdesc
 from divergence.algorithms import ast_engine
@@ -81,6 +82,162 @@ class AstEngineUnitTest(unittest.TestCase):
         self.assertIsNotNone(feat)
         assert feat is not None
         self.assertEqual(feat["binops"], 1)
+
+    def test_extract_function_non_overlap_span_dist_tie_break(self):
+        # 5..6 (|5-10|+|6-10| = 9) must beat 14..40 (|14-10|+|40-10| = 34) for query 10..10
+        lines = [""] * 40
+        lines[4] = "def foo(x):"
+        lines[5] = "    return x + 1"
+        lines[13] = "def foo(x):"
+        for idx in range(14, 39):
+            lines[idx] = "    y = x"
+        lines[39] = "    return x * 2"
+        feat = ast_engine.extract_function("src/tie.py", lines, 10, 10, "foo")
+        self.assertIsNotNone(feat)
+        assert feat is not None
+        self.assertEqual(sorted(feat["dec_nums"]), [1.0])
+
+    def test_collect_decision_isolates_nested_closures_both_backends(self):
+        py_src = (
+            "def check_py(xs):\n"
+            "    if any(filter(lambda item: item.age > 18, xs)):\n"
+            "        return 1\n"
+            "    return 0\n"
+        )
+        py_funcs = ast_engine._py_parse_functions(py_src.encode("utf-8"))
+        assert py_funcs is not None
+        py_feat = py_funcs[0]["feat"]
+        self.assertNotIn(18.0, py_feat["dec_nums"])
+        self.assertNotIn("item", py_feat["dec_syms"])
+        self.assertNotIn("age", py_feat["dec_syms"])
+
+        require_ast_backend(self, "ts")
+        ts_src = (
+            "function checkSome(xs: any[]) {\n"
+            "  if (xs.some(x => x > 99)) { return 1; }\n"
+            "  return 0;\n"
+            "}\n"
+            "function checkFilter(items: any[]) {\n"
+            "  if (items.filter(x => x.age > 18).length > 0) { return 1; }\n"
+            "  return 0;\n"
+            "}\n"
+            "function checkIife(a: number) {\n"
+            "  return a + (function() { return 99; })();\n"
+            "}\n"
+        )
+        ts_funcs = ast_engine._ts_parse_functions("ts", ts_src.encode("utf-8"))
+        assert ts_funcs is not None
+        by_name = {f["name"]: f["feat"] for f in ts_funcs}
+        self.assertNotIn(99.0, by_name["checkSome"]["dec_nums"])
+        self.assertNotIn("x", by_name["checkSome"]["dec_syms"])
+        self.assertEqual(sorted(by_name["checkFilter"]["dec_nums"]), [0.0])
+        self.assertNotIn("age", by_name["checkFilter"]["dec_syms"])
+        self.assertNotIn("x", by_name["checkFilter"]["dec_syms"])
+        self.assertNotIn(99.0, by_name["checkIife"]["dec_nums"])
+
+    def test_fmt_diff_num_matches_rust_canonical_format(self):
+        expected = [
+            (0.0, "0"),
+            (-0.0, "0"),
+            (1e-6, "0.000001"),
+            (1e-5, "0.00001"),
+            (2.5e-5, "0.000025"),
+            (0.000123456, "0.000123"),
+            (3.14159265, "3.141593"),
+            (123.456789, "123.456789"),
+            (1234.5678, "1234.5678"),
+            (1000000.0, "1000000"),
+            (1234567.0, "1234567"),
+            (1e-7, "1e-07"),
+            (1e16, "1e+16"),
+        ]
+        for val, want in expected:
+            self.assertEqual(ast_engine._fmt_diff_num(val), want, repr(val))
+
+        f1 = {"dec_syms": frozenset(["x"]), "dec_nums": frozenset([1e-5, 1000000.0]),
+              "dec_strs": frozenset(), "skel": frozenset()}
+        f2 = {"dec_syms": frozenset(["x"]), "dec_nums": frozenset([3.14159265]),
+              "dec_strs": frozenset(), "skel": frozenset()}
+        _ds, _ss, nd, dn = ast_engine.pair_ast_metrics(f1, f2)
+        self.assertTrue(nd)
+        self.assertEqual(dn, ["0.00001", "1000000", "3.141593"])
+
+    def test_python_match_statement_subject_only(self):
+        require_ast_backend(self, "py")
+        src = (
+            "def tier_rate(tier):\n"
+            "    match tier:\n"
+            "        case 'gold':\n"
+            "            return 0.8\n"
+            "        case _:\n"
+            "            return 1.0\n"
+        ).encode("utf-8")
+        ts_funcs = ast_engine._ts_parse_functions("py", src)
+        assert ts_funcs is not None
+        feat = ts_funcs[0]["feat"]
+        self.assertEqual(feat["branches"], 1)
+        self.assertEqual(sorted(feat["dec_syms"]), ["tier"])
+        self.assertEqual(sorted(feat["dec_nums"]), [])
+        self.assertEqual(sorted(feat["dec_strs"]), [])
+
+    def test_subscript_callee_multi_delete_and_in_str_nodes(self):
+        py_callee = "def run_cmd(handlers, x):\n    return handlers['save'](x)\n".encode("utf-8")
+        py_py = ast_engine._py_parse_functions(py_callee)
+        assert py_py is not None
+        self.assertNotIn("save", py_py[0]["feat"]["read_keys"])
+
+        py_del = "def purge(d):\n    del d['alpha'], d['beta']\n    return d['kept']\n".encode("utf-8")
+        py_del_ast = ast_engine._py_parse_functions(py_del)
+        assert py_del_ast is not None
+        self.assertEqual(sorted(py_del_ast[0]["feat"]["read_keys"]), ["kept"])
+
+        require_ast_backend(self, "py")
+        require_ast_backend(self, "ts")
+        require_ast_backend(self, "js")
+
+        ts_py = ast_engine._ts_parse_functions("py", py_callee)
+        assert ts_py is not None
+        self.assertNotIn("save", ts_py[0]["feat"]["read_keys"])
+
+        ts_callee = 'function runCmd(handlers: any, x: number) { return handlers["save"](x); }\n'.encode("utf-8")
+        ts_res = ast_engine._ts_parse_functions("ts", ts_callee)
+        assert ts_res is not None
+        self.assertNotIn("save", ts_res[0]["feat"]["read_keys"])
+
+        ts_del = ast_engine._ts_parse_functions("py", py_del)
+        assert ts_del is not None
+        self.assertEqual(sorted(ts_del[0]["feat"]["read_keys"]), ["kept"])
+
+        js_str = 'function hasFlag(obj) { return "promo" in obj; }\n'.encode("utf-8")
+        js_str_res = ast_engine._ts_parse_functions("js", js_str)
+        assert js_str_res is not None
+        self.assertIn("promo", js_str_res[0]["feat"]["read_keys"])
+
+        js_tpl = "function hasPromo(obj) { return `promo` in obj; }\n".encode("utf-8")
+        # Default spec/ast_ir.json excludes template_string; with _TS_STR_NODES extended it must be recognized
+        with mock.patch.object(ast_engine, "_TS_STR_NODES", ast_engine._TS_STR_NODES | {"template_string"}):
+            js_res = ast_engine._ts_parse_functions("js", js_tpl)
+            assert js_res is not None
+            self.assertIn("promo", js_res[0]["feat"]["read_keys"])
+
+    def test_rust_line_and_block_comments_ignored_in_stmts_and_args(self):
+        require_ast_backend(self, "rs")
+        rs_src = (
+            "pub fn get_rate(m: &Map) -> f64 {\n"
+            "    // leading line comment\n"
+            "    let v = m.get(/* k */ \"rate\");\n"
+            "    /* trailing block comment */\n"
+            "    if v > 0.0 {\n"
+            "        return v;\n"
+            "    }\n"
+            "    0.0\n"
+            "}\n"
+        ).encode("utf-8")
+        rs_funcs = ast_engine._ts_parse_functions("rs", rs_src)
+        assert rs_funcs is not None
+        feat = rs_funcs[0]["feat"]
+        self.assertEqual(feat["stmt_count"], 3)
+        self.assertIn("rate", feat["read_keys"])
 
     def test_numeric_diff_detected_on_diverged_pair(self):
         src_a = [

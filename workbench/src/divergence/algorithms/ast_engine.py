@@ -86,6 +86,7 @@ _TS_BRANCH_NODES = AST_IR["ts_branch_nodes"]
 _TS_IDENT_NODES = AST_IR["ts_ident_nodes"]
 _TS_NUM_NODES = AST_IR["ts_num_nodes"]
 _TS_STR_NODES = AST_IR["ts_str_nodes"]
+_TS_COMMENTS = frozenset(("comment", "line_comment", "block_comment"))
 _TS_JS_CMP_OPS = AST_IR["ts_js_cmp_ops"]
 _TS_JS_ARITH_OPS = AST_IR["ts_js_arith_ops"]
 
@@ -137,6 +138,19 @@ _PY_FUNC_NODES = (_py_ast.FunctionDef, _py_ast.AsyncFunctionDef, _py_ast.Lambda)
 
 def _norm_float(x):
     return 0.0 if x == 0.0 else x
+
+
+def _fmt_diff_num(v):
+    v = _norm_float(v)
+    if v == 0.0:
+        return "0"
+    av = abs(v)
+    if v.is_integer() and av < 1e15:
+        return str(int(v))
+    if 1e-6 <= av < 1e15:
+        return f"{v:.6f}".rstrip("0").rstrip(".")
+    mant, exp = f"{v:.6e}".split("e")
+    return f"{mant.rstrip('0').rstrip('.')}e{exp}"
 
 
 def _nid(node):
@@ -224,7 +238,7 @@ def _ts_nearest_canon_children(node, data):
     stack = list(reversed(node.children))
     while stack:
         ch = stack.pop()
-        if not ch.is_named or ch.type == "comment":
+        if not ch.is_named or ch.type in _TS_COMMENTS:
             continue
         if ch.type in _TS_FUNC_NODES:
             continue
@@ -257,15 +271,20 @@ def _ts_extract_node(node, data):
     body = node.child_by_field_name("body")
     stmt_count = 0
     if body is not None:
-        stmt_count = sum(1 for ch in body.children if ch.is_named and ch.type != "comment")
+        stmt_count = sum(1 for ch in body.children if ch.is_named and ch.type not in _TS_COMMENTS)
 
     def collect_decision(expr):
+        expr_nid = _nid(expr)
         stack = [expr]
         while stack:
             cur = stack.pop()
             st = cur.type
+            if _nid(cur) != expr_nid and st in _TS_FUNC_NODES:
+                continue
             if st in _TS_IDENT_NODES:
-                dec_syms.add(data[cur.start_byte:cur.end_byte].decode("utf-8", "replace"))
+                text = data[cur.start_byte:cur.end_byte].decode("utf-8", "replace")
+                if text:
+                    dec_syms.add(text)
             elif st in _TS_NUM_NODES:
                 num = parse_number_float(data[cur.start_byte:cur.end_byte].decode("utf-8", "replace"))
                 if num is not None:
@@ -283,7 +302,7 @@ def _ts_extract_node(node, data):
     while stack:
         cur = stack.pop()
         nt = cur.type
-        if nt == "comment":
+        if nt in _TS_COMMENTS:
             continue
         if _nid(cur) != root_nid and nt in _TS_FUNC_NODES:
             continue
@@ -310,7 +329,13 @@ def _ts_extract_node(node, data):
                         compound_write_ids.add(lnid)
         elif nt == "delete_statement":
             for dc in cur.children:
-                if dc.is_named:
+                if not dc.is_named:
+                    continue
+                if dc.type == "expression_list":
+                    for ec in dc.children:
+                        if ec.is_named:
+                            del_node_ids.add(_nid(ec))
+                else:
                     del_node_ids.add(_nid(dc))
         elif nt in ("pair", "field_initializer"):
             key_node = cur.child_by_field_name("key") or cur.child_by_field_name("field")
@@ -342,7 +367,7 @@ def _ts_extract_node(node, data):
                         write_keys.add(k)
                         if nid in compound_write_ids:
                             read_keys.add(k)
-                    elif nid not in del_node_ids:
+                    elif nid not in callee_node_ids and nid not in del_node_ids:
                         read_keys.add(k)
         elif nt in ("attribute", "member_expression", "field_expression"):
             attr_node = (cur.child_by_field_name("attribute")
@@ -361,7 +386,9 @@ def _ts_extract_node(node, data):
 
         if nt in _TS_BRANCH_NODES:
             branches += 1
-            cond = cur.child_by_field_name("condition") or cur.child_by_field_name("value")
+            cond = (cur.child_by_field_name("condition")
+                    or cur.child_by_field_name("value")
+                    or cur.child_by_field_name("subject"))
             collect_decision(cond if cond is not None else cur)
         elif nt in ("comparison_operator", "boolean_operator"):
             compares += 1
@@ -373,8 +400,8 @@ def _ts_extract_node(node, data):
                     for cc in cur.children
                 )
                 if has_in:
-                    first_named = next((cc for cc in cur.children if cc.is_named and cc.type != "comment"), None)
-                    if first_named is not None and first_named.type == "string":
+                    first_named = next((cc for cc in cur.children if cc.is_named and cc.type not in _TS_COMMENTS), None)
+                    if first_named is not None and first_named.type in _TS_STR_NODES:
                         k = _clean_key(_ts_str_literal(first_named, data))
                         if k:
                             read_keys.add(k)
@@ -388,7 +415,7 @@ def _ts_extract_node(node, data):
                 collect_decision(cur)
             elif op == "in":
                 lhs = cur.child_by_field_name("left")
-                if lhs is not None and lhs.type == "string":
+                if lhs is not None and lhs.type in _TS_STR_NODES:
                     k = _clean_key(_ts_str_literal(lhs, data))
                     if k:
                         read_keys.add(k)
@@ -406,7 +433,7 @@ def _ts_extract_node(node, data):
                     cli_calls += 1
                 args_node = cur.child_by_field_name("arguments")
                 if args_node is not None:
-                    named_args = [c for c in args_node.children if c.is_named and c.type != "comment"]
+                    named_args = [c for c in args_node.children if c.is_named and c.type not in _TS_COMMENTS]
                     if (fn.type in ("attribute", "member_expression", "field_expression")
                             and named_args and named_args[0].type in _TS_STR_NODES):
                         k = _clean_key(_ts_str_literal(named_args[0], data))
@@ -525,9 +552,9 @@ def _py_extract_node(node):
     write_keys = set()
     read_keys = set()
     body_nodes = list(_py_walk_body(node))
-    callee_attr_ids = {
+    callee_ids = {
         id(n.func) for n in body_nodes
-        if isinstance(n, _py_ast.Call) and isinstance(n.func, _py_ast.Attribute)
+        if isinstance(n, _py_ast.Call) and isinstance(n.func, (_py_ast.Attribute, _py_ast.Subscript))
     }
     aug_target_ids = {
         id(n.target) for n in body_nodes
@@ -537,7 +564,7 @@ def _py_extract_node(node):
     stmt_count = len(getattr(node, "body", ()))
 
     def collect_decision(expr):
-        for sub in _py_ast.walk(expr):
+        for sub in _py_walk_body(expr):
             if isinstance(sub, _py_ast.Name):
                 dec_syms.add(sub.id)
             elif isinstance(sub, _py_ast.Attribute):
@@ -576,7 +603,7 @@ def _py_extract_node(node):
                         write_keys.add(k)
                         if id(cur) in aug_target_ids:
                             read_keys.add(k)
-                    elif isinstance(cur.ctx, _py_ast.Load):
+                    elif isinstance(cur.ctx, _py_ast.Load) and id(cur) not in callee_ids:
                         read_keys.add(k)
         elif isinstance(cur, _py_ast.Attribute):
             k = _clean_key(cur.attr)
@@ -585,7 +612,7 @@ def _py_extract_node(node):
                     write_keys.add(k)
                     if id(cur) in aug_target_ids:
                         read_keys.add(k)
-                elif isinstance(cur.ctx, _py_ast.Load) and id(cur) not in callee_attr_ids:
+                elif isinstance(cur.ctx, _py_ast.Load) and id(cur) not in callee_ids:
                     read_keys.add(k)
         elif isinstance(cur, _py_ast.Compare):
             compares += 1
@@ -718,7 +745,7 @@ def pair_ast_metrics(f1, f2):
     diff_nums = []
     if n1 and n2 and n1 != n2 and ((f1["dec_syms"] & f2["dec_syms"]) or (f1["dec_strs"] & f2["dec_strs"])):
         num_diff = True
-        diff_nums = sorted("%g" % x for x in (n1 ^ n2))[:6]
+        diff_nums = sorted(_fmt_diff_num(x) for x in (n1 ^ n2))[:6]
     return dec_shared, round(skel_sim, 4), num_diff, diff_nums
 
 
