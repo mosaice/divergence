@@ -10,6 +10,9 @@
 | `divergence-pr.yml` | PR | 使用编译后的 Rust `dv` 单二进制对本仓执行多语言自检（`examples/self-check/polyglot.json`） |
 | `release.yml` | 推送 `main`（及手动 `workflow_dispatch`） | 方案 A 自动 5 平台发版（macOS ARM64/x86_64、Linux x86_64/ARM64、Windows x86_64）+ `SHA256SUMS`；对**解压后的归档二进制**做冒烟，并强制过 `e2e-release-artifact`（全套 L2 真三索引器验收）后才允许 `publish` |
 | `docs.yml` | 改动 `docs/**` 或 `mkdocs.yml` | 严格构建双语站点（`mkdocs build --strict`）并部署 GitHub Pages |
+| `mutation.yml` | 手动 `workflow_dispatch` | 按需对改动 diff 或核心模块运行 `cargo-mutants` 变异测试，检验测试套件真实杀伤力 |
+
+> `ci.yml` 的 `changes` 任务在每个 PR 上强制执行 `scripts/gate.py --check-capability-tests`（`INV-11`）：改动对外能力代码却未同步改动任何测试文件时直接红灯拦截（无豁免开关）。
 
 ## 三层防假通过验收标准
 

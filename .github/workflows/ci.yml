@@ -62,6 +62,11 @@ jobs:
           else
             echo "workbench=false" >> "$GITHUB_OUTPUT"
           fi
+      - name: Enforce INV-11 capability-test guard
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: python3 scripts/gate.py --check-capability-tests --changed-from "origin/${BASE_REF}...HEAD"
 
   e2e-real-indexers:
     needs: changes

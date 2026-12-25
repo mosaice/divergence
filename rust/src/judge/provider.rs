@@ -58,6 +58,15 @@ fn validate_endpoint(raw: &str) -> Result<String, ProviderError> {
     if trimmed.is_empty() {
         return Err(ProviderError::new("缺少 judge.endpoint", false));
     }
+    if trimmed
+        .chars()
+        .any(|c| c.is_ascii_control() || c.is_whitespace())
+    {
+        return Err(ProviderError::new(
+            format!("endpoint 包含非法控制字符或空白：{trimmed:?}"),
+            false,
+        ));
+    }
     let Some((scheme, rest)) = trimmed.split_once("://") else {
         return Err(ProviderError::new(
             format!("非法的 endpoint（须以 http:// 或 https:// 开头）：{trimmed}"),
@@ -111,6 +120,9 @@ fn origin_of(url: &str) -> Option<(String, String, u16)> {
         };
         (format!("[{}]", ipv6.to_ascii_lowercase()), port)
     } else if let Some((h, p)) = host_port.rsplit_once(':') {
+        if h.contains(':') {
+            return None;
+        }
         let port = p.parse::<u16>().ok()?;
         (h.to_ascii_lowercase(), port)
     } else {
@@ -135,6 +147,15 @@ fn is_absolute_url(loc: &str) -> bool {
 }
 
 fn validate_redirect_url(url: &str) -> Result<String, ProviderError> {
+    if url
+        .chars()
+        .any(|c| c.is_ascii_control() || c.is_whitespace())
+    {
+        return Err(ProviderError::new(
+            format!("重定向 URL 包含非法控制字符或空白：{url:?}"),
+            false,
+        ));
+    }
     let Some((scheme, rest)) = url.split_once("://") else {
         return Err(ProviderError::new("非法重定向 URL", false));
     };
