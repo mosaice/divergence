@@ -1,0 +1,1225 @@
+{
+  "schema_version": 1,
+  "description": "Cross-language L1 golden vectors for ast_engine (shared by Rust tests and Python workbench tests; mirrors locked contracts across Py, TS, JS, and Rust).",
+  "parse_functions": [
+    {
+      "id": "py_container_ops_and_assign_lhs",
+      "path": "py_container_ops.py",
+      "source": "def apply_discount(d, obj, a):\n    if obj.total >= 100 and 'extra' in d:\n        cfg = {\"rate\": 0.8, \"kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk\": 1, \"kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk\": 2}\n        r = Rule(amount=obj.total)\n        d.setdefault(\"tier\", \"gold\")\n        v = d.get(\"coupon\", 0)\n        old = d.pop(\"legacy\", None)\n        d[\"a\"] = 1\n        d[\"self\"] = 2\n        d[\"ok_key\"] = 3\n        s = \"%s\" % v\n        obj.alpha = 1\n        obj.counter += 1\n        a.first, a.second = 1, 2\n        del obj.stale\n        obj.fallback(v)\n        return obj.total * 0.8\n",
+      "notes": "Covers dict literal, dict/ctor kwargs, setdefault/get/pop, 'in' read, key len 2..=80 + skip_keys, '%' excluded from binops & decision features, non-compound LHS write-only (alpha, first, second), compound LHS write+read (counter), del excluded from read_keys, callee excluded from read_keys.",
+      "expected": [
+        {
+          "name": "apply_discount",
+          "start": 1,
+          "end": 17,
+          "branches": 1,
+          "compares": 3,
+          "binops": 1,
+          "cli_calls": 0,
+          "stmt_count": 1,
+          "has_rule_logic": true,
+          "dec_syms": ["d", "obj", "total"],
+          "dec_nums": [0.8, 100.0],
+          "dec_strs": ["extra"],
+          "write_keys": [
+            "alpha",
+            "amount",
+            "counter",
+            "first",
+            "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+            "ok_key",
+            "rate",
+            "second",
+            "tier"
+          ],
+          "read_keys": ["counter", "coupon", "extra", "legacy", "total"],
+          "skel": [
+            ["ASSIGN", "ATTR"],
+            ["ASSIGN", "BIN"],
+            ["ASSIGN", "CALL"],
+            ["ASSIGN", "ID"],
+            ["ASSIGN", "NUM"],
+            ["ASSIGN", "STR"],
+            ["ASSIGN", "SUB"],
+            ["ATTR", "ID"],
+            ["BIN", "ATTR"],
+            ["BIN", "ID"],
+            ["BIN", "NUM"],
+            ["BIN", "STR"],
+            ["BOOL", "CMP"],
+            ["CALL", "ATTR"],
+            ["CALL", "ID"],
+            ["CALL", "NUM"],
+            ["CALL", "STR"],
+            ["CMP", "ATTR"],
+            ["CMP", "ID"],
+            ["CMP", "NUM"],
+            ["CMP", "STR"],
+            ["FN", "ID"],
+            ["FN", "IF"],
+            ["IF", "ASSIGN"],
+            ["IF", "ATTR"],
+            ["IF", "BOOL"],
+            ["IF", "CALL"],
+            ["IF", "RET"],
+            ["RET", "BIN"],
+            ["SUB", "ID"],
+            ["SUB", "STR"]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "py_dict_ctor_kwargs_and_neg_zero",
+      "path": "py_dict_kwargs.py",
+      "source": "def build_quote(x):\n    q = dict(amount=x, fee=2)\n    if x < -0.0:\n        return q\n    return q\n",
+      "notes": "dict(...) kwargs become write_keys; -0.0 normalizes to +0.0 in dec_nums (no -0).",
+      "expected": [
+        {
+          "name": "build_quote",
+          "start": 1,
+          "end": 5,
+          "branches": 1,
+          "compares": 1,
+          "binops": 0,
+          "cli_calls": 0,
+          "stmt_count": 3,
+          "has_rule_logic": true,
+          "dec_syms": ["x"],
+          "dec_nums": [0.0],
+          "dec_strs": [],
+          "write_keys": ["amount", "fee"],
+          "read_keys": [],
+          "skel": [
+            ["ASSIGN", "CALL"],
+            ["ASSIGN", "ID"],
+            ["CALL", "ID"],
+            ["CALL", "NUM"],
+            ["CMP", "ID"],
+            ["CMP", "NUM"],
+            ["FN", "ASSIGN"],
+            ["FN", "ID"],
+            ["FN", "IF"],
+            ["FN", "RET"],
+            ["IF", "CMP"],
+            ["IF", "RET"],
+            ["RET", "ID"]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "py_ternary_decision_fallback",
+      "path": "py_ternary.py",
+      "source": "def pick_flag(x, flag):\n    return x if flag else 0\n",
+      "notes": "Tree-sitter Python conditional_expression has no condition/value field; decision collector must fall back to cur.",
+      "expected": [
+        {
+          "name": "pick_flag",
+          "start": 1,
+          "end": 2,
+          "branches": 1,
+          "compares": 0,
+          "binops": 0,
+          "cli_calls": 0,
+          "stmt_count": 1,
+          "has_rule_logic": true,
+          "dec_syms": ["flag", "x"],
+          "dec_nums": [0.0],
+          "dec_strs": [],
+          "write_keys": [],
+          "read_keys": [],
+          "skel": [
+            ["FN", "ID"],
+            ["FN", "RET"],
+            ["RET", "TERNARY"],
+            ["TERNARY", "ID"],
+            ["TERNARY", "NUM"]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "py_nested_function_isolation",
+      "path": "py_nested.py",
+      "source": "def outer(order):\n    def inner(item):\n        if item.qty > 5:\n            item.flag = True\n            return item.price * 0.9\n        return item.price\n    return inner(order)\n",
+      "notes": "Inner function branches/compares/binops/dec_*/write_keys/read_keys/skel must NOT leak into outer, no (parent_tag, 'FN') edge in outer skel, and inner is still emitted separately.",
+      "expected": [
+        {
+          "name": "outer",
+          "start": 1,
+          "end": 7,
+          "branches": 0,
+          "compares": 0,
+          "binops": 0,
+          "cli_calls": 0,
+          "stmt_count": 2,
+          "has_rule_logic": false,
+          "dec_syms": [],
+          "dec_nums": [],
+          "dec_strs": [],
+          "write_keys": [],
+          "read_keys": [],
+          "skel": [
+            ["CALL", "ID"],
+            ["FN", "ID"],
+            ["FN", "RET"],
+            ["RET", "CALL"]
+          ]
+        },
+        {
+          "name": "inner",
+          "start": 2,
+          "end": 6,
+          "branches": 1,
+          "compares": 1,
+          "binops": 1,
+          "cli_calls": 0,
+          "stmt_count": 2,
+          "has_rule_logic": true,
+          "dec_syms": ["item", "price", "qty"],
+          "dec_nums": [0.9, 5.0],
+          "dec_strs": [],
+          "write_keys": ["flag"],
+          "read_keys": ["price", "qty"],
+          "skel": [
+            ["ASSIGN", "ATTR"],
+            ["ATTR", "ID"],
+            ["BIN", "ATTR"],
+            ["BIN", "NUM"],
+            ["CMP", "ATTR"],
+            ["CMP", "NUM"],
+            ["FN", "ID"],
+            ["FN", "IF"],
+            ["FN", "RET"],
+            ["IF", "ASSIGN"],
+            ["IF", "CMP"],
+            ["IF", "RET"],
+            ["RET", "ATTR"],
+            ["RET", "BIN"]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "py_has_rule_logic_negative_getter_and_cli",
+      "path": "py_non_rule.py",
+      "source": "def get_name(user):\n    return user.name\n\ndef build_cli(parser):\n    parser.add_argument(\"--a\")\n    parser.add_argument(\"--b\")\n    if parser.prog:\n        return parser\n    return None\n",
+      "notes": "Pure getter has has_rule_logic=false (no branch/compare/binop); function with cli_calls>=2 has has_rule_logic=false even with an if branch.",
+      "expected": [
+        {
+          "name": "get_name",
+          "start": 1,
+          "end": 2,
+          "branches": 0,
+          "compares": 0,
+          "binops": 0,
+          "cli_calls": 0,
+          "stmt_count": 1,
+          "has_rule_logic": false,
+          "dec_syms": [],
+          "dec_nums": [],
+          "dec_strs": [],
+          "write_keys": [],
+          "read_keys": ["name"],
+          "skel": [
+            ["ATTR", "ID"],
+            ["FN", "ID"],
+            ["FN", "RET"],
+            ["RET", "ATTR"]
+          ]
+        },
+        {
+          "name": "build_cli",
+          "start": 4,
+          "end": 9,
+          "branches": 1,
+          "compares": 0,
+          "binops": 0,
+          "cli_calls": 2,
+          "stmt_count": 4,
+          "has_rule_logic": false,
+          "dec_syms": ["parser", "prog"],
+          "dec_nums": [],
+          "dec_strs": [],
+          "write_keys": [],
+          "read_keys": ["prog"],
+          "skel": [
+            ["ATTR", "ID"],
+            ["CALL", "ATTR"],
+            ["CALL", "STR"],
+            ["FN", "CALL"],
+            ["FN", "ID"],
+            ["FN", "IF"],
+            ["FN", "RET"],
+            ["IF", "ATTR"],
+            ["IF", "RET"],
+            ["RET", "ID"]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ts_bool_and_unknown_binary_ops",
+      "path": "ts_ops.ts",
+      "source": "export function applyAssign(x: number, obj: any) {\n  let ok = x > 1 && x < 10 || x === 0 ?? false;\n  let ign = (x & 1) !== 0;\n  let isErr = obj instanceof Error;\n  let hasPromo = \"promo\" in obj;\n  return ok;\n}\n",
+      "notes": "&&/||/?? emit BOOL (not CMP); instanceof/in/& emit None (not BIN); 'promo' in obj adds promo to read_keys.",
+      "expected": [
+        {
+          "name": "applyAssign",
+          "start": 1,
+          "end": 7,
+          "branches": 0,
+          "compares": 7,
+          "binops": 0,
+          "cli_calls": 0,
+          "stmt_count": 5,
+          "has_rule_logic": true,
+          "dec_syms": ["x"],
+          "dec_nums": [0.0, 1.0, 10.0],
+          "dec_strs": [],
+          "write_keys": [],
+          "read_keys": ["promo"],
+          "skel": [
+            ["ASSIGN", "BOOL"],
+            ["ASSIGN", "CMP"],
+            ["ASSIGN", "ID"],
+            ["ASSIGN", "STR"],
+            ["BOOL", "BOOL"],
+            ["BOOL", "CMP"],
+            ["CMP", "ID"],
+            ["CMP", "NUM"],
+            ["FN", "ASSIGN"],
+            ["FN", "ID"],
+            ["FN", "RET"],
+            ["RET", "ID"]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ts_func_name_of_contexts",
+      "path": "ts_names.ts",
+      "source": "const arrowRule = (x: number) => x > 1 ? x * 2 : x;\nlet exprRule = function(x: number) { return x + 1; };\nhandlers.onTick = (x: number) => x + 1;\nconst table = {\n  pairRule: (x: number) => x - 1,\n};\n",
+      "notes": "func_name_of covers variable_declarator (arrowRule, exprRule), assignment_expression (handlers.onTick), and pair (pairRule).",
+      "expected": [
+        {
+          "name": "arrowRule",
+          "start": 1,
+          "end": 1,
+          "branches": 1,
+          "compares": 1,
+          "binops": 1,
+          "cli_calls": 0,
+          "stmt_count": 3,
+          "has_rule_logic": true,
+          "dec_syms": ["x"],
+          "dec_nums": [1.0, 2.0],
+          "dec_strs": [],
+          "write_keys": [],
+          "read_keys": [],
+          "skel": [
+            ["BIN", "ID"],
+            ["BIN", "NUM"],
+            ["CMP", "ID"],
+            ["CMP", "NUM"],
+            ["FN", "ID"],
+            ["FN", "TERNARY"],
+            ["TERNARY", "BIN"],
+            ["TERNARY", "CMP"],
+            ["TERNARY", "ID"]
+          ]
+        },
+        {
+          "name": "exprRule",
+          "start": 2,
+          "end": 2,
+          "branches": 0,
+          "compares": 0,
+          "binops": 1,
+          "cli_calls": 0,
+          "stmt_count": 1,
+          "has_rule_logic": true,
+          "dec_syms": ["x"],
+          "dec_nums": [1.0],
+          "dec_strs": [],
+          "write_keys": [],
+          "read_keys": [],
+          "skel": [
+            ["BIN", "ID"],
+            ["BIN", "NUM"],
+            ["FN", "ID"],
+            ["FN", "RET"],
+            ["RET", "BIN"]
+          ]
+        },
+        {
+          "name": "handlers.onTick",
+          "start": 3,
+          "end": 3,
+          "branches": 0,
+          "compares": 0,
+          "binops": 1,
+          "cli_calls": 0,
+          "stmt_count": 2,
+          "has_rule_logic": true,
+          "dec_syms": ["x"],
+          "dec_nums": [1.0],
+          "dec_strs": [],
+          "write_keys": [],
+          "read_keys": [],
+          "skel": [
+            ["BIN", "ID"],
+            ["BIN", "NUM"],
+            ["FN", "BIN"],
+            ["FN", "ID"]
+          ]
+        },
+        {
+          "name": "pairRule",
+          "start": 5,
+          "end": 5,
+          "branches": 0,
+          "compares": 0,
+          "binops": 1,
+          "cli_calls": 0,
+          "stmt_count": 2,
+          "has_rule_logic": true,
+          "dec_syms": ["x"],
+          "dec_nums": [1.0],
+          "dec_strs": [],
+          "write_keys": [],
+          "read_keys": [],
+          "skel": [
+            ["BIN", "ID"],
+            ["BIN", "NUM"],
+            ["FN", "BIN"],
+            ["FN", "ID"]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "js_object_literals_and_callee",
+      "path": "js_basic.js",
+      "source": "export const calcFee = (order, tier) => {\n  const cfg = { feeRate: 0.15, tier };\n  if (order.amount >= 50 && \"waive\" in order) {\n    order.fee = 0;\n    order.skip(1);\n    return 0;\n  }\n  return order.amount * cfg.feeRate;\n};\n",
+      "notes": "JS pair + shorthand_property_identifier write_keys, 'in' read_keys, non-compound assignment write-only (fee), callee excluded from read_keys (skip), && -> BOOL.",
+      "expected": [
+        {
+          "name": "calcFee",
+          "start": 1,
+          "end": 9,
+          "branches": 1,
+          "compares": 2,
+          "binops": 1,
+          "cli_calls": 0,
+          "stmt_count": 3,
+          "has_rule_logic": true,
+          "dec_syms": ["amount", "cfg", "feeRate", "order"],
+          "dec_nums": [50.0],
+          "dec_strs": ["waive"],
+          "write_keys": ["fee", "feeRate", "tier"],
+          "read_keys": ["amount", "feeRate", "waive"],
+          "skel": [
+            ["ASSIGN", "ATTR"],
+            ["ASSIGN", "ID"],
+            ["ASSIGN", "NUM"],
+            ["ATTR", "ID"],
+            ["BIN", "ATTR"],
+            ["BOOL", "CMP"],
+            ["BOOL", "ID"],
+            ["BOOL", "STR"],
+            ["CALL", "ATTR"],
+            ["CALL", "NUM"],
+            ["CMP", "ATTR"],
+            ["CMP", "NUM"],
+            ["FN", "ASSIGN"],
+            ["FN", "ID"],
+            ["FN", "IF"],
+            ["FN", "RET"],
+            ["IF", "ASSIGN"],
+            ["IF", "BOOL"],
+            ["IF", "CALL"],
+            ["IF", "RET"],
+            ["RET", "BIN"],
+            ["RET", "NUM"]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rs_struct_map_and_compound_lhs",
+      "path": "rs_ops.rs",
+      "source": "pub fn compute_price(order: &mut Order, map: &mut Map, tier: i32) -> f64 {\n    let s = MyStruct { rate: 0.8, tier };\n    let v = map.get(\"coupon\");\n    let _ = map.contains_key(\"vip\");\n    let _ = map.remove(\"old\");\n    map.insert(\"applied\", 1);\n    map.entry(\"bucket\");\n    order.alpha = 1.0;\n    order.counter += 1.0;\n    order.fallback(1);\n    if order.total >= 100.0 && tier > 0 {\n        return s.rate * order.total;\n    }\n    order.total\n}\n",
+      "notes": "Rust field_initializer + shorthand_field_initializer (rate, tier), insert/entry writes, get/contains_key/remove reads, non-compound LHS write-only (alpha), compound LHS write+read (counter), callee excluded from read_keys (fallback).",
+      "expected": [
+        {
+          "name": "compute_price",
+          "start": 1,
+          "end": 15,
+          "branches": 1,
+          "compares": 3,
+          "binops": 1,
+          "cli_calls": 0,
+          "stmt_count": 11,
+          "has_rule_logic": true,
+          "dec_syms": ["order", "rate", "s", "tier", "total"],
+          "dec_nums": [0.0, 100.0],
+          "dec_strs": [],
+          "write_keys": ["alpha", "applied", "bucket", "counter", "rate", "tier"],
+          "read_keys": ["counter", "coupon", "old", "rate", "total", "vip"],
+          "skel": [
+            ["ASSIGN", "ATTR"],
+            ["ASSIGN", "CALL"],
+            ["ASSIGN", "ID"],
+            ["ASSIGN", "NUM"],
+            ["ATTR", "ID"],
+            ["BIN", "ATTR"],
+            ["BOOL", "CMP"],
+            ["CALL", "ATTR"],
+            ["CALL", "NUM"],
+            ["CALL", "STR"],
+            ["CMP", "ATTR"],
+            ["CMP", "ID"],
+            ["CMP", "NUM"],
+            ["FN", "ASSIGN"],
+            ["FN", "ATTR"],
+            ["FN", "CALL"],
+            ["FN", "ID"],
+            ["FN", "IF"],
+            ["IF", "BOOL"],
+            ["IF", "RET"],
+            ["RET", "BIN"]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rs_nested_closure_isolation",
+      "path": "rs_nested.rs",
+      "source": "pub fn outer_fn(xs: &[f64]) -> f64 {\n    let f = |v: f64| {\n        if v > 10.0 {\n            return v * 0.5;\n        }\n        v\n    };\n    f(xs[0])\n}\n",
+      "notes": "Closure branches/compares/binops/dec_*/skel must NOT leak into outer_fn; no ('ASSIGN', 'FN') edge in outer_fn skel; closure still emitted separately.",
+      "expected": [
+        {
+          "name": "outer_fn",
+          "start": 1,
+          "end": 9,
+          "branches": 0,
+          "compares": 0,
+          "binops": 0,
+          "cli_calls": 0,
+          "stmt_count": 2,
+          "has_rule_logic": false,
+          "dec_syms": [],
+          "dec_nums": [],
+          "dec_strs": [],
+          "write_keys": [],
+          "read_keys": [],
+          "skel": [
+            ["ASSIGN", "ID"],
+            ["CALL", "ID"],
+            ["CALL", "SUB"],
+            ["FN", "ASSIGN"],
+            ["FN", "CALL"],
+            ["FN", "ID"],
+            ["SUB", "ID"],
+            ["SUB", "NUM"]
+          ]
+        },
+        {
+          "name": "",
+          "start": 2,
+          "end": 7,
+          "branches": 1,
+          "compares": 1,
+          "binops": 1,
+          "cli_calls": 0,
+          "stmt_count": 2,
+          "has_rule_logic": true,
+          "dec_syms": ["v"],
+          "dec_nums": [0.5, 10.0],
+          "dec_strs": [],
+          "write_keys": [],
+          "read_keys": [],
+          "skel": [
+            ["BIN", "ID"],
+            ["BIN", "NUM"],
+            ["CMP", "ID"],
+            ["CMP", "NUM"],
+            ["FN", "ID"],
+            ["FN", "IF"],
+            ["IF", "CMP"],
+            ["IF", "RET"],
+            ["RET", "BIN"]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rs_match_expression_decision",
+      "path": "rs_match.rs",
+      "source": "pub fn tier_rate(tier: &str) -> f64 {\n    match tier {\n        \"gold\" => 0.8,\n        _ => 1.0,\n    }\n}\n",
+      "notes": "Rust match_expression collects decision features from its value field.",
+      "expected": [
+        {
+          "name": "tier_rate",
+          "start": 1,
+          "end": 6,
+          "branches": 1,
+          "compares": 0,
+          "binops": 0,
+          "cli_calls": 0,
+          "stmt_count": 1,
+          "has_rule_logic": true,
+          "dec_syms": ["tier"],
+          "dec_nums": [],
+          "dec_strs": [],
+          "write_keys": [],
+          "read_keys": [],
+          "skel": [
+            ["FN", "ID"],
+            ["FN", "SWITCH"],
+            ["SWITCH", "ID"],
+            ["SWITCH", "NUM"],
+            ["SWITCH", "STR"]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ts_nested_closure_in_decision",
+      "path": "ts_dec_nested.ts",
+      "source": "function checkSome(xs: any[], a: number) { if (xs.some(x => x > 99)) { return a + (function() { return 77; })(); } return 0; }\n",
+      "notes": "Nested arrow/function expressions inside condition and return must not leak x, 99.0, or 77.0 into checkSome.",
+      "expected": [
+        {
+          "name": "",
+          "start": 1,
+          "end": 1,
+          "branches": 0,
+          "compares": 1,
+          "binops": 0,
+          "cli_calls": 0,
+          "stmt_count": 2,
+          "has_rule_logic": true,
+          "dec_syms": ["x"],
+          "dec_nums": [99.0],
+          "dec_strs": [],
+          "write_keys": [],
+          "read_keys": [],
+          "skel": [
+            ["CMP", "ID"],
+            ["CMP", "NUM"],
+            ["FN", "CMP"],
+            ["FN", "ID"]
+          ]
+        },
+        {
+          "name": "",
+          "start": 1,
+          "end": 1,
+          "branches": 0,
+          "compares": 0,
+          "binops": 0,
+          "cli_calls": 0,
+          "stmt_count": 1,
+          "has_rule_logic": false,
+          "dec_syms": [],
+          "dec_nums": [],
+          "dec_strs": [],
+          "write_keys": [],
+          "read_keys": [],
+          "skel": [
+            ["FN", "RET"],
+            ["RET", "NUM"]
+          ]
+        },
+        {
+          "name": "checkSome",
+          "start": 1,
+          "end": 1,
+          "branches": 1,
+          "compares": 0,
+          "binops": 1,
+          "cli_calls": 0,
+          "stmt_count": 2,
+          "has_rule_logic": true,
+          "dec_syms": ["a", "some", "xs"],
+          "dec_nums": [],
+          "dec_strs": [],
+          "write_keys": [],
+          "read_keys": [],
+          "skel": [
+            ["ATTR", "ID"],
+            ["BIN", "CALL"],
+            ["BIN", "ID"],
+            ["CALL", "ATTR"],
+            ["FN", "ID"],
+            ["FN", "IF"],
+            ["FN", "RET"],
+            ["IF", "CALL"],
+            ["IF", "RET"],
+            ["RET", "BIN"],
+            ["RET", "NUM"]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "py_match_statement_subject",
+      "path": "py_match.py",
+      "source": "def match_tier(tier):\n    match tier:\n        case \"gold\":\n            return 0.8\n        case _:\n            return 1.0\n",
+      "notes": "Python match_statement collects decision features from its subject field only.",
+      "expected": [
+        {
+          "name": "match_tier",
+          "start": 1,
+          "end": 6,
+          "branches": 1,
+          "compares": 0,
+          "binops": 0,
+          "cli_calls": 0,
+          "stmt_count": 1,
+          "has_rule_logic": true,
+          "dec_syms": ["tier"],
+          "dec_nums": [],
+          "dec_strs": [],
+          "write_keys": [],
+          "read_keys": [],
+          "skel": [
+            ["FN", "ID"],
+            ["FN", "SWITCH"],
+            ["RET", "NUM"],
+            ["SWITCH", "ID"],
+            ["SWITCH", "RET"],
+            ["SWITCH", "STR"]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "py_subscript_callee_and_multi_del",
+      "path": "py_sub_del.py",
+      "source": "def run_ops(handlers, d, x):\n    handlers[\"save\"](x)\n    del d[\"alpha\"], d[\"beta\"]\n    return d.get(\"kept\")\n",
+      "notes": "Subscript callee ('save') and multi-target del ('alpha', 'beta') must not enter read_keys.",
+      "expected": [
+        {
+          "name": "run_ops",
+          "start": 1,
+          "end": 4,
+          "branches": 0,
+          "compares": 0,
+          "binops": 0,
+          "cli_calls": 0,
+          "stmt_count": 3,
+          "has_rule_logic": false,
+          "dec_syms": [],
+          "dec_nums": [],
+          "dec_strs": [],
+          "write_keys": [],
+          "read_keys": ["kept"],
+          "skel": [
+            ["ATTR", "ID"],
+            ["CALL", "ATTR"],
+            ["CALL", "ID"],
+            ["CALL", "STR"],
+            ["CALL", "SUB"],
+            ["FN", "CALL"],
+            ["FN", "ID"],
+            ["FN", "RET"],
+            ["FN", "SUB"],
+            ["RET", "CALL"],
+            ["SUB", "ID"],
+            ["SUB", "STR"]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ts_subscript_callee",
+      "path": "ts_sub_callee.ts",
+      "source": "function runOps(handlers: any, x: any) {\n  handlers[\"save\"](x);\n  return handlers.get(\"kept\");\n}\n",
+      "notes": "TS subscript callee ('save') must not enter read_keys.",
+      "expected": [
+        {
+          "name": "runOps",
+          "start": 1,
+          "end": 4,
+          "branches": 0,
+          "compares": 0,
+          "binops": 0,
+          "cli_calls": 0,
+          "stmt_count": 2,
+          "has_rule_logic": false,
+          "dec_syms": [],
+          "dec_nums": [],
+          "dec_strs": [],
+          "write_keys": [],
+          "read_keys": ["kept"],
+          "skel": [
+            ["ATTR", "ID"],
+            ["CALL", "ATTR"],
+            ["CALL", "ID"],
+            ["CALL", "STR"],
+            ["CALL", "SUB"],
+            ["FN", "CALL"],
+            ["FN", "ID"],
+            ["FN", "RET"],
+            ["RET", "CALL"],
+            ["SUB", "ID"],
+            ["SUB", "STR"]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ts_unicode_dec_strs_char_len",
+      "path": "ts_unicode_dec.ts",
+      "source": "function checkZh(x: string) {\n  if (x === \"是\") return 1;\n  if (x === \"是的\") return 2;\n  return 0;\n}\n",
+      "notes": "dec_strs filters by Unicode char count >= 2, not UTF-8 byte length (single CJK char '是' excluded, '是的' included).",
+      "expected": [
+        {
+          "name": "checkZh",
+          "start": 1,
+          "end": 5,
+          "branches": 2,
+          "compares": 2,
+          "binops": 0,
+          "cli_calls": 0,
+          "stmt_count": 3,
+          "has_rule_logic": true,
+          "dec_syms": ["x"],
+          "dec_nums": [],
+          "dec_strs": ["是的"],
+          "write_keys": [],
+          "read_keys": [],
+          "skel": [
+            ["CMP", "ID"],
+            ["CMP", "STR"],
+            ["FN", "ID"],
+            ["FN", "IF"],
+            ["FN", "RET"],
+            ["IF", "CMP"],
+            ["IF", "RET"],
+            ["RET", "NUM"]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rs_comments_line_and_block",
+      "path": "rs_comments.rs",
+      "source": "pub fn lookup(map: &Map) -> i32 {\n    // line comment\n    /* block comment */\n    let v = map.get(/* k */ \"rate\");\n    if v > 0 {\n        return v;\n    }\n    0\n}\n",
+      "notes": "Rust line and block comments must produce identical stmt_count and read_keys in Rust and Python.",
+      "expected": [
+        {
+          "name": "lookup",
+          "start": 1,
+          "end": 9,
+          "branches": 1,
+          "compares": 1,
+          "binops": 0,
+          "cli_calls": 0,
+          "stmt_count": 3,
+          "has_rule_logic": true,
+          "dec_syms": ["v"],
+          "dec_nums": [0.0],
+          "dec_strs": [],
+          "write_keys": [],
+          "read_keys": ["rate"],
+          "skel": [
+            ["ASSIGN", "CALL"],
+            ["ASSIGN", "ID"],
+            ["ATTR", "ID"],
+            ["CALL", "ATTR"],
+            ["CALL", "STR"],
+            ["CMP", "ID"],
+            ["CMP", "NUM"],
+            ["FN", "ASSIGN"],
+            ["FN", "ID"],
+            ["FN", "IF"],
+            ["FN", "NUM"],
+            ["IF", "CMP"],
+            ["IF", "RET"],
+            ["RET", "ID"]
+          ]
+        }
+      ]
+    }
+  ],
+  "extract_function": [
+    {
+      "id": "overlap_prefers_short_name_match_over_closer_span",
+      "path": "win_overlap.py",
+      "source": "def wrapper(x):\n    def target(y):\n        return y + 1\n    return target(x)\n",
+      "start1": 1,
+      "end1": 4,
+      "name": "Module.target",
+      "notes": "Uses short = name.rsplit('.', 1)[-1] ('target'); prefers overlapping name_match=true over closer/exact span wrapper.",
+      "expected_found": true,
+      "expected_binops": 1,
+      "expected_dec_nums": [1.0]
+    },
+    {
+      "id": "overlap_no_name_match_picks_nearest_span",
+      "path": "win_nearest.py",
+      "source": "def first_fn(x):\n    return x + 1\n\ndef second_fn(x):\n    return x + 2\n",
+      "start1": 4,
+      "end1": 5,
+      "name": "unknownAlias",
+      "notes": "Both functions don't match name; only second_fn overlaps [4..5] so it is selected.",
+      "expected_found": true,
+      "expected_binops": 1,
+      "expected_dec_nums": [2.0]
+    },
+    {
+      "id": "non_overlap_matches_within_5_lines_exact_short_name",
+      "path": "win_near_miss.py",
+      "source": "\n\n\n\n\ndef calc_tax(x):\n    return x * 0.13\n",
+      "start1": 1,
+      "end1": 2,
+      "name": "Billing.calc_tax",
+      "notes": "Non-overlapping span [1..2] vs function [6..7]; short name matches and abs(6-1)==5 <= 5, so matches.",
+      "expected_found": true,
+      "expected_binops": 1,
+      "expected_dec_nums": [0.13]
+    },
+    {
+      "id": "non_overlap_rejects_same_name_beyond_5_lines",
+      "path": "win_far_miss.py",
+      "source": "\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\ndef calc_tax(x):\n    return x * 0.13\n",
+      "start1": 1,
+      "end1": 2,
+      "name": "calc_tax",
+      "notes": "Non-overlapping span [1..2] vs function [21..22]; abs(21-1)==20 > 5, must return None.",
+      "expected_found": false
+    },
+    {
+      "id": "non_overlap_span_distance_tie_break",
+      "path": "win_tie_break.py",
+      "source": "\n\n\n\ndef x():\n    return 0\n\n\n\n\n\n\n\ndef x(a):\n    _ = 0\n    _ = 0\n    _ = 0\n    _ = 0\n    _ = 0\n    _ = 0\n    _ = 0\n    _ = 0\n    _ = 0\n    _ = 0\n    _ = 0\n    _ = 0\n    _ = 0\n    _ = 0\n    _ = 0\n    _ = 0\n    _ = 0\n    _ = 0\n    _ = 0\n    _ = 0\n    _ = 0\n    _ = 0\n    _ = 0\n    _ = 0\n    _ = 0\n    return a + 1\n",
+      "start1": 10,
+      "end1": 12,
+      "name": "x",
+      "notes": "Two functions named x at 5..6 (0 binops) and 14..40 (1 binop); query 10..12 picks 5..6 by span distance.",
+      "expected_found": true,
+      "expected_binops": 0,
+      "expected_dec_nums": []
+    }
+  ],
+  "pair_ast_metrics": [
+    {
+      "id": "dec_shared_excludes_nums_and_no_double_count",
+      "f1": {
+        "dec_syms": ["rate", "tier"],
+        "dec_nums": [100.0],
+        "dec_strs": ["gold", "tier"],
+        "skel": [["FN", "IF"], ["IF", "RET"]]
+      },
+      "f2": {
+        "dec_syms": ["rate"],
+        "dec_nums": [100.0],
+        "dec_strs": ["gold", "tier"],
+        "skel": [["FN", "IF"], ["IF", "RET"]]
+      },
+      "notes": "(syms|strs) intersection is {'rate','gold','tier'} = 3; excludes dec_nums (100.0) and avoids double-counting 'tier'.",
+      "expected": {
+        "dec_shared": 3,
+        "skel_sim": 1.0,
+        "num_diff": false,
+        "diff_nums": []
+      }
+    },
+    {
+      "id": "dec_shared_cross_kind_sym_and_str",
+      "f1": {
+        "dec_syms": ["gold"],
+        "dec_nums": [],
+        "dec_strs": [],
+        "skel": []
+      },
+      "f2": {
+        "dec_syms": [],
+        "dec_nums": [],
+        "dec_strs": ["gold"],
+        "skel": []
+      },
+      "notes": "Union of dec_syms | dec_strs shares 'gold' across sym/str kinds -> dec_shared=1; empty skel -> 0.0.",
+      "expected": {
+        "dec_shared": 1,
+        "skel_sim": 0.0,
+        "num_diff": false,
+        "diff_nums": []
+      }
+    },
+    {
+      "id": "num_diff_false_without_shared_context",
+      "f1": {
+        "dec_syms": ["alpha"],
+        "dec_nums": [10.0],
+        "dec_strs": [],
+        "skel": []
+      },
+      "f2": {
+        "dec_syms": ["beta"],
+        "dec_nums": [20.0],
+        "dec_strs": [],
+        "skel": []
+      },
+      "notes": "Zero shared dec_syms or dec_strs -> num_diff must be false and diff_nums empty even though dec_nums differ.",
+      "expected": {
+        "dec_shared": 0,
+        "skel_sim": 0.0,
+        "num_diff": false,
+        "diff_nums": []
+      }
+    },
+    {
+      "id": "diff_nums_lex_sort_not_numeric_sort",
+      "f1": {
+        "dec_syms": ["limit"],
+        "dec_nums": [2.0],
+        "dec_strs": [],
+        "skel": []
+      },
+      "f2": {
+        "dec_syms": ["limit"],
+        "dec_nums": [10.0],
+        "dec_strs": [],
+        "skel": []
+      },
+      "notes": "Shared dec_syms unlocks num_diff; diff_nums sorted lexicographically (['10', '2'], NOT ['2', '10']).",
+      "expected": {
+        "dec_shared": 1,
+        "skel_sim": 0.0,
+        "num_diff": true,
+        "diff_nums": ["10", "2"]
+      }
+    },
+    {
+      "id": "diff_nums_canonical_formats_and_truncate_6",
+      "f1": {
+        "dec_syms": [],
+        "dec_nums": [0.0, 2.0, 10.0, 100.0, 0.1234567],
+        "dec_strs": ["tier"],
+        "skel": []
+      },
+      "f2": {
+        "dec_syms": [],
+        "dec_nums": [3.0, 9.0, 1e-7, 1e16],
+        "dec_strs": ["tier"],
+        "skel": []
+      },
+      "notes": "Shared dec_strs unlocks num_diff; checks '0', trimmed 6-decimal fixed, integer, scientific (1e+16 / 1e-07), lexicographic sort BEFORE truncating to first 6.",
+      "expected": {
+        "dec_shared": 1,
+        "skel_sim": 0.0,
+        "num_diff": true,
+        "diff_nums": ["0", "0.123457", "10", "100", "1e+16", "1e-07"]
+      }
+    },
+    {
+      "id": "neg_zero_equals_pos_zero",
+      "f1": {
+        "dec_syms": ["x"],
+        "dec_nums": [-0.0],
+        "dec_strs": [],
+        "skel": []
+      },
+      "f2": {
+        "dec_syms": ["x"],
+        "dec_nums": [0.0],
+        "dec_strs": [],
+        "skel": []
+      },
+      "notes": "-0.0 normalizes to +0.0 so sets are equal and num_diff is false.",
+      "expected": {
+        "dec_shared": 1,
+        "skel_sim": 0.0,
+        "num_diff": false,
+        "diff_nums": []
+      }
+    },
+    {
+      "id": "neg_zero_formats_as_positive_zero",
+      "f1": {
+        "dec_syms": ["x"],
+        "dec_nums": [-0.0],
+        "dec_strs": [],
+        "skel": []
+      },
+      "f2": {
+        "dec_syms": ["x"],
+        "dec_nums": [5.0],
+        "dec_strs": [],
+        "skel": []
+      },
+      "notes": "-0.0 in diff_nums must format as '0', never '-0'.",
+      "expected": {
+        "dec_shared": 1,
+        "skel_sim": 0.0,
+        "num_diff": true,
+        "diff_nums": ["0", "5"]
+      }
+    },
+    {
+      "id": "skel_sim_round4_half_to_even_down",
+      "f1": {
+        "dec_syms": [],
+        "dec_nums": [],
+        "dec_strs": [],
+        "skel": [["E0", "S"]]
+      },
+      "f2": {
+        "dec_syms": [],
+        "dec_nums": [],
+        "dec_strs": [],
+        "skel": [
+          ["E0", "S"],
+          ["E1", "A"], ["E2", "A"], ["E3", "A"], ["E4", "A"], ["E5", "A"], ["E6", "A"], ["E7", "A"], ["E8", "A"],
+          ["E9", "A"], ["E10", "A"], ["E11", "A"], ["E12", "A"], ["E13", "A"], ["E14", "A"], ["E15", "A"], ["E16", "A"],
+          ["E17", "A"], ["E18", "A"], ["E19", "A"], ["E20", "A"], ["E21", "A"], ["E22", "A"], ["E23", "A"], ["E24", "A"],
+          ["E25", "A"], ["E26", "A"], ["E27", "A"], ["E28", "A"], ["E29", "A"], ["E30", "A"], ["E31", "A"]
+        ]
+      },
+      "notes": "1 / 32 = 0.03125 -> round-half-to-even gives 0.0312 (half-away-from-zero would wrongly give 0.0313).",
+      "expected": {
+        "dec_shared": 0,
+        "skel_sim": 0.0312,
+        "num_diff": false,
+        "diff_nums": []
+      }
+    },
+    {
+      "id": "skel_sim_round4_half_to_even_up",
+      "f1": {
+        "dec_syms": [],
+        "dec_nums": [],
+        "dec_strs": [],
+        "skel": [["E0", "S"], ["E1", "S"], ["E2", "S"]]
+      },
+      "f2": {
+        "dec_syms": [],
+        "dec_nums": [],
+        "dec_strs": [],
+        "skel": [
+          ["E0", "S"], ["E1", "S"], ["E2", "S"],
+          ["E3", "A"], ["E4", "A"], ["E5", "A"], ["E6", "A"], ["E7", "A"], ["E8", "A"], ["E9", "A"],
+          ["E10", "A"], ["E11", "A"], ["E12", "A"], ["E13", "A"], ["E14", "A"], ["E15", "A"], ["E16", "A"],
+          ["E17", "A"], ["E18", "A"], ["E19", "A"], ["E20", "A"], ["E21", "A"], ["E22", "A"], ["E23", "A"],
+          ["E24", "A"], ["E25", "A"], ["E26", "A"], ["E27", "A"], ["E28", "A"], ["E29", "A"], ["E30", "A"], ["E31", "A"]
+        ]
+      },
+      "notes": "3 / 32 = 0.09375 -> round-half-to-even gives 0.0938.",
+      "expected": {
+        "dec_shared": 0,
+        "skel_sim": 0.0938,
+        "num_diff": false,
+        "diff_nums": []
+      }
+    },
+    {
+      "id": "diff_nums_canonical_boundaries_small",
+      "f1": {
+        "dec_syms": ["rate"],
+        "dec_nums": [1e-6, 1e-5, 2.5e-5, 0.000123456],
+        "dec_strs": [],
+        "skel": []
+      },
+      "f2": {
+        "dec_syms": ["rate"],
+        "dec_nums": [3.14159265, 123.456789],
+        "dec_strs": [],
+        "skel": []
+      },
+      "notes": "Canonical fmt_diff_num small/fixed boundary values (all 6 fit without [:6] truncation).",
+      "expected": {
+        "dec_shared": 1,
+        "skel_sim": 0.0,
+        "num_diff": true,
+        "diff_nums": ["0.000001", "0.00001", "0.000025", "0.000123", "123.456789", "3.141593"]
+      }
+    },
+    {
+      "id": "diff_nums_canonical_boundaries_large",
+      "f1": {
+        "dec_syms": ["limit"],
+        "dec_nums": [1234.5678, 1000000.0, 1.2345678e-7],
+        "dec_strs": [],
+        "skel": []
+      },
+      "f2": {
+        "dec_syms": ["limit"],
+        "dec_nums": [1234567.0, 1.23456789e16],
+        "dec_strs": [],
+        "skel": []
+      },
+      "notes": "Canonical fmt_diff_num large integer/fixed + .5e scientific precision boundary values (all 5 fit without [:6] truncation, lex-sorted).",
+      "expected": {
+        "dec_shared": 1,
+        "skel_sim": 0.0,
+        "num_diff": true,
+        "diff_nums": ["1.23457e+16", "1.23457e-07", "1000000", "1234.5678", "1234567"]
+      }
+    }
+  ],
+  "group_producer_consumer": [
+    {
+      "id": "true_pair_strict_antisymmetric",
+      "feats": [
+        {"write_keys": ["alpha", "beta", "gamma"], "read_keys": []},
+        {"write_keys": [], "read_keys": ["alpha", "beta"]}
+      ],
+      "notes": "o12=2, o21=0, opp=2, same=0 -> opp>=2 && opp>same && (o12==0 || o21==0), same_w_pairs=0.",
+      "expected": true
+    },
+    {
+      "id": "true_one_writer_n_consumers",
+      "feats": [
+        {"write_keys": ["subtotal", "discount", "shipping"], "read_keys": []},
+        {"write_keys": [], "read_keys": ["subtotal", "discount"]},
+        {"write_keys": [], "read_keys": ["subtotal", "shipping"]},
+        {"write_keys": [], "read_keys": ["discount", "shipping"]}
+      ],
+      "notes": "1 writer + 3 consumers: pc_pairs=3, same_w_pairs=0.",
+      "expected": true
+    },
+    {
+      "id": "false_pure_writers_sharing_keys",
+      "feats": [
+        {"write_keys": ["alpha", "beta"], "read_keys": []},
+        {"write_keys": ["alpha", "beta", "gamma"], "read_keys": []}
+      ],
+      "notes": "Two writers sharing keys (same_w_pairs=1, opp=0) must return false.",
+      "expected": false
+    },
+    {
+      "id": "false_bidirectional_rw_peers",
+      "feats": [
+        {"write_keys": ["a1", "a2"], "read_keys": ["b1", "b2"]},
+        {"write_keys": ["b1", "b2"], "read_keys": ["a1", "a2"]}
+      ],
+      "notes": "o12=2 AND o21=2 violates strict antisymmetry (o12==0 || o21==0).",
+      "expected": false
+    },
+    {
+      "id": "false_competing_writers_with_one_consumer",
+      "feats": [
+        {"write_keys": ["alpha", "beta", "x1"], "read_keys": []},
+        {"write_keys": ["alpha", "beta", "x2"], "read_keys": []},
+        {"write_keys": [], "read_keys": ["alpha", "beta"]}
+      ],
+      "notes": "Two competing writers (same_w_pairs=1) and only pc_pairs=2 (<3) must return false.",
+      "expected": false
+    },
+    {
+      "id": "false_single_shared_key",
+      "feats": [
+        {"write_keys": ["alpha"], "read_keys": []},
+        {"write_keys": [], "read_keys": ["alpha"]}
+      ],
+      "notes": "opp==1 (<2) must return false.",
+      "expected": false
+    }
+  ]
+}

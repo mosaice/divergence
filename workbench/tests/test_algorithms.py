@@ -2,9 +2,11 @@ import os
 import shutil
 import tempfile
 import unittest
+from unittest import mock
 
 from divergence import algorithms
 from divergence.algorithms import contract
+from divergence.algorithms.fieldset import core as fieldset_core
 from divergence.config import Config
 from divergence.dataset import Dataset, ListDataset
 from divergence.params import ParamError, Spec
@@ -173,6 +175,21 @@ class LayerRunTest(unittest.TestCase):
         groups, _ = self._run("samename", {"min_files": 4})
         self.assertEqual(groups, [])
 
+    def test_samename_deterministic_group_sorting(self):
+        # alpha has 3 files (score 0.6667), beta and zeta have 2 files (score 1.0)
+        docs = [
+            _syn_doc("src/f1.ts", [("alpha", [], 0, 2), ("zeta", [], 5, 7)]),
+            _syn_doc("src/f2.ts", [("alpha", [], 0, 2), ("zeta", [], 5, 7)]),
+            _syn_doc("src/f3.ts", [("alpha", [], 0, 2), ("beta", [], 5, 7)]),
+            _syn_doc("src/f4.ts", [("beta", [], 0, 2)]),
+        ]
+        ds = ListDataset(docs, lambda p: True)
+        res = algorithms.resolve_layer({"name": "samename"})
+        groups = res.algo.run(ds, res.params)["groups"]
+        # score desc: zeta (1.0, src/f1..f2) < beta (1.0, src/f3..f4) by members asc, then alpha (0.6667)
+        names = [g["members"][0].rsplit(":", 1)[-1] for g in groups]
+        self.assertEqual(names, ["zeta", "beta", "alpha"])
+
     def test_fieldset(self):
         groups, out = self._run("fieldset")
         self.assertEqual(len(groups), 1)
@@ -180,7 +197,7 @@ class LayerRunTest(unittest.TestCase):
         self.assertIn("src/rules.ts:3-7:rowHeightPx", members)
         self.assertIn("src/panel.ts:3-7:rowHeightPx", members)
         self.assertNotIn("src/extra.ts:4-6:rowHeightPx", members)
-        self.assertIn("fields:heightTwips,heightRule", groups[0]["evidence"])
+        self.assertIn("fields:heightRule,heightTwips", groups[0]["evidence"])
         self.assertIn("literals:num:12700", groups[0]["evidence"])
         diag = out["diagnostics"]
         self.assertEqual(diag["units"], 3)          # 3 个函数；字段不再算单元
@@ -242,8 +259,10 @@ class MergeAlgoTest(unittest.TestCase):
         out = res.algo.run(groups, res.params)
         cand = contract.validate_candidates(out["candidates"])[0]
         self.assertEqual(cand["size"], 2)
-        self.assertIn("成员并集截断:5->2", cand["evidence"])
-        self.assertIn("省略:", cand["evidence"])
+        self.assertNotIn("成员并集截断", cand["evidence"])
+        self.assertNotIn("省略:", cand["evidence"])
+        self.assertNotIn("omitted", cand)
+        self.assertEqual(len(cand["extra"]["omitted"]), 3)
         self.assertTrue(cand["extra"]["truncated"])
         self.assertEqual(out["diagnostics"]["truncated"], 1)
 
@@ -429,6 +448,66 @@ class FieldsetV5Test(unittest.TestCase):
         self.assertTrue(groups[0]["extra"]["producer_consumer"])
         self.assertEqual(out["diagnostics"]["producer_consumer_groups"], 1)
 
+    def test_deterministic_sym_interning_and_feat_name_tie_breaks(self):
+        # Two datasets with identical symbols encountered in opposite order
+        doc_za = [
+            _syn_doc("src/a.ts", [("fA", ["zField", "aField"], 0, 3)]),
+            _syn_doc("src/b.ts", [("fB", ["zField", "aField"], 0, 3)]),
+            _syn_doc("src/c.ts", [("fC", ["zField", "aField"], 0, 3)]),
+            _syn_doc("src/d.ts", [("other", [], 0, 2)]),
+        ]
+        doc_az = [
+            _syn_doc("src/a.ts", [("fA", ["aField", "zField"], 0, 3)]),
+            _syn_doc("src/b.ts", [("fB", ["aField", "zField"], 0, 3)]),
+            _syn_doc("src/c.ts", [("fC", ["aField", "zField"], 0, 3)]),
+            _syn_doc("src/d.ts", [("other", [], 0, 2)]),
+        ]
+        d1 = fieldset_core.build_features(fieldset_core.extract(lambda: iter(doc_za), lambda p: True))
+        d2 = fieldset_core.build_features(fieldset_core.extract(lambda: iter(doc_az), lambda p: True))
+        self.assertEqual(d1["feat_name"], d2["feat_name"])
+        self.assertEqual(d1["feat_name"], ["aField", "zField"])
+
+        # Both shared (2-unit group) and comp_feats (3-unit clique) tie-break by feat_name asc
+        g3, _ = self._run(_syn_dataset(doc_za))
+        self.assertEqual(len(g3), 1)
+        self.assertEqual(g3[0]["evidence"], "fields:aField,zField")
+
+        doc_pair = [
+            _syn_doc("src/a.ts", [("fA", ["zField", "aField"], 0, 3)]),
+            _syn_doc("src/b.ts", [("fB", ["zField", "aField"], 0, 3)]),
+            _syn_doc("src/d.ts", [("other", [], 0, 2)]),
+        ]
+        g2, _ = self._run(_syn_dataset(doc_pair))
+        self.assertEqual(len(g2), 1)
+        self.assertEqual(g2[0]["evidence"], "fields:aField,zField")
+
+        # score_pairs tie-break by (a, b) asc when score, len(shared), sidf are all equal
+        data_tied = {
+            "units": [(0, 0, 1, "u0", "u0()."), (0, 2, 3, "u1", "u1()."),
+                      (0, 4, 5, "u2", "u2()."), (0, 6, 7, "u3", "u3()."),
+                      (0, 8, 9, "u4", "u4().")],
+            "feat_name": ["z_feat", "a_feat"],
+            "feat_kind": ["sym", "sym"],
+            # u0 & u2 share (1, 2); u1 & u3 share (1, 2); u4 empty so idf > 0;
+            # post[1] encounters (0,1,2,3) -> all pairs have identical score/len/sidf
+            "unit_feats": [[1, 2], [1, 2], [1, 2], [1, 2], []],
+        }
+        st = fieldset_core.score_pairs(
+            data_tied,
+            {"min_shared": 2, "max_df": 0.9, "max_df_abs": 100, "df_floor": 8, "top": 10},
+        )
+        ab_order = [(p[2], p[3]) for p in st["pairs"]]
+        self.assertEqual(ab_order, [(0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3)])
+        # shared inside each pair must also be sorted by feat_name asc: a_feat (id 2) before z_feat (id 1)
+        self.assertEqual(st["pairs"][0][4], (2, 1))
+
+    def test_neg_zero_literal_normalizes_to_num_zero(self):
+        self.assertEqual(fieldset_core._norm_number("-0.0"), "0")
+        self.assertEqual(fieldset_core._norm_number("-0.0e5"), "0")
+        self.assertEqual(fieldset_core.literal_tokens(["return -0.0;"]), set())
+        with mock.patch.object(fieldset_core, "COMMON_LITERALS", frozenset()):
+            self.assertEqual(fieldset_core.literal_tokens(["return -0.0;"]), {"num:0"})
+
 
 class MergeV2Test(unittest.TestCase):
     def _v2(self, groups, **params):
@@ -446,7 +525,77 @@ class MergeV2Test(unittest.TestCase):
         self.assertEqual(cand["size"], 2)
         self.assertTrue(cand["extra"]["truncated"])
         self.assertEqual(len(cand["extra"]["omitted"]), 3)
-        self.assertIn("省略:", cand["evidence"])
+        self.assertNotIn("omitted", cand)
+        self.assertNotIn("成员并集截断", cand["evidence"])
+        self.assertNotIn("省略:", cand["evidence"])
+
+    def test_overlap_v7_presort_sources_layers_and_sorted_union_members(self):
+        # 1) Pre-sorting items makes tied complete-link clustering invariant to input order
+        g1 = {"source": {"name": "fieldset", "version": 7},
+              "group": {"members": ["src/a.ts:1-2:a", "src/b.ts:1-2:b"], "score": 0.7, "evidence": "fields:x"}}
+        g2 = {"source": {"name": "samename", "version": 1},
+              "group": {"members": ["src/b.ts:1-2:b", "src/c.ts:1-2:c"], "score": 0.7, "evidence": "name:f"}}
+        g3 = {"source": {"name": "ast_shape", "version": 1},
+              "group": {"members": ["src/c.ts:1-2:c", "src/d.ts:1-2:d"], "score": 0.7, "evidence": "ast_skel:0.90"}}
+        # g1~g2 Jaccard=1/3, g2~g3 Jaccard=1/3, g1~g3=0 -> tied edges at 1/3
+        c_fwd = self._v2([g1, g2, g3], cross_layer_overlap_min=0.3)[0]["candidates"]
+        c_rev = self._v2([g3, g2, g1], cross_layer_overlap_min=0.3)[0]["candidates"]
+        self.assertEqual(c_fwd, c_rev)
+
+        # 2) Alphabetical sources/layers, cluster-size ascending evidence, sorted union_members
+        small_sn = {"source": {"name": "samename", "version": 1},
+                    "group": {"members": ["src/b.ts:1-2:f", "src/c.ts:1-2:f"],
+                              "score": 0.9, "evidence": "name:f"}}
+        big_fs = {"source": {"name": "fieldset", "version": 7},
+                  "group": {"members": ["src/a.ts:1-2:f", "src/b.ts:1-2:f", "src/c.ts:1-2:f"],
+                            "score": 0.6, "evidence": "fields:x,y"}}
+        out, _ = self._v2([big_fs, small_sn])
+        cand = contract.validate_candidates(out["candidates"])[0]
+        self.assertEqual(cand["layers"], ["fieldset", "samename"])
+        self.assertEqual([s["name"] for s in cand["sources"]], ["fieldset", "samename"])
+        self.assertEqual(cand["evidence"], "samename:name:f | fieldset:fields:x,y")
+        self.assertEqual(cand["members"],
+                         ["src/a.ts:1-2:f", "src/b.ts:1-2:f", "src/c.ts:1-2:f"])
+
+    def test_overlap_v7_diff_numbers_uses_cluster_order_and_evidence_tie_break(self):
+        # 2-member fieldset (["5"]) + 3-member ast_shape (["7"]) -> cluster order is fieldset then ast_shape,
+        # whereas alphabetical sources order is ast_shape then fieldset. diff_numbers must follow cluster order.
+        fs_small = {
+            "source": {"name": "fieldset", "version": 7},
+            "group": {
+                "members": ["src/a.ts:1-2:f", "src/b.ts:1-2:f"],
+                "score": 0.7,
+                "evidence": "fields:x,y",
+                "extra": {"numeric_diff": True, "diff_numbers": ["5"]},
+            },
+        }
+        ast_big = {
+            "source": {"name": "ast_shape", "version": 1},
+            "group": {
+                "members": ["src/a.ts:1-2:f", "src/b.ts:1-2:f", "src/c.ts:1-2:f"],
+                "score": 0.8,
+                "evidence": "ast_skel:0.90",
+                "extra": {"numeric_diff": True, "diff_numbers": ["7"]},
+            },
+        }
+        out, _ = self._v2([ast_big, fs_small])
+        cand = contract.validate_candidates(out["candidates"])[0]
+        self.assertEqual(cand["layers"], ["ast_shape", "fieldset"])
+        self.assertEqual(cand["extra"]["diff_numbers"], ["5", "7"])
+
+        # Pre-sort tie-break by evidence keeps output invariant when source, score, and members tie
+        ev_a = {
+            "source": {"name": "fieldset", "version": 7},
+            "group": {"members": ["src/a.ts:1-2:f", "src/b.ts:1-2:f"], "score": 0.7, "evidence": "fields:a"},
+        }
+        ev_b = {
+            "source": {"name": "fieldset", "version": 7},
+            "group": {"members": ["src/a.ts:1-2:f", "src/b.ts:1-2:f"], "score": 0.7, "evidence": "fields:b"},
+        }
+        out_ab = self._v2([ev_a, ev_b])[0]["candidates"]
+        out_ba = self._v2([ev_b, ev_a])[0]["candidates"]
+        self.assertEqual(out_ab, out_ba)
+        self.assertEqual(out_ab[0]["evidence"], "fieldset:fields:a")
 
     def test_complete_link_group_merge_avoids_chain_pollution(self):
         # G1~G2 (3/5=.6)、G2~G3 (3/5=.6)，但 G1~G3=2/6=.33 < .5；

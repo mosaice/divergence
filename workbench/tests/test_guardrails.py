@@ -297,6 +297,244 @@ class GateTierTest(unittest.TestCase):
             self.assertFalse(ok, cap_only)
             self.assertIn("INV-11", msg)
 
+    def test_parity_paths_and_capability_guards(self):
+        gate = self._gate()
+        # HIGH_RISK must include scripts/parity_check.py
+        self.assertIn("scripts/parity_check.py", gate.HIGH_RISK)
+        self.assertEqual(gate.classify({"scripts/parity_check.py"})[0], "deep")
+
+        # CAPABILITY_PATHS must cover algorithm / ast_engine / spec / langs / dataset parity files
+        for expected in (
+            "rust/src/algo/",
+            "rust/src/ast_engine.rs",
+            "rust/src/langs.rs",
+            "rust/src/dataset.rs",
+            "workbench/src/divergence/algorithms/",
+            "workbench/src/divergence/langs.py",
+            "spec/ast_ir.json",
+            "spec/languages.json",
+        ):
+            self.assertIn(expected, gate.CAPABILITY_PATHS)
+
+        # Negative: changing ast_engine, algorithms, langs, or dataset without tests must fail INV-11
+        for cap_only in (
+            {"rust/src/ast_engine.rs"},
+            {"rust/src/algo/overlap.rs"},
+            {"rust/src/langs.rs"},
+            {"rust/src/dataset.rs"},
+            {"workbench/src/divergence/algorithms/ast_engine.py"},
+            {"workbench/src/divergence/langs.py"},
+            {"spec/ast_ir.json"},
+            {"spec/languages.json"},
+        ):
+            ok, msg = gate.check_capability_tests(cap_only)
+            self.assertFalse(ok, cap_only)
+            self.assertIn("INV-11", msg)
+
+        # Positive: paired with parity_check.py or rust/tests/ or workbench/tests/ passes
+        self.assertTrue(gate.check_capability_tests(
+            {"rust/src/ast_engine.rs", "scripts/parity_check.py"})[0])
+        self.assertTrue(gate.check_capability_tests(
+            {"workbench/src/divergence/algorithms/ast_engine.py", "workbench/tests/test_ast_engine.py"})[0])
+
+    def test_ast_missing_behavior_fast_and_deep(self):
+        import io
+        from contextlib import redirect_stderr
+        from unittest import mock
+
+        gate = self._gate()
+        no_ts_backends = {"py": "stdlib-ast"}
+
+        # 1) DV_NO_VENV_AUTO=1 prevents falling back to workbench/.venv
+        env_no_venv = {
+            k: v for k, v in os.environ.items()
+            if k not in ("DV_REQUIRE_AST", "PYTHON")
+        }
+        env_no_venv["DV_NO_VENV_AUTO"] = "1"
+        with mock.patch.dict(os.environ, env_no_venv, clear=True), \
+             mock.patch.object(gate, "_probe_ast_backends", return_value=(no_ts_backends, "")):
+            resolved_py, backends = gate.resolve_python()
+            self.assertEqual(resolved_py, sys.executable)
+            self.assertEqual(backends, no_ts_backends)
+
+        # 2) fast + missing tree-sitter + DV_REQUIRE_AST unset -> warns unverified, does not fail
+        stderr_warn = io.StringIO()
+        with mock.patch.dict(os.environ, env_no_venv, clear=True), \
+             mock.patch.object(gate, "_run", return_value=None), \
+             redirect_stderr(stderr_warn):
+            gate.run_fast(sys.executable, backends=no_ts_backends)
+        self.assertIn("unverified (missing tree-sitter)", stderr_warn.getvalue())
+
+        # 3) fast + missing tree-sitter + DV_REQUIRE_AST=1 -> fails non-zero
+        env_req = dict(env_no_venv, DV_REQUIRE_AST="1")
+        stderr_fail = io.StringIO()
+        with mock.patch.dict(os.environ, env_req, clear=True), \
+             mock.patch.object(gate, "_run", return_value=None), \
+             redirect_stderr(stderr_fail):
+            with self.assertRaises(SystemExit) as ctx:
+                gate.run_fast(sys.executable, backends=no_ts_backends)
+        self.assertNotEqual(ctx.exception.code, 0)
+        self.assertIn("tree-sitter", stderr_fail.getvalue())
+
+        # 4) deep + missing tree-sitter (even with DV_REQUIRE_AST unset) -> fails non-zero
+        stderr_deep = io.StringIO()
+        with mock.patch.dict(os.environ, env_no_venv, clear=True), \
+             mock.patch.object(gate, "_probe_ast_backends", return_value=(no_ts_backends, "")), \
+             mock.patch.object(gate, "_run", return_value=None), \
+             redirect_stderr(stderr_deep):
+            rc = gate.main(["--force", "deep"])
+        self.assertNotEqual(rc, 0)
+        self.assertIn("tree-sitter", stderr_deep.getvalue())
+
+        # 5) deep + real subprocess with DV_NO_VENV_AUTO=1 + DV_SKIP_CARGO=1 + python without tree-sitter
+        py_no_ts = shutil.which("python3")
+        if py_no_ts:
+            probe = subprocess.run(
+                [py_no_ts, "-c", "import tree_sitter"],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            )
+            if probe.returncode != 0:
+                sub_env = {
+                    k: v for k, v in os.environ.items()
+                    if k not in ("DV_REQUIRE_AST", "PYTHON")
+                }
+                sub_env["DV_NO_VENV_AUTO"] = "1"
+                sub_env["DV_SKIP_CARGO"] = "1"
+                proc = subprocess.run(
+                    [py_no_ts, os.path.join(ROOT, "scripts", "gate.py"), "--force", "deep"],
+                    cwd=ROOT, env=sub_env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                    universal_newlines=True,
+                )
+                self.assertNotEqual(proc.returncode, 0)
+                self.assertIn("tree-sitter", proc.stderr)
+
+    def test_parity_check_round4_guards(self):
+        import importlib.util
+        from pathlib import Path
+        from unittest import mock
+
+        path = os.path.join(ROOT, "scripts", "parity_check.py")
+        spec = importlib.util.spec_from_file_location("dv_parity_under_test", path)
+        assert spec is not None and spec.loader is not None
+        parity = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(parity)  # pyright: ignore[reportAttributeAccessIssue]
+
+        # 1) DV_NO_VENV_AUTO=1 under bare system python3 exits 2 (no silent venv fallback)
+        py_no_ts = shutil.which("python3")
+        if py_no_ts:
+            probe = subprocess.run(
+                [py_no_ts, "-c", "import tree_sitter"],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            )
+            if probe.returncode != 0:
+                sub_env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+                sub_env["DV_NO_VENV_AUTO"] = "1"
+                proc = subprocess.run(
+                    [py_no_ts, path],
+                    cwd=ROOT, env=sub_env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                    universal_newlines=True,
+                )
+                self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
+                self.assertIn("tree-sitter", proc.stderr)
+
+        # 2) _resolve_rust_bin(None) always builds fresh debug dv instead of reusing release binary
+        fake_root = Path(tempfile.mkdtemp(prefix="dv_parity_bin_"))
+        try:
+            rel_bin = fake_root / "rust" / "target" / "release" / "dv"
+            dbg_bin = fake_root / "rust" / "target" / "debug" / "dv"
+            rel_bin.parent.mkdir(parents=True, exist_ok=True)
+            dbg_bin.parent.mkdir(parents=True, exist_ok=True)
+            rel_bin.write_text("stale", encoding="utf-8")
+            dbg_bin.write_text("fresh", encoding="utf-8")
+            captured = []
+
+            def fake_run(cmd, **_kwargs):
+                captured.append(cmd)
+                return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+
+            env_no_target = {k: v for k, v in os.environ.items() if k != "CARGO_TARGET_DIR"}
+            with mock.patch.dict(os.environ, env_no_target, clear=True), \
+                 mock.patch.object(parity, "PARITY_ROOT", fake_root), \
+                 mock.patch.object(parity.subprocess, "run", side_effect=fake_run):
+                chosen = parity._resolve_rust_bin(None)
+            self.assertEqual(len(captured), 1)
+            self.assertEqual(captured[0][:3], ["cargo", "build", "--manifest-path"])
+            self.assertEqual(chosen, dbg_bin.resolve())
+        finally:
+            shutil.rmtree(fake_root, ignore_errors=True)
+
+        # 3) _run_cell treats returncode == 1 as failure (strict rc == 0 per INV-6)
+        with tempfile.TemporaryDirectory(prefix="dv_parity_rc_") as tmp_dir:
+            def fail_rc1(cmd, **_kwargs):
+                return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="rc1 boom")
+
+            with mock.patch.object(parity.subprocess, "run", side_effect=fail_rc1):
+                cell = parity._run_cell(
+                    Path("/bin/false"), Path(sys.executable),
+                    "fixtures/tiny", "samename,fieldset", Path(tmp_dir),
+                )
+            self.assertFalse(cell["ok"])
+            self.assertTrue(any("rc=1" in d for d in cell["diffs"]), cell["diffs"])
+
+        # 4) _rust_debug_bin honors CARGO_TARGET_DIR
+        exe = "dv.exe" if os.name == "nt" else "dv"
+        with mock.patch.dict(os.environ, env_no_target, clear=True):
+            self.assertEqual(parity._rust_debug_bin(), parity.PARITY_ROOT / "rust" / "target" / "debug" / exe)
+        with mock.patch.dict(os.environ, dict(env_no_target, CARGO_TARGET_DIR="/custom/target"), clear=True):
+            self.assertEqual(parity._rust_debug_bin(), Path("/custom/target") / "debug" / exe)
+
+        # 5) _resolve_python(None) honors PYTHON; non-ts + DV_NO_VENV_AUTO=1 raises; explicit --python never falls back
+        with tempfile.TemporaryDirectory(prefix="dv_parity_py_env_") as tmp_dir:
+            fake_py = Path(tmp_dir) / "custom-python"
+            fake_py.write_text("#!/bin/sh\n", encoding="utf-8")
+            full_ts = {lang: "tree-sitter" for lang in parity.REQUIRED_BACKENDS}
+            no_ts = {"py": "stdlib-ast"}
+            base_env = {
+                k: v for k, v in os.environ.items()
+                if k not in ("PYTHON", "DV_NO_VENV_AUTO")
+            }
+
+            probed_ok: list[Path] = []
+
+            def probe_ok(exe_path: Path):
+                probed_ok.append(exe_path)
+                if exe_path == fake_py:
+                    return full_ts, ""
+                return no_ts, ""
+
+            with mock.patch.dict(os.environ, dict(base_env, PYTHON=str(fake_py)), clear=True), \
+                 mock.patch.object(parity, "_probe_python_backends", side_effect=probe_ok):
+                chosen_py, backends = parity._resolve_python(None)
+            self.assertEqual(chosen_py, fake_py)
+            self.assertEqual(backends, full_ts)
+            self.assertEqual(probed_ok, [fake_py])
+
+            probed_fail: list[Path] = []
+
+            def probe_fail(exe_path: Path):
+                probed_fail.append(exe_path)
+                return no_ts, "no tree-sitter"
+
+            with mock.patch.dict(os.environ, dict(base_env, PYTHON=str(fake_py), DV_NO_VENV_AUTO="1"), clear=True), \
+                 mock.patch.object(parity, "_probe_python_backends", side_effect=probe_fail):
+                with self.assertRaises(RuntimeError) as ctx:
+                    parity._resolve_python(None)
+            self.assertIn(str(fake_py), str(ctx.exception))
+            self.assertEqual(probed_fail, [fake_py])
+
+            probed_explicit: list[Path] = []
+
+            def probe_explicit(exe_path: Path):
+                probed_explicit.append(exe_path)
+                return no_ts, "no tree-sitter"
+
+            with mock.patch.dict(os.environ, base_env, clear=True), \
+                 mock.patch.object(parity, "_probe_python_backends", side_effect=probe_explicit):
+                with self.assertRaises(RuntimeError) as ctx:
+                    parity._resolve_python(str(fake_py))
+            self.assertIn(str(fake_py), str(ctx.exception))
+            self.assertEqual(probed_explicit, [fake_py])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -8,10 +8,10 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use rayon::prelude::*;
 
-use crate::ast_engine::{group_producer_consumer, pair_ast_metrics, AstCache, AstFeat};
+use crate::ast_engine::{group_ast_metrics, group_producer_consumer, AstCache, AstFeat};
 use crate::dataset::{Dataset, UnitId};
 use crate::langs::lang_flags;
-use crate::scipdesc::method_owners;
+use crate::scipdesc::{method_owners, short_name};
 
 use super::{round4, Group, GroupExtra, LayerDiagnostics, LayerSource};
 
@@ -156,7 +156,7 @@ fn build_features(data: &Dataset, unit_literals: &[Vec<String>]) -> FeatureTable
         let desc = &data.sym_desc[sid.0 as usize];
         let id = intern_feature(
             format!("s:{desc}"),
-            desc,
+            short_name(desc),
             false,
             &mut feat_id,
             &mut feat_name,
@@ -355,7 +355,12 @@ fn score_one_pair(
     } else {
         (0.55 * literal_sim + 0.15 * count_term + 0.10 * lit_diff_sig).min(1.0)
     };
-    shared.sort_by(|&x, &y| idx.idf[y].total_cmp(&idx.idf[x]).then_with(|| x.cmp(&y)));
+    shared.sort_by(|&x, &y| {
+        idx.idf[y]
+            .total_cmp(&idx.idf[x])
+            .then_with(|| table.feat_name[x].cmp(&table.feat_name[y]))
+            .then_with(|| x.cmp(&y))
+    });
     Some(ScoredPair {
         score,
         sidf,
@@ -466,6 +471,7 @@ fn cluster_complete_link(
             b.1.cmp(&a.1)
                 .then_with(|| idx.idf[b.0].total_cmp(&idx.idf[a.0]))
                 .then_with(|| table.feat_name[a.0].cmp(&table.feat_name[b.0]))
+                .then_with(|| a.0.cmp(&b.0))
         });
         let mut feat_ids: Vec<usize> = feats.into_iter().take(10).map(|(f, _)| f).collect();
         if feat_ids.is_empty() {
@@ -655,32 +661,20 @@ fn enrich_group_with_ast(
                 pc: false,
             };
         }
-        let mut best_sim = 0.0f64;
-        let mut best_dec = 0usize;
-        let mut a_num_diff = false;
-        let mut a_diff_nums = Vec::new();
-        for i in 0..parsed_feats.len() {
-            for j in (i + 1)..parsed_feats.len() {
-                let m = pair_ast_metrics(&parsed_feats[i], &parsed_feats[j]);
-                if m.skel_sim > best_sim {
-                    best_sim = m.skel_sim;
-                    best_dec = m.dec_shared;
-                }
-                if m.num_diff && !a_num_diff {
-                    a_num_diff = true;
-                    a_diff_nums = m.diff_nums.into_iter().map(|v| format!("{v}")).collect();
+        let refs: Vec<&AstFeat> = parsed_feats.iter().collect();
+        let metrics = group_ast_metrics(&refs);
+        let pc = group_producer_consumer(&refs);
+        ast_skel_sim = Some(round4(metrics.skel_sim));
+        ast_dec_shared = Some(metrics.dec_shared);
+        ast_num_diff = Some(metrics.num_diff);
+        producer_consumer = Some(pc);
+        if metrics.num_diff {
+            num_diff = true;
+            for item in metrics.diff_nums {
+                if !diff_nums.contains(&item) && diff_nums.len() < 6 {
+                    diff_nums.push(item);
                 }
             }
-        }
-        let refs: Vec<&AstFeat> = parsed_feats.iter().collect();
-        let pc = group_producer_consumer(&refs);
-        ast_skel_sim = Some(round4(best_sim));
-        ast_dec_shared = Some(best_dec);
-        ast_num_diff = Some(a_num_diff);
-        producer_consumer = Some(pc);
-        if !num_diff && a_num_diff {
-            num_diff = true;
-            diff_nums = a_diff_nums;
         }
     }
 

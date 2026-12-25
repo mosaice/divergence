@@ -9,6 +9,7 @@
 """
 import ast as _py_ast
 import hashlib
+import math
 from collections import OrderedDict
 
 from ..langs import AST_EXT_LANG, AST_IR, parse_number_float, rs_raw_start
@@ -86,6 +87,7 @@ _TS_BRANCH_NODES = AST_IR["ts_branch_nodes"]
 _TS_IDENT_NODES = AST_IR["ts_ident_nodes"]
 _TS_NUM_NODES = AST_IR["ts_num_nodes"]
 _TS_STR_NODES = AST_IR["ts_str_nodes"]
+_TS_COMMENTS = frozenset(("comment", "line_comment", "block_comment"))
 _TS_JS_CMP_OPS = AST_IR["ts_js_cmp_ops"]
 _TS_JS_ARITH_OPS = AST_IR["ts_js_arith_ops"]
 
@@ -130,6 +132,28 @@ def _clean_key(val):
     if 2 <= len(s) <= 80 and s not in _SKIP_KEYS:
         return s
     return None
+
+
+_PY_FUNC_NODES = (_py_ast.FunctionDef, _py_ast.AsyncFunctionDef, _py_ast.Lambda)
+
+
+def _norm_float(x):
+    return 0.0 if x == 0.0 else x
+
+
+def _fmt_diff_num(v):
+    if not math.isfinite(v):
+        return str(v)
+    v = _norm_float(v)
+    if v == 0.0:
+        return "0"
+    av = abs(v)
+    if v.is_integer() and av < 1e15:
+        return str(int(v))
+    if 1e-6 <= av < 1e15:
+        return f"{v:.6f}".rstrip("0").rstrip(".")
+    mant, exp = f"{v:.5e}".split("e")
+    return f"{mant.rstrip('0').rstrip('.')}e{exp}"
 
 
 def _nid(node):
@@ -217,7 +241,9 @@ def _ts_nearest_canon_children(node, data):
     stack = list(reversed(node.children))
     while stack:
         ch = stack.pop()
-        if not ch.is_named or ch.type == "comment":
+        if not ch.is_named or ch.type in _TS_COMMENTS:
+            continue
+        if ch.type in _TS_FUNC_NODES:
             continue
         tag = _ts_canon_tag(ch, data)
         if tag is not None:
@@ -240,6 +266,7 @@ def _ts_extract_node(node, data):
     write_keys = set()
     read_keys = set()
     write_node_ids = set()
+    compound_write_ids = set()
     del_node_ids = set()
     callee_node_ids = set()
     skel = set()
@@ -247,19 +274,24 @@ def _ts_extract_node(node, data):
     body = node.child_by_field_name("body")
     stmt_count = 0
     if body is not None:
-        stmt_count = sum(1 for ch in body.children if ch.is_named and ch.type != "comment")
+        stmt_count = sum(1 for ch in body.children if ch.is_named and ch.type not in _TS_COMMENTS)
 
     def collect_decision(expr):
+        expr_nid = _nid(expr)
         stack = [expr]
         while stack:
             cur = stack.pop()
             st = cur.type
+            if _nid(cur) != expr_nid and st in _TS_FUNC_NODES:
+                continue
             if st in _TS_IDENT_NODES:
-                dec_syms.add(data[cur.start_byte:cur.end_byte].decode("utf-8", "replace"))
+                text = data[cur.start_byte:cur.end_byte].decode("utf-8", "replace")
+                if text:
+                    dec_syms.add(text)
             elif st in _TS_NUM_NODES:
                 num = parse_number_float(data[cur.start_byte:cur.end_byte].decode("utf-8", "replace"))
                 if num is not None:
-                    dec_nums.add(num)
+                    dec_nums.add(_norm_float(num))
             elif st in _TS_STR_NODES:
                 val = _ts_str_literal(cur, data)
                 if val is not None and len(val.strip()) >= 2:
@@ -268,11 +300,14 @@ def _ts_extract_node(node, data):
             if ch:
                 stack.extend(reversed(ch))
 
+    root_nid = _nid(node)
     stack = [node]
     while stack:
         cur = stack.pop()
         nt = cur.type
-        if nt == "comment":
+        if nt in _TS_COMMENTS:
+            continue
+        if _nid(cur) != root_nid and nt in _TS_FUNC_NODES:
             continue
         tag = _ts_canon_tag(cur, data)
         if tag is not None:
@@ -280,17 +315,30 @@ def _ts_extract_node(node, data):
                 skel.add((tag, ctag))
         if nt in ("assignment", "augmented_assignment", "assignment_expression",
                   "compound_assignment_expr"):
+            is_compound = nt in ("augmented_assignment", "compound_assignment_expr")
             lhs = cur.child_by_field_name("left")
             if lhs is not None:
                 if lhs.type in ("pattern_list", "tuple_pattern", "list_pattern"):
                     for lc in lhs.children:
                         if lc.is_named:
-                            write_node_ids.add(_nid(lc))
+                            lnid = _nid(lc)
+                            write_node_ids.add(lnid)
+                            if is_compound:
+                                compound_write_ids.add(lnid)
                 else:
-                    write_node_ids.add(_nid(lhs))
+                    lnid = _nid(lhs)
+                    write_node_ids.add(lnid)
+                    if is_compound:
+                        compound_write_ids.add(lnid)
         elif nt == "delete_statement":
             for dc in cur.children:
-                if dc.is_named:
+                if not dc.is_named:
+                    continue
+                if dc.type == "expression_list":
+                    for ec in dc.children:
+                        if ec.is_named:
+                            del_node_ids.add(_nid(ec))
+                else:
                     del_node_ids.add(_nid(dc))
         elif nt in ("pair", "field_initializer"):
             key_node = cur.child_by_field_name("key") or cur.child_by_field_name("field")
@@ -320,7 +368,9 @@ def _ts_extract_node(node, data):
                     nid = _nid(cur)
                     if nid in write_node_ids:
                         write_keys.add(k)
-                    elif nid not in del_node_ids:
+                        if nid in compound_write_ids:
+                            read_keys.add(k)
+                    elif nid not in callee_node_ids and nid not in del_node_ids:
                         read_keys.add(k)
         elif nt in ("attribute", "member_expression", "field_expression"):
             attr_node = (cur.child_by_field_name("attribute")
@@ -332,12 +382,16 @@ def _ts_extract_node(node, data):
                     nid = _nid(cur)
                     if nid in write_node_ids:
                         write_keys.add(k)
+                        if nid in compound_write_ids:
+                            read_keys.add(k)
                     elif nid not in callee_node_ids and nid not in del_node_ids:
                         read_keys.add(k)
 
         if nt in _TS_BRANCH_NODES:
             branches += 1
-            cond = cur.child_by_field_name("condition") or cur.child_by_field_name("value")
+            cond = (cur.child_by_field_name("condition")
+                    or cur.child_by_field_name("value")
+                    or cur.child_by_field_name("subject"))
             collect_decision(cond if cond is not None else cur)
         elif nt in ("comparison_operator", "boolean_operator"):
             compares += 1
@@ -349,8 +403,8 @@ def _ts_extract_node(node, data):
                     for cc in cur.children
                 )
                 if has_in:
-                    first_named = next((cc for cc in cur.children if cc.is_named and cc.type != "comment"), None)
-                    if first_named is not None and first_named.type == "string":
+                    first_named = next((cc for cc in cur.children if cc.is_named and cc.type not in _TS_COMMENTS), None)
+                    if first_named is not None and first_named.type in _TS_STR_NODES:
                         k = _clean_key(_ts_str_literal(first_named, data))
                         if k:
                             read_keys.add(k)
@@ -364,7 +418,7 @@ def _ts_extract_node(node, data):
                 collect_decision(cur)
             elif op == "in":
                 lhs = cur.child_by_field_name("left")
-                if lhs is not None and lhs.type == "string":
+                if lhs is not None and lhs.type in _TS_STR_NODES:
                     k = _clean_key(_ts_str_literal(lhs, data))
                     if k:
                         read_keys.add(k)
@@ -382,7 +436,7 @@ def _ts_extract_node(node, data):
                     cli_calls += 1
                 args_node = cur.child_by_field_name("arguments")
                 if args_node is not None:
-                    named_args = [c for c in args_node.children if c.is_named and c.type != "comment"]
+                    named_args = [c for c in args_node.children if c.is_named and c.type not in _TS_COMMENTS]
                     if (fn.type in ("attribute", "member_expression", "field_expression")
                             and named_args and named_args[0].type in _TS_STR_NODES):
                         k = _clean_key(_ts_str_literal(named_args[0], data))
@@ -426,13 +480,15 @@ def _ts_parse_functions(ext, raw_bytes):
             if nm is not None:
                 fn_name = raw_bytes[nm.start_byte:nm.end_byte].decode("utf-8", "replace")
             elif cur.parent is not None and cur.parent.type in (
-                "variable_declarator", "assignment_expression", "pair"
+                "variable_declarator", "assignment", "assignment_expression", "pair"
             ):
-                lhs = cur.parent.child_by_field_name("name") or cur.parent.child_by_field_name("left")
+                lhs = (cur.parent.child_by_field_name("name")
+                       or cur.parent.child_by_field_name("left")
+                       or cur.parent.child_by_field_name("key"))
                 if lhs is None and cur.parent.children:
                     lhs = cur.parent.children[0]
                 if lhs is not None:
-                    data_text = raw_bytes[lhs.start_byte:lhs.end_byte].decode("utf-8", "replace")
+                    data_text = raw_bytes[lhs.start_byte:lhs.end_byte].decode("utf-8", "replace").strip()
                     fn_name = data_text
             out.append({
                 "name": fn_name,
@@ -443,6 +499,7 @@ def _ts_parse_functions(ext, raw_bytes):
         ch = cur.children
         if ch:
             stack.extend(reversed(ch))
+    out.sort(key=lambda item: (item["start"], item["end"], item["name"]))
     return out
 
 
@@ -458,11 +515,25 @@ def _py_canon_tag(node):
     return _PY_CANON.get(type(node))
 
 
+def _py_walk_body(root):
+    stack = [root]
+    while stack:
+        cur = stack.pop()
+        if cur is not root and isinstance(cur, _PY_FUNC_NODES):
+            continue
+        yield cur
+        kids = list(_py_ast.iter_child_nodes(cur))
+        if kids:
+            stack.extend(reversed(kids))
+
+
 def _py_nearest_canon_children(node):
     out = []
     stack = list(reversed(list(_py_ast.iter_child_nodes(node))))
     while stack:
         ch = stack.pop()
+        if isinstance(ch, _PY_FUNC_NODES):
+            continue
         tag = _py_canon_tag(ch)
         if tag is not None:
             out.append(tag)
@@ -483,15 +554,20 @@ def _py_extract_node(node):
     dec_strs = set()
     write_keys = set()
     read_keys = set()
-    callee_attr_ids = {
-        id(n.func) for n in _py_ast.walk(node)
-        if isinstance(n, _py_ast.Call) and isinstance(n.func, _py_ast.Attribute)
+    body_nodes = list(_py_walk_body(node))
+    callee_ids = {
+        id(n.func) for n in body_nodes
+        if isinstance(n, _py_ast.Call) and isinstance(n.func, (_py_ast.Attribute, _py_ast.Subscript))
+    }
+    aug_target_ids = {
+        id(n.target) for n in body_nodes
+        if isinstance(n, _py_ast.AugAssign)
     }
     skel = set()
     stmt_count = len(getattr(node, "body", ()))
 
     def collect_decision(expr):
-        for sub in _py_ast.walk(expr):
+        for sub in _py_walk_body(expr):
             if isinstance(sub, _py_ast.Name):
                 dec_syms.add(sub.id)
             elif isinstance(sub, _py_ast.Attribute):
@@ -500,12 +576,12 @@ def _py_extract_node(node):
                 if isinstance(sub.value, bool):
                     continue
                 if isinstance(sub.value, (int, float)):
-                    dec_nums.add(float(sub.value))
+                    dec_nums.add(_norm_float(float(sub.value)))
                 elif isinstance(sub.value, str) and len(sub.value.strip()) >= 2:
                     dec_strs.add(sub.value)
 
     match_cls = getattr(_py_ast, "Match", ())
-    for cur in _py_ast.walk(node):
+    for cur in body_nodes:
         tag = _py_canon_tag(cur)
         if tag is not None:
             for ctag in _py_nearest_canon_children(cur):
@@ -528,14 +604,18 @@ def _py_extract_node(node):
                 if k:
                     if isinstance(cur.ctx, _py_ast.Store):
                         write_keys.add(k)
-                    elif isinstance(cur.ctx, _py_ast.Load):
+                        if id(cur) in aug_target_ids:
+                            read_keys.add(k)
+                    elif isinstance(cur.ctx, _py_ast.Load) and id(cur) not in callee_ids:
                         read_keys.add(k)
         elif isinstance(cur, _py_ast.Attribute):
             k = _clean_key(cur.attr)
             if k:
                 if isinstance(cur.ctx, _py_ast.Store):
                     write_keys.add(k)
-                elif isinstance(cur.ctx, _py_ast.Load) and id(cur) not in callee_attr_ids:
+                    if id(cur) in aug_target_ids:
+                        read_keys.add(k)
+                elif isinstance(cur.ctx, _py_ast.Load) and id(cur) not in callee_ids:
                     read_keys.add(k)
         elif isinstance(cur, _py_ast.Compare):
             compares += 1
@@ -595,6 +675,7 @@ def _py_parse_functions(raw_bytes):
                 "end": end,
                 "feat": _py_extract_node(cur),
             })
+    out.sort(key=lambda item: (item["start"], item["end"], item["name"]))
     return out
 
 
@@ -630,20 +711,26 @@ def extract_function(path, lines, start_line, end_line, name):
     funcs = _get_parsed_functions(path, lines)
     if not funcs:
         return None
-    short = str(name or "").split(".")[-1]
+    short = str(name or "").rsplit(".", 1)[-1]
     best = None
-    best_dist = 999999
+    best_key = None
     for item in funcs:
-        dist = abs(item["start"] - start_line)
-        if item["name"] == short and dist <= 5 and dist < best_dist:
+        s, e = item["start"], item["end"]
+        if not (s <= end_line and e >= start_line):
+            continue
+        name_match = bool(short) and item["name"] == short
+        key = (0 if name_match else 1, abs(s - start_line) + abs(e - end_line), s)
+        if best_key is None or key < best_key:
             best = item
-            best_dist = dist
-    if best is None:
+            best_key = key
+    if best is None and short:
         for item in funcs:
-            dist = abs(item["start"] - start_line)
-            if item["start"] <= start_line <= item["end"] and dist <= 5 and dist < best_dist:
-                best = item
-                best_dist = dist
+            s, e = item["start"], item["end"]
+            if item["name"] == short and abs(s - start_line) <= 5:
+                key = (abs(s - start_line) + abs(e - end_line), s)
+                if best_key is None or key < best_key:
+                    best = item
+                    best_key = key
     return best["feat"] if best is not None else None
 
 
@@ -655,12 +742,13 @@ def pair_ast_metrics(f1, f2):
         skel_sim = 0.0
     else:
         skel_sim = len(s1 & s2) / float(len(s1 | s2))
-    n1, n2 = f1["dec_nums"], f2["dec_nums"]
+    n1 = {_norm_float(x) for x in f1["dec_nums"]}
+    n2 = {_norm_float(x) for x in f2["dec_nums"]}
     num_diff = False
     diff_nums = []
     if n1 and n2 and n1 != n2 and ((f1["dec_syms"] & f2["dec_syms"]) or (f1["dec_strs"] & f2["dec_strs"])):
         num_diff = True
-        diff_nums = sorted("%g" % x for x in (n1 ^ n2))[:6]
+        diff_nums = sorted(_fmt_diff_num(x) for x in (n1 ^ n2))[:6]
     return dec_shared, round(skel_sim, 4), num_diff, diff_nums
 
 

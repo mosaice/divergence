@@ -22,11 +22,15 @@ import re
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 _SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 if _SCRIPT_DIR not in sys.path:
     sys.path.insert(0, _SCRIPT_DIR)
 from _repo import ROOT, SRC, WORKBENCH  # noqa: E402
+from parity_check import REQUIRED_BACKENDS as REQUIRED_AST_BACKENDS  # noqa: E402
+from parity_check import _all_ts_ready as _all_ast_ready  # noqa: E402
+from parity_check import _iter_python_candidates, _probe_python_backends, _rust_debug_bin  # noqa: E402
 
 HIGH_RISK = (
     # 主干交付（Rust）与跨语言规范/夹具
@@ -47,6 +51,7 @@ HIGH_RISK = (
     "workbench/tests/test_invariants.py",
     "scripts/ci.sh",
     "scripts/gate.py",
+    "scripts/parity_check.py",
     "scripts/self_check.py",
     "scripts/_repo.py",
     "scripts/install.sh",
@@ -55,6 +60,10 @@ HIGH_RISK = (
 CAPABILITY_PATHS = (
     "rust/src/cli/",
     "rust/src/adapters/",
+    "rust/src/algo/",
+    "rust/src/ast_engine.rs",
+    "rust/src/langs.rs",
+    "rust/src/dataset.rs",
     "rust/src/render.rs",
     "rust/src/judge/",
     "rust/src/doctor.rs",
@@ -62,11 +71,17 @@ CAPABILITY_PATHS = (
     "rust/src/store.rs",
     "rust/src/config.rs",
     "rust/src/protocol.rs",
+    "workbench/src/divergence/algorithms/",
+    "workbench/src/divergence/langs.py",
     "spec/protocol.json",
+    "spec/ast_ir.json",
+    "spec/languages.json",
 )
 TEST_PATHS = (
     "rust/tests/",
+    "fixtures/ast_cases.json",
     "scripts/e2e_acceptance.py",
+    "scripts/parity_check.py",
     "workbench/tests/",
 )
 DOC_ONLY = re.compile(r"^(?:docs/|.*\.md$)")
@@ -74,12 +89,40 @@ TIERS = ("fast", "full", "deep")
 _TIER_RANK = {"fast": 0, "full": 1, "deep": 2}
 
 
-def _env():
+def _env(require_ast=False):
     env = dict(os.environ)
     old = env.get("PYTHONPATH", "")
     parts = [WORKBENCH, SRC] + ([old] if old else [])
     env["PYTHONPATH"] = os.pathsep.join(parts)
+    if require_ast:
+        env["DV_REQUIRE_AST"] = "1"
     return env
+
+
+def _probe_ast_backends(py):
+    return _probe_python_backends(Path(py))
+
+
+def resolve_python(explicit=None):
+    """按优先级解析带完整 4 语种 tree-sitter 的 Python 解释器。
+
+    设 DV_NO_VENV_AUTO=1 时禁用 workbench/.venv 自动发现（供负向护栏测试使用）。
+    """
+    primary = explicit or os.environ.get("PYTHON") or sys.executable
+    candidates = [str(p) for p in _iter_python_candidates(primary, Path(ROOT))]
+
+    first_backends = None
+    first_seen = False
+    for cand in candidates:
+        if not os.path.exists(cand):
+            continue
+        backends, _err = _probe_ast_backends(cand)
+        if not first_seen:
+            first_backends = backends
+            first_seen = True
+        if _all_ast_ready(backends):
+            return cand, backends
+    return primary, first_backends
 
 
 def _cargo_enabled():
@@ -153,7 +196,18 @@ def _run(title, cmd, env=None, quiet_stdout=False):
         raise SystemExit(proc.returncode)
 
 
-def run_fast(py):
+def run_fast(py, backends=None):
+    if backends is None:
+        backends, _err = _probe_ast_backends(py)
+    if not _all_ast_ready(backends):
+        msg = (
+            "unverified (missing tree-sitter): need %s for %s, got %r"
+            % (REQUIRED_AST_BACKENDS, py, backends)
+        )
+        if os.environ.get("DV_REQUIRE_AST") == "1":
+            print("ERROR: DV_REQUIRE_AST=1 %s" % msg, file=sys.stderr)
+            raise SystemExit(2)
+        print("WARNING: %s" % msg, file=sys.stderr)
     if _cargo_enabled():
         _run("rust fmt", ["cargo", "fmt", "--manifest-path", "rust/Cargo.toml", "--check"])
         _run("rust clippy", ["cargo", "clippy", "--manifest-path", "rust/Cargo.toml",
@@ -165,21 +219,37 @@ def run_fast(py):
           "tests.test_invariants"], env=env)
 
 
-def run_full(py):
+def run_full(py, require_ast=False):
     if _cargo_enabled():
         _run("rust test", ["cargo", "test", "--manifest-path", "rust/Cargo.toml", "--locked"])
-    env = _env()
+    env = _env(require_ast=require_ast)
     _run("tests（workbench 全部）",
          [py, "-m", "unittest", "discover", "-s", "workbench/tests", "-t", "workbench"],
          env=env)
     _run("cli smoke", [py, "-m", "divergence", "--help"], env=env, quiet_stdout=True)
 
 
-def run_deep(py):
+def run_deep(py, backends=None):
+    if backends is None:
+        backends, _err = _probe_ast_backends(py)
+    if not _all_ast_ready(backends):
+        print(
+            "ERROR: deep gate requires tree-sitter for all of %s (got %r from %s)"
+            % (REQUIRED_AST_BACKENDS, backends, py),
+            file=sys.stderr,
+        )
+        raise SystemExit(2)
+    env = _env(require_ast=True)
+    self_check_cmd = [py, "scripts/self_check.py", "--quiet", "--allow-missing"]
+    if _cargo_enabled():
+        debug_bin = str(_rust_debug_bin())
+        _run("rust build debug dv",
+             ["cargo", "build", "--manifest-path", "rust/Cargo.toml", "--locked", "--bin", "dv"])
+        _run("parity check（Rust dv vs Python workbench, 10/10）",
+             [py, "scripts/parity_check.py", "--bin", debug_bin, "--python", py], env=env)
+        self_check_cmd.extend(["--bin", debug_bin])
     # scripts/self_check.py 已切 Rust dv 二进制（纯标准库，不依赖 workbench/）
-    _run("self-check（Rust dv polyglot 自检；缺二进制/工具时跳过）",
-         [py, "scripts/self_check.py", "--quiet", "--allow-missing"])
-    env = _env()
+    _run("self-check（Rust dv polyglot 自检；缺二进制/工具时跳过）", self_check_cmd)
     _run("bench smoke（离线 fixture）",
          [py, "-m", "divergence", "bench", "--index",
           "fixtures/tiny/index.scip", "--quiet", "--json"], env=env,
@@ -195,7 +265,6 @@ def main(argv=None):
     ap.add_argument("--check-capability-tests", action="store_true",
                     help="仅执行 INV-11 能力变更 ↔ 测试同步检查")
     args = ap.parse_args(argv)
-    py = os.environ.get("PYTHON", sys.executable)
 
     changed = changed_files(args.changed_from)
     if args.check_capability_tests:
@@ -218,11 +287,21 @@ def main(argv=None):
     for reason in reasons:
         print("  - %s" % reason)
 
-    run_fast(py)
+    py, backends = resolve_python()
+    is_deep = _TIER_RANK[tier] >= _TIER_RANK["deep"]
+    if is_deep and not _all_ast_ready(backends):
+        print(
+            "ERROR: deep gate requires tree-sitter for all of %s (got %r from %s)"
+            % (REQUIRED_AST_BACKENDS, backends, py),
+            file=sys.stderr,
+        )
+        return 2
+
+    run_fast(py, backends=backends)
     if _TIER_RANK[tier] >= _TIER_RANK["full"]:
-        run_full(py)
-    if _TIER_RANK[tier] >= _TIER_RANK["deep"]:
-        run_deep(py)
+        run_full(py, require_ast=is_deep)
+    if is_deep:
+        run_deep(py, backends=backends)
     print("gate: OK (%s)" % tier)
     return 0
 

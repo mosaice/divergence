@@ -49,7 +49,13 @@ scripts/               CI、门禁、自检与 install.sh
 - `protocol.py`、`config.DEFAULTS` 与拥有者 `PARAMS` 单一来源
 - `workbench/tests/test_guardrails.py` 提供 mutation 自测
 
-## 核心不变量（`INV-1` – `INV-10`）
+### 跨语言等价棘轮（`INV-12`）
+
+- **L1 黄金向量**：`fixtures/ast_cases.json` 同时驱动 `rust/tests/ast_golden.rs` 与 `workbench/tests/test_ast_engine.py`（`AstEngineGoldenVectorTest`）。
+- **L2 离线差分**：`scripts/parity_check.py` 在 5 个离线夹具 × 2 组层配置（10 个单元）上逐字段比对 Rust `dv scan` 与 Python `workbench` 输出，强制要求 4 语种（`py`/`ts`/`js`/`rs`）`tree-sitter` 就绪。
+- **共享非 editable 环境**：本地多 worktree 可复用主仓库的 `workbench/.venv`（非 editable 安装 `[ast]` 依赖），由 `scripts/parity_check.py` 与 `scripts/gate.py` 通过 `git --git-common-dir` 自动定位（设 `DV_NO_VENV_AUTO=1` 可禁用以便负向测试）。
+
+## 核心不变量（`INV-1` – `INV-12`）
 
 权威列表见 [`AGENTS.md`](https://github.com/mosaice/divergence/blob/main/AGENTS.md)，并由 `workbench/tests/test_invariants.py` 自动追溯执行点：
 
@@ -63,3 +69,5 @@ scripts/               CI、门禁、自检与 install.sh
 - **INV-8**：算法异常/契约违例统一转为退出码 `2` 并带算法标签。
 - **INV-9**：密钥只从环境变量读取。
 - **INV-10**：未实际运行的验证必须标为 `unverified`。
+- **INV-11**：新增或升级对外能力（含算法/`ast_engine`/`spec/{ast_ir,languages}.json`）必须同步补齐测试文件，由 `scripts/gate.py --check-capability-tests` 拦截。
+- **INV-12**：Rust 主干与 Python 验证台同名同版本算法在 L1 黄金向量与 L2 离线差分上保持等价；CI 强制 `DV_REQUIRE_AST=1`，禁止静默跳过 AST 测试。

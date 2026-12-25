@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BinaryHeap, HashMap, HashSet};
 
 use rayon::prelude::*;
 
-use crate::ast_engine::{group_producer_consumer, pair_ast_metrics, AstCache, AstFeat};
+use crate::ast_engine::{group_ast_metrics, group_producer_consumer, AstCache, AstFeat};
 use crate::dataset::Dataset;
 
 use super::{round4, Group, GroupExtra, LayerDiagnostics, LayerSource};
@@ -49,8 +49,8 @@ impl Ord for HeapItem {
         let sa = f64::from_bits(self.sim_bits);
         let sb = f64::from_bits(other.sim_bits);
         sa.total_cmp(&sb)
-            .then_with(|| self.a.cmp(&other.a))
-            .then_with(|| self.b.cmp(&other.b))
+            .then_with(|| other.a.cmp(&self.a))
+            .then_with(|| other.b.cmp(&self.b))
     }
 }
 
@@ -107,9 +107,12 @@ fn find_top_pairs(units: &[(String, AstFeat)], params: &AstShapeParams) -> (TopP
             .max_df_abs
             .min((params.max_df * units.len() as f64) as usize),
     );
+    let has_rare = postings
+        .values()
+        .any(|list| list.len() >= 2 && list.len() <= df_cut);
     let mut pairs: HashSet<(usize, usize)> = HashSet::new();
     for list in postings.values() {
-        if list.len() < 2 || list.len() > df_cut {
+        if list.len() < 2 || (has_rare && list.len() > df_cut) {
             continue;
         }
         for i in 0..list.len() {
@@ -120,7 +123,6 @@ fn find_top_pairs(units: &[(String, AstFeat)], params: &AstShapeParams) -> (TopP
     }
 
     let mut heap: BinaryHeap<Reverse<HeapItem>> = BinaryHeap::new();
-    let mut edges: BTreeMap<(usize, usize), f64> = BTreeMap::new();
     for (a, b) in pairs {
         let la = units[a].1.skel.len() as f64;
         let lb = units[b].1.skel.len() as f64;
@@ -136,7 +138,6 @@ fn find_top_pairs(units: &[(String, AstFeat)], params: &AstShapeParams) -> (TopP
         if sim < params.min_sim {
             continue;
         }
-        edges.insert((a, b), sim);
         heap.push(Reverse(HeapItem {
             sim_bits: sim.to_bits(),
             a,
@@ -156,6 +157,8 @@ fn find_top_pairs(units: &[(String, AstFeat)], params: &AstShapeParams) -> (TopP
             .then_with(|| x.1.cmp(&y.1))
             .then_with(|| x.2.cmp(&y.2))
     });
+    let edges: BTreeMap<(usize, usize), f64> =
+        top_pairs.iter().map(|&(sim, a, b)| ((a, b), sim)).collect();
     (top_pairs, edges)
 }
 
@@ -213,24 +216,13 @@ fn cluster_pairs(
 }
 
 fn build_group(mem: &[usize], units: &[(String, AstFeat)]) -> (Group, bool) {
-    let mut best_sim = 0.0f64;
-    let mut best_dec = 0usize;
-    let mut num_diff = false;
-    let mut diff_nums = Vec::new();
-    for i in 0..mem.len() {
-        for j in (i + 1)..mem.len() {
-            let m = pair_ast_metrics(&units[mem[i]].1, &units[mem[j]].1);
-            if m.skel_sim > best_sim {
-                best_sim = m.skel_sim;
-                best_dec = m.dec_shared;
-            }
-            if m.num_diff && !num_diff {
-                num_diff = true;
-                diff_nums = m.diff_nums.into_iter().map(|v| format!("{v}")).collect();
-            }
-        }
-    }
     let refs: Vec<&AstFeat> = mem.iter().map(|&idx| &units[idx].1).collect();
+    let metrics = group_ast_metrics(&refs);
+    let min_sh = mem
+        .iter()
+        .map(|&idx| units[idx].1.skel.len())
+        .min()
+        .unwrap_or(0);
     let pc = group_producer_consumer(&refs);
     let mut members: Vec<String> = mem.iter().map(|&idx| units[idx].0.clone()).collect();
     members.sort();
@@ -240,14 +232,14 @@ fn build_group(mem: &[usize], units: &[(String, AstFeat)]) -> (Group, bool) {
             version: VERSION,
         },
         members,
-        score: round4(best_sim.min(1.0)),
-        evidence: format!("ast_skel:{best_sim:.2}"),
+        score: round4(metrics.skel_sim.min(1.0)),
+        evidence: format!("ast_skel:{:.2};shingles:{min_sh}", metrics.skel_sim),
         extra: GroupExtra {
-            numeric_diff: Some(num_diff),
-            diff_numbers: diff_nums,
-            ast_skel_sim: Some(round4(best_sim)),
-            ast_dec_shared: Some(best_dec),
-            ast_num_diff: Some(num_diff),
+            numeric_diff: Some(metrics.num_diff),
+            diff_numbers: metrics.diff_nums,
+            ast_skel_sim: Some(round4(metrics.skel_sim)),
+            ast_dec_shared: Some(metrics.dec_shared),
+            ast_num_diff: Some(metrics.num_diff),
             producer_consumer: Some(pc),
             ..Default::default()
         },

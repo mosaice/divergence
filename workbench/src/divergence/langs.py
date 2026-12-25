@@ -6,6 +6,7 @@
 各写一份。
 """
 import json
+import math
 import os
 import re
 from decimal import Decimal, InvalidOperation
@@ -114,6 +115,8 @@ def rs_char_end(line, j):
         while k < n and k <= j + 12:
             if line[k] == "'":
                 return k + 1
+            if line[k] in " \t\r\n":
+                return None
             k += 1
         return None
     if j + 2 < n and line[j + 2] == "'":
@@ -125,7 +128,11 @@ def strip_num_suffix(raw):
     """去掉下划线与 Rust 数值类型后缀（如 `0.13_f64` -> `0.13`，裸 `f64` 保持不变）。"""
     s = raw.replace("_", "")
     low = s.lower()
+    body = low[1:] if low.startswith(("-", "+")) else low
+    is_radix = body.startswith(("0x", "0b", "0o"))
     for suf in RS_NUM_SUFFIXES:
+        if is_radix and suf in ("f32", "f64"):
+            continue
         if low.endswith(suf) and len(s) > len(suf):
             return s[:-len(suf)]
     return s
@@ -155,4 +162,6 @@ def parse_number_float(tok):
         out = float(val)
     except (OverflowError, ValueError):
         return None
-    return out
+    if not math.isfinite(out):
+        return None
+    return 0.0 if out == 0.0 else out

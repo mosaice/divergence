@@ -59,6 +59,7 @@ class SamenameV1(object):
                 "score": round(min(1.0, 2.0 / len(files)), 4),
                 "evidence": "name:%s;files:%d" % (name, len(files)),
             })
+        groups.sort(key=lambda g: (-g["score"], -len(g["members"]), g["members"]))
         return {
             "groups": groups,
             "diagnostics": {"documents": ndocs, "definitions": ndefs,

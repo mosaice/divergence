@@ -96,6 +96,7 @@ Python 算法验证台（`workbench/src/divergence/`）：
 - **INV-9** [review] 密钥不落仓库：只从环境变量读（`judge.api_key_env` 是变量名）。
 - **INV-10** [review] 未实际运行的验证必须标 `unverified` 并写明原因；不许把「应该能过」写成「已验证」。
 - **INV-11** [ci] 新增或升级对外能力（子命令/选项/状态/适配器/报告格式/配置）必须同步在对应契约矩阵或 L2 E2E 补上正反向用例，禁止只补单点开心路径（由 `scripts/gate.py` 与 CI 强制拦截）。
+- **INV-12** [ci] Rust 主干与 Python 验证台同名同版本算法在 L1 黄金向量 `fixtures/ast_cases.json` 与 L2 离线差分 `scripts/parity_check.py` 上保持等价；CI 强制开启 `DV_REQUIRE_AST=1`，禁止静默跳过 AST 测试。
 
 ## 能力变更 → 必补测试映射
 
@@ -110,6 +111,7 @@ Python 算法验证台（`workbench/src/divergence/`）：
 | 损坏文件 / 冲突标记 / 非法输入等故障路径 | `rust/tests/contract_matrix.rs`（断言退出码 `2` 且不破坏原文件） |
 | 裸环境 / 安装脚本 / 发布产物 smoke | `scripts/e2e_acceptance.py` S8 / S9 |
 | `spec/protocol.json` schema 或跨语言不变量 | `rust/tests/architecture.rs` + `workbench/tests/test_{architecture,invariants}.py` |
+| 算法 / `ast_engine` / `spec/{ast_ir,languages}.json` | `fixtures/ast_cases.json` + `scripts/parity_check.py` + `rust/tests/` + `workbench/tests/` |
 
 ## 工程开发与评审默认流程
 

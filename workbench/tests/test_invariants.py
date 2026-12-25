@@ -43,6 +43,10 @@ REGISTRY = {
     "INV-7": ["tests.test_cli.CliTest.test_readonly_commands_create_no_workdir"],
     "INV-8": ["tests.test_cli.CliTest.test_algorithm_contract_and_runtime_errors_become_exit2"],
     "INV-11": ["tests.test_guardrails.GateTierTest.test_capability_tests_guard"],
+    "INV-12": ["tests.test_ast_engine.AstEngineGoldenVectorTest.test_parse_functions_golden_ts_and_py",
+               "tests.test_ast_engine.AstEngineGoldenVectorTest.test_extract_function_golden",
+               "tests.test_guardrails.GateTierTest.test_parity_paths_and_capability_guards",
+               "tests.test_guardrails.GateTierTest.test_ast_missing_behavior_fast_and_deep"],
 }
 
 HOOK_MODULES = ("tests.test_architecture", "tests.test_guardrails", "tests.test_invariants")

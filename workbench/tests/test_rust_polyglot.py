@@ -22,7 +22,7 @@ from divergence.algorithms.fieldset.core import literal_tokens
 from divergence.layout import Layout
 from divergence.log import Logger
 
-from tests.helpers import ROOT
+from tests.helpers import ROOT, require_ast_backend
 
 
 def write_file(root, rel, content):
@@ -118,8 +118,8 @@ class RustLiteralTokensTest(unittest.TestCase):
 
 class RustAstEngineTest(unittest.TestCase):
     def test_rust_ast_and_cross_language_py_rs_skeleton(self):
-        if ast_engine.active_backends().get("rs") != "tree-sitter":
-            self.skipTest("tree-sitter-rust 未安装，跳过 Rust AST 测试")
+        require_ast_backend(self, "rs")
+        require_ast_backend(self, "py")
         rs_w = [
             "pub fn make_feat(a: f64, b: f64, c: f64) -> Out {",
             "    if a > 2.0_f64 {",
