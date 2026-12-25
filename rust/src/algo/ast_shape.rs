@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BinaryHeap, HashMap, HashSet};
 
 use rayon::prelude::*;
 
-use crate::ast_engine::{group_producer_consumer, pair_ast_metrics, AstCache, AstFeat};
+use crate::ast_engine::{group_ast_metrics, group_producer_consumer, AstCache, AstFeat};
 use crate::dataset::Dataset;
 
 use super::{round4, Group, GroupExtra, LayerDiagnostics, LayerSource};
@@ -216,35 +216,13 @@ fn cluster_pairs(
 }
 
 fn build_group(mem: &[usize], units: &[(String, AstFeat)]) -> (Group, bool) {
-    let mut best_sim = 0.0f64;
-    let mut best_dec = 0usize;
-    let mut num_diff = false;
-    let mut diff_nums: Vec<String> = Vec::new();
-    for i in 0..mem.len() {
-        for j in (i + 1)..mem.len() {
-            let m = pair_ast_metrics(&units[mem[i]].1, &units[mem[j]].1);
-            if m.skel_sim > best_sim {
-                best_sim = m.skel_sim;
-            }
-            if m.dec_shared > best_dec {
-                best_dec = m.dec_shared;
-            }
-            if m.num_diff {
-                num_diff = true;
-                for item in m.diff_nums {
-                    if !diff_nums.contains(&item) && diff_nums.len() < 6 {
-                        diff_nums.push(item);
-                    }
-                }
-            }
-        }
-    }
+    let refs: Vec<&AstFeat> = mem.iter().map(|&idx| &units[idx].1).collect();
+    let metrics = group_ast_metrics(&refs);
     let min_sh = mem
         .iter()
         .map(|&idx| units[idx].1.skel.len())
         .min()
         .unwrap_or(0);
-    let refs: Vec<&AstFeat> = mem.iter().map(|&idx| &units[idx].1).collect();
     let pc = group_producer_consumer(&refs);
     let mut members: Vec<String> = mem.iter().map(|&idx| units[idx].0.clone()).collect();
     members.sort();
@@ -254,14 +232,14 @@ fn build_group(mem: &[usize], units: &[(String, AstFeat)]) -> (Group, bool) {
             version: VERSION,
         },
         members,
-        score: round4(best_sim.min(1.0)),
-        evidence: format!("ast_skel:{best_sim:.2};shingles:{min_sh}"),
+        score: round4(metrics.skel_sim.min(1.0)),
+        evidence: format!("ast_skel:{:.2};shingles:{min_sh}", metrics.skel_sim),
         extra: GroupExtra {
-            numeric_diff: Some(num_diff),
-            diff_numbers: diff_nums,
-            ast_skel_sim: Some(round4(best_sim)),
-            ast_dec_shared: Some(best_dec),
-            ast_num_diff: Some(num_diff),
+            numeric_diff: Some(metrics.num_diff),
+            diff_numbers: metrics.diff_nums,
+            ast_skel_sim: Some(round4(metrics.skel_sim)),
+            ast_dec_shared: Some(metrics.dec_shared),
+            ast_num_diff: Some(metrics.num_diff),
             producer_consumer: Some(pc),
             ..Default::default()
         },

@@ -20,7 +20,11 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-ROOT = Path(__file__).resolve().parent.parent
+if str(Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _repo import ROOT as _PARITY_REPO_ROOT  # noqa: E402
+
+PARITY_ROOT = Path(_PARITY_REPO_ROOT)
 REQUIRED_BACKENDS = ("py", "ts", "js", "rs")
 FIXTURES = (
     "fixtures/tiny",
@@ -68,7 +72,7 @@ def _git_common_dir_parent(root: Path) -> Path | None:
 
 def _probe_python_backends(python_exe: Path) -> tuple[dict[str, str] | None, str]:
     env = dict(os.environ)
-    env["PYTHONPATH"] = str(ROOT / "workbench" / "src")
+    env["PYTHONPATH"] = str(PARITY_ROOT / "workbench" / "src")
     env["DV_REQUIRE_AST"] = "1"
     code = (
         "import json; "
@@ -106,6 +110,21 @@ def _all_ts_ready(backends: dict[str, str] | None) -> bool:
     return all(backends.get(lang) == "tree-sitter" for lang in REQUIRED_BACKENDS)
 
 
+def _iter_python_candidates(primary: str | Path, root: Path | None = None) -> list[Path]:
+    base = PARITY_ROOT if root is None else root
+    candidates: list[Path] = [Path(primary)]
+    if os.environ.get("DV_NO_VENV_AUTO") != "1":
+        local_venv = base / "workbench" / ".venv" / "bin" / "python"
+        if local_venv not in candidates:
+            candidates.append(local_venv)
+        common_parent = _git_common_dir_parent(base)
+        if common_parent is not None:
+            shared_venv = common_parent / "workbench" / ".venv" / "bin" / "python"
+            if shared_venv not in candidates:
+                candidates.append(shared_venv)
+    return candidates
+
+
 def _resolve_python(explicit: str | None) -> tuple[Path, dict[str, str]]:
     if explicit:
         exe = Path(explicit)
@@ -120,16 +139,8 @@ def _resolve_python(explicit: str | None) -> tuple[Path, dict[str, str]]:
         assert backends is not None
         return exe, backends
 
-    candidates: list[Path] = [Path(sys.executable)]
-    if os.environ.get("DV_NO_VENV_AUTO") != "1":
-        local_venv = ROOT / "workbench" / ".venv" / "bin" / "python"
-        if local_venv not in candidates:
-            candidates.append(local_venv)
-        common_parent = _git_common_dir_parent(ROOT)
-        if common_parent is not None:
-            shared_venv = common_parent / "workbench" / ".venv" / "bin" / "python"
-            if shared_venv not in candidates:
-                candidates.append(shared_venv)
+    primary = os.environ.get("PYTHON") or sys.executable
+    candidates = _iter_python_candidates(primary)
 
     attempts: list[str] = []
     for exe in candidates:
@@ -150,7 +161,7 @@ def _resolve_python(explicit: str | None) -> tuple[Path, dict[str, str]]:
 
 def _rust_debug_bin() -> Path:
     cargo_target = os.environ.get("CARGO_TARGET_DIR")
-    target_dir = Path(cargo_target) if cargo_target else ROOT / "rust" / "target"
+    target_dir = Path(cargo_target) if cargo_target else PARITY_ROOT / "rust" / "target"
     return target_dir / "debug" / ("dv.exe" if os.name == "nt" else "dv")
 
 
@@ -162,7 +173,7 @@ def _resolve_rust_bin(explicit: str | None) -> Path:
         return path.resolve()
 
     proc = subprocess.run(
-        ["cargo", "build", "--manifest-path", str(ROOT / "rust" / "Cargo.toml"), "--locked", "--bin", "dv"],
+        ["cargo", "build", "--manifest-path", str(PARITY_ROOT / "rust" / "Cargo.toml"), "--locked", "--bin", "dv"],
         capture_output=True,
         text=True,
     )
@@ -253,7 +264,7 @@ def _run_cell(
     layers: str,
     tmp_root: Path,
 ) -> dict[str, Any]:
-    fixture_src = ROOT / fixture_rel
+    fixture_src = PARITY_ROOT / fixture_rel
     if not fixture_src.is_dir():
         return {
             "fixture": fixture_rel,
@@ -301,7 +312,7 @@ def _run_cell(
         }
 
     py_env = dict(os.environ)
-    py_env["PYTHONPATH"] = str(ROOT / "workbench" / "src")
+    py_env["PYTHONPATH"] = str(PARITY_ROOT / "workbench" / "src")
     py_env["DV_REQUIRE_AST"] = "1"
     py_cmd = [
         str(python_exe),

@@ -52,6 +52,12 @@
         "rust/src/langs.rs:320-343:parse_number_f64"
       ]
     },
+    "13ac13940ee59be9": {
+      "members": [
+        "scripts/_repo.py:6-6:ROOT",
+        "scripts/self_check.py:32-32:ROOT"
+      ]
+    },
     "161624a2c5f1db4a": {
       "members": [
         "rust/src/render.rs:561-580:sample_fork",
@@ -61,8 +67,8 @@
     },
     "1a536bce356ebcf6": {
       "members": [
-        "rust/src/algo/ast_shape.rs:272-322:run",
-        "rust/src/algo/fieldset/mod.rs:731-803:run",
+        "rust/src/algo/ast_shape.rs:250-300:run",
+        "rust/src/algo/fieldset/mod.rs:709-781:run",
         "rust/src/algo/overlap.rs:388-425:run",
         "rust/src/algo/samename.rs:12-62:run",
         "rust/src/bench.rs:294-374:run",
@@ -88,8 +94,8 @@
       "members": [
         "rust/src/main.rs:6-67:main",
         "scripts/e2e_acceptance.py:681-733:main",
-        "scripts/gate.py:268-315:main",
-        "scripts/parity_check.py:356-403:main",
+        "scripts/gate.py:259-306:main",
+        "scripts/parity_check.py:367-414:main",
         "scripts/self_check.py:108-314:main"
       ],
       "note": "脚本与内核共享形状（自检基线接受，非业务规则分叉）"
@@ -161,7 +167,15 @@
     "3614e9a013c0ff5a": {
       "members": [
         "rust/src/ast_engine.rs:380-428:record_call_metrics",
-        "rust/src/ast_engine.rs:761-802:group_producer_consumer"
+        "rust/src/ast_engine.rs:794-835:group_producer_consumer"
+      ]
+    },
+    "370e09e85087bfb9": {
+      "members": [
+        "scripts/gate.py:106-125:resolve_python",
+        "scripts/gate.py:132-148:changed_files",
+        "scripts/gate.py:191-196:_run",
+        "scripts/self_check.py:54-66:_find_dv_bin"
       ]
     },
     "39f1ebea39279987": {
@@ -170,10 +184,16 @@
         "rust/src/judge/mod.rs:186-257:validate"
       ]
     },
+    "3d6345bd2aad833d": {
+      "members": [
+        "rust/src/ast_engine.rs:716-759:pair_ast_metrics",
+        "rust/src/ast_engine.rs:761-792:group_ast_metrics"
+      ]
+    },
     "422fe80b7945f411": {
       "members": [
-        "scripts/parity_check.py:195-203:_norm_omitted",
-        "scripts/parity_check.py:206-213:_norm_extra_signal"
+        "scripts/parity_check.py:206-214:_norm_omitted",
+        "scripts/parity_check.py:217-224:_norm_extra_signal"
       ]
     },
     "4974a5406778a8e5": {
@@ -181,13 +201,6 @@
         "rust/src/algo/fieldset/literals.rs:337-414:literal_tokens",
         "rust/src/ast_engine.rs:115-123:unquote",
         "rust/src/profiles.rs:228-298:scan_py_signature"
-      ]
-    },
-    "4a4e048ed593ea2b": {
-      "members": [
-        "scripts/gate.py:137-138:_cargo_enabled",
-        "scripts/gate.py:231-238:run_full",
-        "scripts/parity_check.py:157-174:_resolve_rust_bin"
       ]
     },
     "4b942a184cafcb70": {
@@ -209,13 +222,6 @@
         "rust/src/settings.rs:209-242:validate_algo_param"
       ]
     },
-    "5c74cd99650024bd": {
-      "members": [
-        "rust/src/adapters/mod.rs:28-38:PRUNE_DIRS",
-        "scripts/parity_check.py:151-154:_rust_debug_bin",
-        "scripts/self_check.py:54-66:_find_dv_bin"
-      ]
-    },
     "5da2e05e13564189": {
       "members": [
         "rust/src/algo/overlap.rs:195-279:merge_cluster",
@@ -223,10 +229,19 @@
         "rust/src/scan.rs:189-220:write_candidates"
       ]
     },
+    "5ee1036022ada185": {
+      "members": [
+        "scripts/parity_check.py:113-125:_iter_python_candidates",
+        "scripts/parity_check.py:162-165:_rust_debug_bin",
+        "scripts/parity_check.py:168-185:_resolve_rust_bin",
+        "scripts/parity_check.py:260-356:_run_cell",
+        "scripts/parity_check.py:73-104:_probe_python_backends"
+      ]
+    },
     "5f23d6dea3c84a2a": {
       "members": [
-        "rust/src/algo/ast_shape.rs:272-322:run",
-        "rust/src/algo/fieldset/mod.rs:731-803:run",
+        "rust/src/algo/ast_shape.rs:250-300:run",
+        "rust/src/algo/fieldset/mod.rs:709-781:run",
         "rust/src/bench.rs:213-230:run_layer",
         "rust/src/scan.rs:222-266:write_layer_diagnostics"
       ]
@@ -253,13 +268,6 @@
         "rust/src/settings.rs:146-155:bundle_to_map",
         "rust/src/settings.rs:281-307:resolve_bundle_params",
         "rust/src/settings.rs:357-481:resolve_settings"
-      ]
-    },
-    "6e2d695af3509777": {
-      "members": [
-        "scripts/_repo.py:6-6:ROOT",
-        "scripts/parity_check.py:23-23:ROOT",
-        "scripts/self_check.py:32-32:ROOT"
       ]
     },
     "70c200507460cd4a": {
@@ -353,13 +361,6 @@
         "rust/src/algo/fieldset/mod.rs:388-496:cluster_complete_link"
       ]
     },
-    "93e51d327fee4de1": {
-      "members": [
-        "scripts/gate.py:92-99:_env",
-        "scripts/parity_check.py:249-345:_run_cell",
-        "scripts/parity_check.py:69-100:_probe_python_backends"
-      ]
-    },
     "95c389a1264f6341": {
       "members": [
         "rust/src/algo/fieldset/literals.rs:12-17:RE",
@@ -396,7 +397,7 @@
         "scripts/e2e_acceptance.py:162-164:write_file",
         "scripts/e2e_acceptance.py:191-199:load_candidates",
         "scripts/e2e_acceptance.py:202-220:check_review_and_bundles",
-        "scripts/parity_check.py:177-192:_load_candidates",
+        "scripts/parity_check.py:188-203:_load_candidates",
         "scripts/self_check.py:69-75:_read_baseline",
         "scripts/self_check.py:78-82:_write_json"
       ]
@@ -434,35 +435,28 @@
         "rust/src/ast_engine.rs:311-320:record_key_by_role"
       ]
     },
-    "b582ffcf0b550def": {
-      "members": [
-        "rust/src/cli/help.rs:12-157:subcommand_help_en",
-        "rust/src/cli/help.rs:159-304:subcommand_help_zh",
-        "rust/src/main.rs:6-67:main",
-        "rust/src/store.rs:153-210:git_diff_u0",
-        "scripts/e2e_acceptance.py:412-589:scenario_7_full_git_workflow",
-        "scripts/gate.py:141-157:changed_files"
-      ]
-    },
     "c0f53c389386226d": {
       "members": [
-        "rust/src/algo/ast_shape.rs:218-270:build_group",
-        "rust/src/algo/fieldset/mod.rs:601-729:enrich_group_with_ast",
+        "rust/src/algo/ast_shape.rs:218-248:build_group",
+        "rust/src/algo/fieldset/mod.rs:601-707:enrich_group_with_ast",
         "rust/src/algo/overlap.rs:281-359:summarize_signals",
         "rust/src/algo/samename.rs:12-62:run"
       ]
+    },
+    "c21e40f928f7e570": {
+      "members": [
+        "rust/src/layout.rs:21-32:safe_segment",
+        "rust/src/pathutil.rs:40-52:push_tail_components",
+        "rust/src/pathutil.rs:54-113:realpath_like",
+        "rust/src/store.rs:153-210:git_diff_u0"
+      ],
+      "note": "Linux rust-analyzer cfg variance: unrelated helpers sharing path separator literals"
     },
     "c2c16cb6f0d0408a": {
       "members": [
         "rust/src/adapters/scip_python.rs:14-14:INDEXER",
         "rust/src/adapters/scip_rust.rs:28-28:INDEXER",
         "rust/src/adapters/scip_typescript.rs:18-18:INDEXER"
-      ]
-    },
-    "c3c55e343fd0dc34": {
-      "members": [
-        "rust/src/ast_engine.rs:225-256:collect_decision",
-        "rust/src/ast_engine.rs:716-759:pair_ast_metrics"
       ]
     },
     "c947a4583865a4f6": {
@@ -519,13 +513,13 @@
         "scripts/e2e_acceptance.py:167-183:run_cmd"
       ]
     },
-    "e0b424ebe0c82836": {
+    "ddacaca7604cceb7": {
       "members": [
-        "rust/src/layout.rs:21-32:safe_segment",
-        "rust/src/pathutil.rs:40-52:push_tail_components",
-        "rust/src/pathutil.rs:54-113:realpath_like"
-      ],
-      "note": "Linux rust-analyzer cfg variance: unrelated helpers sharing path separator literals"
+        "rust/src/cli/help.rs:12-157:subcommand_help_en",
+        "rust/src/cli/help.rs:159-304:subcommand_help_zh",
+        "rust/src/main.rs:6-67:main",
+        "scripts/e2e_acceptance.py:412-589:scenario_7_full_git_workflow"
+      ]
     },
     "e1f4374c8213d629": {
       "members": [
@@ -570,11 +564,11 @@
     },
     "eb3dda78584b8c0a": {
       "members": [
-        "scripts/gate.py:208-228:run_fast",
-        "scripts/gate.py:241-265:run_deep",
-        "scripts/gate.py:268-315:main",
-        "scripts/parity_check.py:103-106:_all_ts_ready",
-        "scripts/parity_check.py:109-148:_resolve_python"
+        "scripts/gate.py:199-219:run_fast",
+        "scripts/gate.py:232-256:run_deep",
+        "scripts/gate.py:259-306:main",
+        "scripts/parity_check.py:107-110:_all_ts_ready",
+        "scripts/parity_check.py:128-159:_resolve_python"
       ]
     },
     "ebf30fbad31f3a1f": {
@@ -586,6 +580,12 @@
         "rust/src/judge/provider.rs:56-104:validate_endpoint"
       ]
     },
+    "f4ef6f3b3ea2c98b": {
+      "members": [
+        "scripts/gate.py:128-129:_cargo_enabled",
+        "scripts/gate.py:222-229:run_full"
+      ]
+    },
     "f639bfba7f7f718f": {
       "members": [
         "rust/src/cli/judge.rs:18-83:parse_judge_args",
@@ -595,7 +595,7 @@
     "f680c35126dde014": {
       "members": [
         "rust/src/diff.rs:62-80:algo_map",
-        "scripts/parity_check.py:216-246:_compare_candidates"
+        "scripts/parity_check.py:227-257:_compare_candidates"
       ]
     },
     "f75bb88184edf58a": {

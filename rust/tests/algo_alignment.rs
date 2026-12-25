@@ -1,7 +1,7 @@
 //! Seam 2 unit tests for Rust v7 algorithm alignment:
 //! `round4`, `fieldset`, `ast_shape`, `overlap`, and `dataset`.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs;
 use std::path::Path;
 
@@ -9,7 +9,7 @@ use divergence::algo::ast_shape::{self, AstShapeParams};
 use divergence::algo::fieldset::{self, FieldsetParams};
 use divergence::algo::overlap::{self, OverlapParams};
 use divergence::algo::{fmt_diff_num, round4, Group, GroupExtra, LayerSource};
-use divergence::ast_engine::{parse_functions, AstCache};
+use divergence::ast_engine::{group_ast_metrics, parse_functions, AstCache, AstFeat};
 use divergence::config::Config;
 use divergence::dataset::{Dataset, FileId, SourceCache, SymId, Unit, UnitId};
 use divergence::indexfile::{ScipDocument, ScipOccurrence};
@@ -919,5 +919,64 @@ fn dataset_skips_samename_occurrences_with_empty_ranges() {
         calc_entries,
         vec![(5, 9), (3, 6)],
         "empty-range occurrence must not poison later valid definition in same file"
+    );
+}
+
+#[test]
+fn group_ast_metrics_handles_small_groups_max_aggregation_and_dedup_cap() {
+    let make_feat = |syms: &[&str], nums: &[f64], skel: &[(&str, &str)]| AstFeat {
+        branches: 1,
+        compares: 1,
+        binops: 0,
+        cli_calls: 0,
+        stmt_count: 2,
+        has_rule_logic: true,
+        dec_syms: syms.iter().map(|s| (*s).to_string()).collect(),
+        dec_nums: nums.iter().map(|n| n.to_bits()).collect(),
+        dec_strs: BTreeSet::new(),
+        write_keys: BTreeSet::new(),
+        read_keys: BTreeSet::new(),
+        skel: skel
+            .iter()
+            .map(|(a, b)| ((*a).to_string(), (*b).to_string()))
+            .collect(),
+    };
+
+    // <2 feats -> default zero metrics
+    let empty = group_ast_metrics(&[]);
+    assert_eq!(empty.dec_shared, 0);
+    assert_eq!(empty.skel_sim, 0.0);
+    assert!(!empty.num_diff);
+    assert!(empty.diff_nums.is_empty());
+
+    let a = make_feat(&["ctx"], &[1.0, 2.0], &[("IF", "CMP"), ("CMP", "RET")]);
+    let single = group_ast_metrics(&[&a]);
+    assert_eq!(single.dec_shared, 0);
+    assert_eq!(single.skel_sim, 0.0);
+    assert!(!single.num_diff);
+    assert!(single.diff_nums.is_empty());
+
+    // 3 feats: max skel_sim comes from (a, b)=1.0, max dec_shared comes from (b, c)=3,
+    // diff_nums preserves pair iteration order with deduplication and caps at 6 items.
+    let b = make_feat(
+        &["ctx", "d1", "d2"],
+        &[3.0, 4.0],
+        &[("IF", "CMP"), ("CMP", "RET")],
+    );
+    let c = make_feat(
+        &["ctx", "d1", "d2"],
+        &[3.0, 5.0, 6.0, 7.0, 8.0],
+        &[("IF", "CMP")],
+    );
+    let agg = group_ast_metrics(&[&a, &b, &c]);
+    assert_eq!(agg.skel_sim, 1.0);
+    assert_eq!(agg.dec_shared, 3);
+    assert!(agg.num_diff);
+    assert_eq!(
+        agg.diff_nums,
+        vec!["1", "2", "3", "4", "5", "6"]
+            .into_iter()
+            .map(str::to_string)
+            .collect::<Vec<_>>()
     );
 }

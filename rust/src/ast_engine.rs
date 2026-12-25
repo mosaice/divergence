@@ -758,6 +758,39 @@ pub fn pair_ast_metrics(f1: &AstFeat, f2: &AstFeat) -> PairAstMetrics {
     }
 }
 
+/// 聚合组内全部成对成员的 AST 指标（最大骨架相似度、最大共享决策上下文、数值分歧与去重上限 6 项）。
+pub fn group_ast_metrics(feats: &[&AstFeat]) -> PairAstMetrics {
+    let mut best_sim = 0.0f64;
+    let mut best_dec = 0usize;
+    let mut num_diff = false;
+    let mut diff_nums: Vec<String> = Vec::new();
+    for i in 0..feats.len() {
+        for j in (i + 1)..feats.len() {
+            let m = pair_ast_metrics(feats[i], feats[j]);
+            if m.skel_sim > best_sim {
+                best_sim = m.skel_sim;
+            }
+            if m.dec_shared > best_dec {
+                best_dec = m.dec_shared;
+            }
+            if m.num_diff {
+                num_diff = true;
+                for item in m.diff_nums {
+                    if !diff_nums.contains(&item) && diff_nums.len() < 6 {
+                        diff_nums.push(item);
+                    }
+                }
+            }
+        }
+    }
+    PairAstMetrics {
+        dec_shared: best_dec,
+        skel_sim: best_sim,
+        num_diff,
+        diff_nums,
+    }
+}
+
 /// 组内是否存在明显的「写方 → 读方」生产者-消费者关系（严格反对称）。
 pub fn group_producer_consumer(feats: &[&AstFeat]) -> bool {
     let n = feats.len();
