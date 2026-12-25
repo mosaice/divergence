@@ -452,7 +452,9 @@ class GateTierTest(unittest.TestCase):
                 captured.append(cmd)
                 return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
 
-            with mock.patch.object(parity, "ROOT", fake_root), \
+            env_no_target = {k: v for k, v in os.environ.items() if k != "CARGO_TARGET_DIR"}
+            with mock.patch.dict(os.environ, env_no_target, clear=True), \
+                 mock.patch.object(parity, "ROOT", fake_root), \
                  mock.patch.object(parity.subprocess, "run", side_effect=fake_run):
                 chosen = parity._resolve_rust_bin(None)
             self.assertEqual(len(captured), 1)
@@ -476,7 +478,6 @@ class GateTierTest(unittest.TestCase):
 
         # 4) _rust_debug_bin honors CARGO_TARGET_DIR
         exe = "dv.exe" if os.name == "nt" else "dv"
-        env_no_target = {k: v for k, v in os.environ.items() if k != "CARGO_TARGET_DIR"}
         with mock.patch.dict(os.environ, env_no_target, clear=True):
             self.assertEqual(parity._rust_debug_bin(), parity.ROOT / "rust" / "target" / "debug" / exe)
         with mock.patch.dict(os.environ, dict(env_no_target, CARGO_TARGET_DIR="/custom/target"), clear=True):
