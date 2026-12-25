@@ -9,7 +9,7 @@ use divergence::algo::ast_shape::{self, AstShapeParams};
 use divergence::algo::fieldset::{self, FieldsetParams};
 use divergence::algo::overlap::{self, OverlapParams};
 use divergence::algo::{fmt_diff_num, round4, Group, GroupExtra, LayerSource};
-use divergence::ast_engine::AstCache;
+use divergence::ast_engine::{parse_functions, AstCache};
 use divergence::config::Config;
 use divergence::dataset::{Dataset, FileId, SourceCache, SymId, Unit, UnitId};
 use divergence::indexfile::{ScipDocument, ScipOccurrence};
@@ -682,6 +682,166 @@ fn overlap_norm_score_position_and_deterministic_cluster_ordering() {
         ]
     );
     assert_eq!(r1[0].members, r2[0].members);
+}
+
+#[test]
+#[allow(clippy::approx_constant)]
+fn fmt_diff_num_canonical_boundaries() {
+    let cases: &[(f64, &str)] = &[
+        (0.0, "0"),
+        (-0.0, "0"),
+        (1e-6, "0.000001"),
+        (1e-5, "0.00001"),
+        (2.5e-5, "0.000025"),
+        (0.000_123_456, "0.000123"),
+        (3.141_592_65, "3.141593"),
+        (123.456_789, "123.456789"),
+        (1234.5678, "1234.5678"),
+        (1_000_000.0, "1000000"),
+        (1_234_567.0, "1234567"),
+        (1e-7, "1e-07"),
+        (1e16, "1e+16"),
+    ];
+    for &(input, expected) in cases {
+        assert_eq!(fmt_diff_num(input), expected, "fmt_diff_num({input:?})");
+    }
+}
+
+#[test]
+fn ast_decision_strings_count_unicode_chars_not_bytes() {
+    let single_cjk =
+        "export function check(x: string) {\n  if (x === \"是\") return 1;\n  return 0;\n}\n";
+    let parsed_single = parse_functions("cjk1.ts", single_cjk.as_bytes());
+    assert_eq!(parsed_single.len(), 1);
+    assert!(
+        parsed_single[0].feat.dec_strs.is_empty(),
+        "single CJK char must be excluded by char count >= 2, got: {:?}",
+        parsed_single[0].feat.dec_strs
+    );
+
+    let two_cjk =
+        "export function check(x: string) {\n  if (x === \"是的\") return 1;\n  return 0;\n}\n";
+    let parsed_two = parse_functions("cjk2.ts", two_cjk.as_bytes());
+    assert_eq!(parsed_two.len(), 1);
+    assert!(
+        parsed_two[0].feat.dec_strs.contains("是的"),
+        "two-char CJK string must be included in dec_strs"
+    );
+}
+
+#[test]
+fn extract_function_non_overlap_ranks_by_span_distance() {
+    // Function `x` at lines 5..=6 (0 binops) vs lines 14..=40 (1 binop).
+    // Query span 10..=12: both satisfy |start - 10| <= 5 (5 and 4),
+    // and span distance |5-10|+|6-12| = 11 < |14-10|+|40-12| = 32, so lines 5..=6 must win.
+    let mut lines = vec![String::new(); 40];
+    lines[4] = "def x(a):".to_string(); // line 5
+    lines[5] = "    return a".to_string(); // line 6 (0 binops)
+    lines[13] = "def x(a):".to_string(); // line 14
+    lines[14] = "    v = a + 1".to_string(); // line 15 (1 binop)
+    for line in lines.iter_mut().take(39).skip(15) {
+        *line = "    pass".to_string();
+    }
+    lines[39] = "    return v".to_string(); // line 40
+    let src = format!("{}\n", lines.join("\n"));
+
+    let cache = AstCache::new();
+    let feat = cache
+        .extract_function("span_tie.py", src.as_bytes(), 10, 12, "x")
+        .expect("should match non-overlapping function within 5 lines");
+    assert_eq!(
+        feat.binops, 0,
+        "non-overlap tie-break must rank by |s-s1|+|e-e1| (5..=6 dist 11 < 14..=40 dist 32)"
+    );
+}
+
+#[test]
+fn overlap_diff_numbers_follows_cluster_size_order_and_caps_at_six() {
+    let g_fs_2 = make_group(
+        "fieldset",
+        7,
+        &["a.py:1-2:f", "b.py:1-2:f"],
+        0.7,
+        "fields:x",
+        GroupExtra {
+            numeric_diff: Some(true),
+            diff_numbers: vec!["5".to_string()],
+            ..Default::default()
+        },
+    );
+    let g_ast_3 = make_group(
+        "ast_shape",
+        1,
+        &["a.py:1-2:f", "b.py:1-2:f", "c.py:1-2:f"],
+        0.8,
+        "ast_skel:0.80;shingles:10",
+        GroupExtra {
+            numeric_diff: Some(true),
+            diff_numbers: vec!["7".to_string()],
+            ..Default::default()
+        },
+    );
+    let c1 = overlap::run(
+        vec![g_ast_3.clone(), g_fs_2.clone()],
+        &OverlapParams::default(),
+    );
+    let c2 = overlap::run(vec![g_fs_2, g_ast_3], &OverlapParams::default());
+    assert_eq!(c1.len(), 1);
+    assert_eq!(c2.len(), 1);
+    assert_eq!(
+        c1[0].extra.diff_numbers,
+        vec!["5".to_string(), "7".to_string()]
+    );
+    assert_eq!(
+        c2[0].extra.diff_numbers,
+        vec!["5".to_string(), "7".to_string()]
+    );
+
+    // When merged diff_numbers exceed 6 items, deduplicate and keep first 6 in cluster-size order.
+    let g_small = make_group(
+        "fieldset",
+        7,
+        &["a.py:1-2:f", "b.py:1-2:f"],
+        0.7,
+        "fields:x",
+        GroupExtra {
+            numeric_diff: Some(true),
+            diff_numbers: vec![
+                "1".to_string(),
+                "2".to_string(),
+                "3".to_string(),
+                "4".to_string(),
+            ],
+            ..Default::default()
+        },
+    );
+    let g_large = make_group(
+        "ast_shape",
+        1,
+        &["a.py:1-2:f", "b.py:1-2:f", "c.py:1-2:f"],
+        0.8,
+        "ast_skel:0.80;shingles:10",
+        GroupExtra {
+            numeric_diff: Some(true),
+            diff_numbers: vec![
+                "3".to_string(),
+                "5".to_string(),
+                "6".to_string(),
+                "7".to_string(),
+                "8".to_string(),
+            ],
+            ..Default::default()
+        },
+    );
+    let capped = overlap::run(vec![g_large, g_small], &OverlapParams::default());
+    assert_eq!(capped.len(), 1);
+    assert_eq!(
+        capped[0].extra.diff_numbers,
+        vec!["1", "2", "3", "4", "5", "6"]
+            .into_iter()
+            .map(str::to_string)
+            .collect::<Vec<_>>()
+    );
 }
 
 #[test]

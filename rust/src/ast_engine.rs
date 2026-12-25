@@ -242,7 +242,7 @@ fn collect_decision(expr: Node<'_>, data: &[u8], feat: &mut AstFeat) {
             }
         } else if ir.ts_str_nodes.contains(kind) {
             if let Some(val) = str_literal(cur, data) {
-                if val.trim().len() >= 2 {
+                if val.trim().chars().count() >= 2 {
                     feat.dec_strs.insert(val);
                 }
             }
@@ -683,10 +683,10 @@ impl AstCache {
             if f.name != short {
                 continue;
             }
-            let dist = (f.start as i64 - start1 as i64).abs();
-            if dist > 5 {
+            if (f.start as i64 - start1 as i64).abs() > 5 {
                 continue;
             }
+            let dist = (f.start as i64 - start1 as i64).abs() + (f.end as i64 - end1 as i64).abs();
             let replace = match best_near {
                 None => true,
                 Some((d, st, _)) => (dist, f.start) < (d, st),
