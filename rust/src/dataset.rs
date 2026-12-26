@@ -435,7 +435,7 @@ fn collect_direct_call_edges(
 }
 
 impl Dataset {
-    /// 流式读取一个或多个 `.scip` / `.json` 索引构建数据集（含已分析单元间的直接调用边，供 `samename` + `fieldset` + `ast_shape` 共用）。
+    /// 流式读取一个或多个 `.scip` 索引构建数据集（含已分析单元间的直接调用边，供 `samename` + `fieldset` + `ast_shape` 共用）。
     pub fn build(index_paths: &[PathBuf], repo: &Path, cfg: &Config) -> Result<Self, IndexError> {
         let mut b = DatasetBuilder::new();
         for idx_path in index_paths {

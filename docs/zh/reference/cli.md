@@ -127,7 +127,7 @@ ledger.feedback_path: (default)
 ```console
 $ dv layers
 [layer] samename@1 (1d07ec402b1f) — 同名顶层定义（跨文件）
-[layer] fieldset@8 (18eb602d3073) — 同字段 + 字面量 + AST 规则门控 + SCIP 继承软信号
+[layer] fieldset@8 (18eb602d3073) — 同字段 + 字面量 + AST 规则门控 + SCIP 继承/调用软信号
 [layer] ast_shape@1 (bb754b11edff) — 归一化 AST 2-gram 结构骨架（opt-in，抗全改名）
 [merge] overlap@8 (13f69faeb26c) — cluster 级 complete-link 跨层合并（Jaccard）
 ```

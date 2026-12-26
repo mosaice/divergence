@@ -72,9 +72,9 @@ Rust 主干与 Python 验证台在以下确定性语义上严格等价（由 `fi
 - **数值舍入与差异**：`round4` 采用十进制精确半偶舍入（ties-to-even）；`diff_nums` 统一格式化并按字典序排序。
 - **`samename@1`**：过滤空行号区间（empty-range）的符号出现。
 - **`fieldset@8`**：统一 `short_name`、`feat_name` 平局顺序、解耦 `best_dec`、跨配对字典序 `diff_nums`，并新增 `v8` 信号与 AST 规则：
-  - **`h3_perf`**：`for_each_call_document` / `peek_doc_relative_path` 仅流式读取 `relative_path` 与 `occurrences`（跳过 `symbols` 与非匹配文件）以构建 `call_edges`；`overlap@8` 在 `min_overlap > 0.0` 时使用基于 `MemberKey` 的倒排索引避免全量两两扫描。
-  - **`h1a_strict`**：当 `fieldset` 分组无共享符号且仅共享单一字面量（`syms.is_empty() && lits.len() == 1`）时标记 `single_lit_only = true`。
-  - **`h2a_soft2`**：当组内单向 SCIP 直接调用边覆盖至少一半成员对（`unidir_pairs > 0 && unidir_pairs * 2 >= total_pairs`）时标记 `direct_call = true`。
+  - **`h3_perf`**：仅指 `overlap@8` 在 `cross_layer_overlap_min > 0.0` 时使用基于 `MemberKey` 的倒排索引构建跨层边（`<= 0.0` 回退全对枚举），排序结果与全对算法逐位等价。
+  - **`h1a_strict`**：第二趟 `.scip` `call_edges` 提取（Rust `for_each_call_document` / `peek_doc_relative_path`；Python `fieldset/core.py` 第二趟 `iter_docs()`）+ 严格单向调用边（XOR）覆盖至少一半成员对（`unidir_pairs > 0 && unidir_pairs * 2 >= total_pairs`）时标记 `direct_call = true`；在 `overlap@8` 中关闭 `effective_num_diff` 并对 `rank_strength` 罚 `-0.14`。
+  - **`h2a_soft2`**：`fieldset@8` 在分组无共享符号且仅共享单一字面量（`syms.is_empty() && lits.len() == 1`）时标记 `single_lit_only = true`；在 `overlap@8` 中触发 `demote_single_lit`（若为多来源或满足 `ast_skel_sim >= 0.65 && ast_dec_shared >= 2` 则豁免），关闭 `effective_num_diff` 并对 `rank_strength` 罚 `-0.14`。
   - **`h1b`**：`record_destructuring_keys` 采集 Rust `struct_pattern`（`field_pattern`）与 JS/TS `object_pattern`（`shorthand_property_identifier_pattern`、`object_assignment_pattern`、`pair_pattern`）中的解构读键。
   - **`h1c_guard`**：`match_arm` 模式对 guard 条件调用 `collect_decision`，并对模式本身调用 `collect_decision_literals`（跳过 guard 子树）；决策字面量采集允许 Rust 字节串（`b"..."`），容器/调用键提取仍保持严格禁用。
 - **`ast_shape@1`**：保留 `top` 截断边集、全高频时触发稀有 shingle 回退、证据串附 `;shingles:` 标记。

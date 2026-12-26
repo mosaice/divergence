@@ -498,8 +498,8 @@ pub fn describe_layers_lang(lang: Lang) -> Vec<LayerInfo> {
             name: "fieldset",
             version: 8,
             title: lang.pick(
-                "Shared fields + literals + AST rule gate + SCIP inheritance signal",
-                "同字段 + 字面量 + AST 规则门控 + SCIP 继承软信号",
+                "Shared fields + literals + AST rule gate + SCIP inheritance/call signals",
+                "同字段 + 字面量 + AST 规则门控 + SCIP 继承/调用软信号",
             ),
             impl_sha: algo_impl_sha("fieldset").unwrap_or_default(),
             params: default_layer_params("fieldset"),

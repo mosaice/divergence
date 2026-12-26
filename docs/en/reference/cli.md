@@ -127,7 +127,7 @@ List registered layer and merge algorithms with their versions and implementatio
 ```console
 $ dv --lang en layers
 [layer] samename@1 (1d07ec402b1f) — Same top-level definition name across files
-[layer] fieldset@8 (18eb602d3073) — Shared fields + literals + AST rule gate + SCIP inheritance signal
+[layer] fieldset@8 (18eb602d3073) — Shared fields + literals + AST rule gate + SCIP inheritance/call signals
 [layer] ast_shape@1 (bb754b11edff) — Normalized AST 2-gram skeleton (opt-in, rename-resistant)
 [merge] overlap@8 (13f69faeb26c) — Cluster-level complete-link cross-layer merge (Jaccard)
 ```

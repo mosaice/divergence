@@ -996,6 +996,36 @@
           ]
         }
       ]
+    },
+    {
+      "id": "rs_match_arm_bare_guard",
+      "path": "rs_match_bare_guard.rs",
+      "source": "pub fn check_flag(code: i32, flag: bool) -> i32 {\n    match code {\n        1 if flag => 10,\n        _ => 0,\n    }\n}\n",
+      "notes": "v8 (h1c_guard) bare-identifier guard: isolates match_arm guard handling from binary_expression; extracts flag & code into dec_syms and 1.0 into dec_nums.",
+      "expected": [
+        {
+          "name": "check_flag",
+          "start": 1,
+          "end": 6,
+          "branches": 1,
+          "compares": 0,
+          "binops": 0,
+          "cli_calls": 0,
+          "stmt_count": 1,
+          "has_rule_logic": true,
+          "dec_syms": ["code", "flag"],
+          "dec_nums": [1.0],
+          "dec_strs": [],
+          "write_keys": [],
+          "read_keys": [],
+          "skel": [
+            ["FN", "ID"],
+            ["FN", "SWITCH"],
+            ["SWITCH", "ID"],
+            ["SWITCH", "NUM"]
+          ]
+        }
+      ]
     }
   ],
   "extract_function": [
