@@ -21,17 +21,17 @@ class RegistryTest(unittest.TestCase):
         rows = algorithms.describe("layer") + algorithms.describe("merge")
         names_ = {(r["name"], r["version"]) for r in rows}
         # 只注册当前（最新）版本，不保留旧版本实现
-        self.assertEqual(names_, {("samename", 1), ("fieldset", 7),
+        self.assertEqual(names_, {("samename", 1), ("fieldset", 8),
                                   ("ast_shape", 1), ("name_sim", 2),
-                                  ("overlap", 7)})
+                                  ("overlap", 8)})
         for r in rows:
             self.assertEqual(len(r["impl_sha"]), 12)
             self.assertTrue(r["title"])
             self.assertIsInstance(r["params"], dict)
         # 每个参数声明都是 Spec
-        for kind, name, version in (("layer", "samename", 1), ("layer", "fieldset", 7),
+        for kind, name, version in (("layer", "samename", 1), ("layer", "fieldset", 8),
                                     ("layer", "ast_shape", 1), ("layer", "name_sim", 2),
-                                    ("merge", "overlap", 7)):
+                                    ("merge", "overlap", 8)):
             algo = algorithms.get(kind, name, version)
             for key, spec in algo.PARAMS.items():
                 self.assertIsInstance(spec, Spec, "%s.%s" % (name, key))
@@ -59,7 +59,7 @@ class RegistryTest(unittest.TestCase):
         res = algorithms.resolve_layer({"name": "fieldset", "params": {"top": 5}})
         self.assertEqual(res.params["top"], 5)
         self.assertEqual(res.params["min_shared"], 2)
-        self.assertEqual(res.label, "fieldset@7")       # 名字省略 → 当前版本
+        self.assertEqual(res.label, "fieldset@8")       # 名字省略 → 当前版本
         with self.assertRaises(algorithms.AlgorithmError):
             algorithms.resolve_layer({"name": "fieldset", "version": 1})
         self.assertEqual(len(res.meta()["impl_sha"]), 12)
@@ -67,11 +67,11 @@ class RegistryTest(unittest.TestCase):
     def test_only_latest_versions_registered(self):
         # 行为版本仍记录在注册项里，但旧实现不注册、不兼容
         self.assertEqual(algorithms.get("layer", "samename").VERSION, 1)
-        self.assertEqual(algorithms.get("layer", "fieldset").VERSION, 7)
+        self.assertEqual(algorithms.get("layer", "fieldset").VERSION, 8)
         self.assertEqual(algorithms.get("layer", "ast_shape").VERSION, 1)
-        self.assertEqual(algorithms.get("merge", "overlap").VERSION, 7)
+        self.assertEqual(algorithms.get("merge", "overlap").VERSION, 8)
         with self.assertRaises(algorithms.AlgorithmError):
-            algorithms.get("merge", "overlap", 6)
+            algorithms.get("merge", "overlap", 7)
 
 
 class ContractTest(unittest.TestCase):
@@ -321,11 +321,11 @@ class FieldsetV5Test(unittest.TestCase):
         p = {"min_shared": 2, "max_df": 0.0002, "max_df_abs": 500,
              "df_floor": 8, "top": 2000, "max_group": 30, "ast_gate": True}
         p.update(params)
-        from divergence.algorithms.fieldset import v7 as v7mod
-        specs = v7mod.FieldsetV7.PARAMS
+        from divergence.algorithms.fieldset import v8 as v8mod
+        specs = v8mod.FieldsetV8.PARAMS
         resolved = {k: spec.check(p[k], k) for k, spec in specs.items()}
-        out = v7mod.FieldsetV7().run(data, resolved)
-        return contract.normalize_groups(out["groups"], where="fieldset@7"), out
+        out = v8mod.FieldsetV8().run(data, resolved)
+        return contract.normalize_groups(out["groups"], where="fieldset@8"), out
 
     def test_single_field_plus_literal_becomes_candidate(self):
         a = "if (k === \"CN\") return 0.13;"
@@ -508,6 +508,92 @@ class FieldsetV5Test(unittest.TestCase):
         with mock.patch.object(fieldset_core, "COMMON_LITERALS", frozenset()):
             self.assertEqual(fieldset_core.literal_tokens(["return -0.0;"]), {"num:0"})
 
+    def test_h1a_strict_direct_call_unidirectional_mutual_and_three_member_majority(self):
+        # Unit-level has_direct_call boundary checks
+        # 2-member: unidirectional -> True; mutual recursion -> False; none -> False
+        self.assertTrue(fieldset_core.has_direct_call({(0, 1)}, [0, 1]))
+        self.assertFalse(fieldset_core.has_direct_call({(0, 1), (1, 0)}, [0, 1]))
+        self.assertFalse(fieldset_core.has_direct_call(set(), [0, 1]))
+        # 3-member (total_pairs=3): 1/3 unidir -> False; 2/3 unidir -> True; 2 mutual + 1 unidir -> False
+        self.assertFalse(fieldset_core.has_direct_call({(0, 1)}, [0, 1, 2]))
+        self.assertTrue(fieldset_core.has_direct_call({(0, 1), (1, 2)}, [0, 1, 2]))
+        self.assertFalse(
+            fieldset_core.has_direct_call({(0, 1), (1, 0), (1, 2)}, [0, 1, 2])
+        )
+
+        # End-to-end Pass-2 call_edges extraction + extra["direct_call"] omission when False
+        sym_caller = _syn_sym("src/a.ts", "caller")
+        sym_callee = _syn_sym("src/b.ts", "callee")
+        sym_ma = _syn_sym("src/a.ts", "mutualA")
+        sym_mb = _syn_sym("src/b.ts", "mutualB")
+        sym_f1 = _syn_feat("f1")
+        sym_f2 = _syn_feat("f2")
+        sym_g1 = _syn_feat("g1")
+        sym_g2 = _syn_feat("g2")
+        docs = [
+            {
+                "relative_path": "src/a.ts",
+                "occurrences": [
+                    {"symbol": sym_f1, "symbol_roles": 1, "range": [0, 0, 0, 2]},
+                    {"symbol": sym_f2, "symbol_roles": 1, "range": [0, 0, 0, 2]},
+                    {"symbol": sym_g1, "symbol_roles": 1, "range": [0, 0, 0, 2]},
+                    {"symbol": sym_g2, "symbol_roles": 1, "range": [0, 0, 0, 2]},
+                    {"symbol": sym_caller, "symbol_roles": 1, "range": [1, 0, 1, 6],
+                     "enclosing_range": [1, 0, 5, 1]},
+                    {"symbol": sym_f1, "symbol_roles": 0, "range": [2, 4, 2, 6]},
+                    {"symbol": sym_f2, "symbol_roles": 0, "range": [3, 4, 3, 6]},
+                    {"symbol": sym_callee, "symbol_roles": 0, "range": [4, 4, 4, 10]},
+                    {"symbol": sym_ma, "symbol_roles": 1, "range": [7, 0, 7, 7],
+                     "enclosing_range": [7, 0, 11, 1]},
+                    {"symbol": sym_g1, "symbol_roles": 0, "range": [8, 4, 8, 6]},
+                    {"symbol": sym_g2, "symbol_roles": 0, "range": [9, 4, 9, 6]},
+                    {"symbol": sym_mb, "symbol_roles": 0, "range": [10, 4, 10, 11]},
+                ],
+            },
+            {
+                "relative_path": "src/b.ts",
+                "occurrences": [
+                    {"symbol": sym_callee, "symbol_roles": 1, "range": [1, 0, 1, 6],
+                     "enclosing_range": [1, 0, 4, 1]},
+                    {"symbol": sym_f1, "symbol_roles": 0, "range": [2, 4, 2, 6]},
+                    {"symbol": sym_f2, "symbol_roles": 0, "range": [3, 4, 3, 6]},
+                    {"symbol": sym_mb, "symbol_roles": 1, "range": [7, 0, 7, 7],
+                     "enclosing_range": [7, 0, 11, 1]},
+                    {"symbol": sym_g1, "symbol_roles": 0, "range": [8, 4, 8, 6]},
+                    {"symbol": sym_g2, "symbol_roles": 0, "range": [9, 4, 9, 6]},
+                    {"symbol": sym_ma, "symbol_roles": 0, "range": [10, 4, 10, 11]},
+                ],
+            },
+            _syn_doc("src/c.ts", [("other", [], 0, 2)]),
+        ]
+        groups, _ = self._run(_syn_dataset(docs))
+        by_first = {g["members"][0].rsplit(":", 1)[-1]: g for g in groups}
+        self.assertEqual(set(by_first), {"caller", "mutualA"})
+        self.assertIs(by_first["caller"]["extra"].get("direct_call"), True)
+        self.assertNotIn("direct_call", by_first["mutualA"]["extra"])
+
+    def test_h2a_soft2_single_lit_only_flag_and_omission(self):
+        # Single shared literal + literal_diff -> single_lit_only=True; two shared literals -> omitted
+        docs = [
+            _syn_doc("src/a.ts", [("oneA", [], 0, 2)]),
+            _syn_doc("src/b.ts", [("oneB", [], 0, 2)]),
+            _syn_doc("src/c.ts", [("twoA", [], 0, 2)]),
+            _syn_doc("src/d.ts", [("twoB", [], 0, 2)]),
+            _syn_doc("src/e.ts", [("other", [], 0, 2)]),
+        ]
+        sources = {
+            "src/a.ts": ['return "shared_tok", 101;'],
+            "src/b.ts": ['return "shared_tok", 202;'],
+            "src/c.ts": ['return "pair_tok1", "pair_tok2";'],
+            "src/d.ts": ['return "pair_tok1", "pair_tok2";'],
+            "src/e.ts": [],
+        }
+        groups, _ = self._run(_syn_dataset(docs, sources))
+        by_first = {g["members"][0].rsplit(":", 1)[-1]: g for g in groups}
+        self.assertEqual(set(by_first), {"oneA", "twoA"})
+        self.assertIs(by_first["oneA"]["extra"].get("single_lit_only"), True)
+        self.assertNotIn("single_lit_only", by_first["twoA"]["extra"])
+
 
 class MergeV2Test(unittest.TestCase):
     def _v2(self, groups, **params):
@@ -529,9 +615,9 @@ class MergeV2Test(unittest.TestCase):
         self.assertNotIn("成员并集截断", cand["evidence"])
         self.assertNotIn("省略:", cand["evidence"])
 
-    def test_overlap_v7_presort_sources_layers_and_sorted_union_members(self):
+    def test_overlap_v8_presort_sources_layers_and_sorted_union_members(self):
         # 1) Pre-sorting items makes tied complete-link clustering invariant to input order
-        g1 = {"source": {"name": "fieldset", "version": 7},
+        g1 = {"source": {"name": "fieldset", "version": 8},
               "group": {"members": ["src/a.ts:1-2:a", "src/b.ts:1-2:b"], "score": 0.7, "evidence": "fields:x"}}
         g2 = {"source": {"name": "samename", "version": 1},
               "group": {"members": ["src/b.ts:1-2:b", "src/c.ts:1-2:c"], "score": 0.7, "evidence": "name:f"}}
@@ -546,7 +632,7 @@ class MergeV2Test(unittest.TestCase):
         small_sn = {"source": {"name": "samename", "version": 1},
                     "group": {"members": ["src/b.ts:1-2:f", "src/c.ts:1-2:f"],
                               "score": 0.9, "evidence": "name:f"}}
-        big_fs = {"source": {"name": "fieldset", "version": 7},
+        big_fs = {"source": {"name": "fieldset", "version": 8},
                   "group": {"members": ["src/a.ts:1-2:f", "src/b.ts:1-2:f", "src/c.ts:1-2:f"],
                             "score": 0.6, "evidence": "fields:x,y"}}
         out, _ = self._v2([big_fs, small_sn])
@@ -557,11 +643,11 @@ class MergeV2Test(unittest.TestCase):
         self.assertEqual(cand["members"],
                          ["src/a.ts:1-2:f", "src/b.ts:1-2:f", "src/c.ts:1-2:f"])
 
-    def test_overlap_v7_diff_numbers_uses_cluster_order_and_evidence_tie_break(self):
+    def test_overlap_v8_diff_numbers_uses_cluster_order_and_evidence_tie_break(self):
         # 2-member fieldset (["5"]) + 3-member ast_shape (["7"]) -> cluster order is fieldset then ast_shape,
         # whereas alphabetical sources order is ast_shape then fieldset. diff_numbers must follow cluster order.
         fs_small = {
-            "source": {"name": "fieldset", "version": 7},
+            "source": {"name": "fieldset", "version": 8},
             "group": {
                 "members": ["src/a.ts:1-2:f", "src/b.ts:1-2:f"],
                 "score": 0.7,
@@ -585,17 +671,152 @@ class MergeV2Test(unittest.TestCase):
 
         # Pre-sort tie-break by evidence keeps output invariant when source, score, and members tie
         ev_a = {
-            "source": {"name": "fieldset", "version": 7},
+            "source": {"name": "fieldset", "version": 8},
             "group": {"members": ["src/a.ts:1-2:f", "src/b.ts:1-2:f"], "score": 0.7, "evidence": "fields:a"},
         }
         ev_b = {
-            "source": {"name": "fieldset", "version": 7},
+            "source": {"name": "fieldset", "version": 8},
             "group": {"members": ["src/a.ts:1-2:f", "src/b.ts:1-2:f"], "score": 0.7, "evidence": "fields:b"},
         }
         out_ab = self._v2([ev_a, ev_b])[0]["candidates"]
         out_ba = self._v2([ev_b, ev_a])[0]["candidates"]
         self.assertEqual(out_ab, out_ba)
         self.assertEqual(out_ab[0]["evidence"], "fieldset:fields:a")
+
+    def test_overlap_v8_h3_perf_inverted_postings_parity_and_zero_threshold(self):
+        groups = [
+            {"source": {"name": "samename", "version": 1},
+             "group": {"members": ["a.py:1-5:f", "b.py:1-5:f"], "score": 1.0,
+                       "evidence": "name:f;files:2"}},
+            {"source": {"name": "fieldset", "version": 8},
+             "group": {"members": ["a.py:1-5:f", "b.py:1-5:f", "c.py:1-5:g"], "score": 0.82,
+                       "evidence": "fields:x,y",
+                       "extra": {"numeric_diff": True, "diff_numbers": ["10", "20"]}}},
+            {"source": {"name": "ast_shape", "version": 1},
+             "group": {"members": ["b.py:1-5:f", "c.py:1-5:g"], "score": 0.91,
+                       "evidence": "ast_skel:0.91;shingles:12"}},
+            {"source": {"name": "fieldset", "version": 8},
+             "group": {"members": ["d.py:1-5:h", "e.py:1-5:i"], "score": 0.75,
+                       "evidence": "fields:z"}},
+        ]
+        # min_overlap > 0 uses inverted postings; disjoint d/e group must remain separate
+        for thr in (0.5, 0.3):
+            out, _ = self._v2(groups, cross_layer_overlap_min=thr)
+            cands = contract.validate_candidates(out["candidates"])
+            self.assertTrue(any("d.py:1-5:h" in c["members"] and len(c["members"]) == 2 for c in cands))
+            # Order invariance under reversed input
+            out_rev, _ = self._v2(list(reversed(groups)), cross_layer_overlap_min=thr)
+            self.assertEqual(out["candidates"], out_rev["candidates"])
+
+        # min_overlap == 0.0 falls back to brute-force and merges cross-layer disjoint groups
+        disjoint = [
+            {"source": {"name": "samename", "version": 1},
+             "group": {"members": ["a.py:1-5:f", "b.py:1-5:f"], "score": 0.9, "evidence": "name:f"}},
+            {"source": {"name": "fieldset", "version": 8},
+             "group": {"members": ["c.py:1-5:g", "d.py:1-5:h"], "score": 0.8, "evidence": "fields:x"}},
+        ]
+        out_zero, _ = self._v2(disjoint, cross_layer_overlap_min=0.0)
+        self.assertEqual(len(out_zero["candidates"]), 1)
+        self.assertEqual(out_zero["candidates"][0]["size"], 4)
+        out_pos, _ = self._v2(disjoint, cross_layer_overlap_min=0.01)
+        self.assertEqual(len(out_pos["candidates"]), 2)
+
+    def test_overlap_v8_h1a_strict_and_h2a_soft2_ranking_and_exemptions(self):
+        # 1) h1a_strict: direct_call demotes -0.14 and disables effective_num_diff (+0.08)
+        caller_callee = {
+            "source": {"name": "fieldset", "version": 8},
+            "group": {
+                "members": ["a.rs:1-10:caller", "b.rs:1-10:callee"],
+                "score": 0.92,
+                "evidence": "fields:x,y",
+                "extra": {"numeric_diff": True, "direct_call": True},
+            },
+        }
+        parallel_rule = {
+            "source": {"name": "fieldset", "version": 8},
+            "group": {
+                "members": ["c.rs:1-10:r1", "d.rs:1-10:r2"],
+                "score": 0.80,
+                "evidence": "fields:x,y",
+                "extra": {"numeric_diff": True},
+            },
+        }
+        cands = self._v2([caller_callee, parallel_rule])[0]["candidates"]
+        self.assertEqual(cands[0]["members"][0], "c.rs:1-10:r1")
+        self.assertNotIn("direct_call", cands[0]["extra"])
+        self.assertIs(cands[1]["extra"].get("direct_call"), True)
+        # 0.92 - 0.14 = 0.78 (no +0.08), while parallel is 0.80 + 0.08 = 0.88
+        self.assertEqual(cands[0]["extra"]["rank_strength"], 0.88)
+        self.assertEqual(cands[1]["extra"]["rank_strength"], 0.78)
+
+        # 2) h2a_soft2: uncorroborated single_lit_only demoted (-0.14 & no +0.08);
+        #    corroborated (ast_skel_sim >= 0.65 & ast_dec_shared >= 2) exempted;
+        #    boundary negative (0.64 / 1) still demoted; multi-layer exempted.
+        uncorr = {
+            "source": {"name": "fieldset", "version": 8},
+            "group": {
+                "members": ["a.rs:1-10:f1", "b.rs:1-10:f2"],
+                "score": 0.90,
+                "evidence": "literals:str:only_one",
+                "extra": {"numeric_diff": True, "single_lit_only": True,
+                          "ast_skel_sim": 0.64, "ast_dec_shared": 2},
+            },
+        }
+        corr = {
+            "source": {"name": "fieldset", "version": 8},
+            "group": {
+                "members": ["c.rs:1-10:g1", "d.rs:1-10:g2"],
+                "score": 0.85,
+                "evidence": "literals:str:only_one_good",
+                "extra": {"numeric_diff": True, "single_lit_only": True,
+                          "ast_skel_sim": 0.65, "ast_dec_shared": 2},
+            },
+        }
+        uncorr_dec = {
+            "source": {"name": "fieldset", "version": 8},
+            "group": {
+                "members": ["x.rs:1-10:h1", "y.rs:1-10:h2"],
+                "score": 0.90,
+                "evidence": "literals:str:only_one_low_dec",
+                "extra": {"numeric_diff": True, "single_lit_only": True,
+                          "ast_skel_sim": 0.70, "ast_dec_shared": 1},
+            },
+        }
+        cands_h2a = self._v2([uncorr, uncorr_dec, corr])[0]["candidates"]
+        self.assertEqual(cands_h2a[0]["members"][0], "c.rs:1-10:g1")
+        self.assertIs(cands_h2a[0]["extra"].get("single_lit_only"), True)
+        self.assertIs(cands_h2a[1]["extra"].get("single_lit_only"), True)
+        self.assertIs(cands_h2a[2]["extra"].get("single_lit_only"), True)
+        # corr: 0.85 + 0.08 + 0.065 = 0.995;
+        # uncorr_dec (ast_dec_shared=1 < 2): 0.90 + 0.07 - 0.14 = 0.83;
+        # uncorr (ast_skel_sim=0.64 < 0.65): 0.90 + 0.064 - 0.14 = 0.824
+        self.assertEqual(cands_h2a[0]["extra"]["rank_strength"], 0.995)
+        self.assertEqual(cands_h2a[1]["extra"]["rank_strength"], 0.83)
+        self.assertEqual(cands_h2a[2]["extra"]["rank_strength"], 0.824)
+
+        # Multi-layer exemption: single_lit_only fieldset merged with samename is NOT demoted
+        ml_fs = {
+            "source": {"name": "fieldset", "version": 8},
+            "group": {
+                "members": ["e.rs:1-10:m1", "f.rs:1-10:m2"],
+                "score": 0.80,
+                "evidence": "literals:str:only_one",
+                "extra": {"numeric_diff": True, "single_lit_only": True},
+            },
+        }
+        ml_sn = {
+            "source": {"name": "samename", "version": 1},
+            "group": {
+                "members": ["e.rs:1-10:m1", "f.rs:1-10:m2"],
+                "score": 1.0,
+                "evidence": "name:m",
+            },
+        }
+        cands_ml = self._v2([ml_fs, ml_sn])[0]["candidates"]
+        self.assertEqual(len(cands_ml), 1)
+        self.assertIs(cands_ml[0]["extra"].get("single_lit_only"), True)
+        # 0.80 + 0.04 (multi_layer) + 0.08 (effective_num_diff) = 0.92 (no -0.14 penalty)
+        self.assertEqual(cands_ml[0]["extra"]["rank_strength"], 0.92)
 
     def test_complete_link_group_merge_avoids_chain_pollution(self):
         # G1~G2 (3/5=.6)、G2~G3 (3/5=.6)，但 G1~G3=2/6=.33 < .5；

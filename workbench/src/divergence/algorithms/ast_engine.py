@@ -160,7 +160,7 @@ def _nid(node):
     return (node.start_byte, node.end_byte, node.type)
 
 
-def _ts_str_literal(node, data):
+def _ts_str_literal(node, data, allow_rust_byte_str=False):
     if node is None or node.type not in _TS_STR_NODES:
         return None
     for ch in node.children:
@@ -176,9 +176,12 @@ def _ts_str_literal(node, data):
         if end >= content_start:
             return raw[content_start:end]
         return None
+    is_rust_str = node.type == "string_literal"
     i = 0
     while i < len(raw) and raw[i] in "rRuUfFbB":
-        if raw[i] in "fFbB":
+        if raw[i] in "fF":
+            return None
+        if raw[i] in "bB" and not (allow_rust_byte_str and is_rust_str):
             return None
         i += 1
     return _unquote(raw[i:])
@@ -293,7 +296,30 @@ def _ts_extract_node(node, data):
                 if num is not None:
                     dec_nums.add(_norm_float(num))
             elif st in _TS_STR_NODES:
-                val = _ts_str_literal(cur, data)
+                val = _ts_str_literal(cur, data, allow_rust_byte_str=True)
+                if val is not None and len(val.strip()) >= 2:
+                    dec_strs.add(val)
+            ch = cur.children
+            if ch:
+                stack.extend(reversed(ch))
+
+    def collect_decision_literals(root, skip_nid=None):
+        root_lit_nid = _nid(root)
+        stack = [root]
+        while stack:
+            cur = stack.pop()
+            cur_nid = _nid(cur)
+            if skip_nid is not None and cur_nid == skip_nid:
+                continue
+            st = cur.type
+            if cur_nid != root_lit_nid and st in _TS_FUNC_NODES:
+                continue
+            if st in _TS_NUM_NODES:
+                num = parse_number_float(data[cur.start_byte:cur.end_byte].decode("utf-8", "replace"))
+                if num is not None:
+                    dec_nums.add(_norm_float(num))
+            elif st in _TS_STR_NODES:
+                val = _ts_str_literal(cur, data, allow_rust_byte_str=True)
                 if val is not None and len(val.strip()) >= 2:
                     dec_strs.add(val)
             ch = cur.children
@@ -386,6 +412,41 @@ def _ts_extract_node(node, data):
                             read_keys.add(k)
                     elif nid not in callee_node_ids and nid not in del_node_ids:
                         read_keys.add(k)
+        elif nt in ("struct_pattern", "object_pattern"):
+            if nt == "struct_pattern":
+                for ch in cur.children:
+                    if ch.type == "field_pattern":
+                        name_node = ch.child_by_field_name("name")
+                        if name_node is not None:
+                            k = _clean_key(
+                                data[name_node.start_byte:name_node.end_byte].decode("utf-8", "replace")
+                            )
+                            if k:
+                                read_keys.add(k)
+            else:
+                for ch in cur.children:
+                    cht = ch.type
+                    if cht == "shorthand_property_identifier_pattern":
+                        k = _clean_key(data[ch.start_byte:ch.end_byte].decode("utf-8", "replace"))
+                        if k:
+                            read_keys.add(k)
+                    elif cht == "object_assignment_pattern":
+                        left = ch.child_by_field_name("left")
+                        if left is not None and left.type == "shorthand_property_identifier_pattern":
+                            k = _clean_key(data[left.start_byte:left.end_byte].decode("utf-8", "replace"))
+                            if k:
+                                read_keys.add(k)
+                    elif cht == "pair_pattern":
+                        kn = ch.child_by_field_name("key")
+                        if kn is not None:
+                            if kn.type in _TS_STR_NODES:
+                                k = _clean_key(_ts_str_literal(kn, data, allow_rust_byte_str=False))
+                            elif kn.type in ("property_identifier", "private_property_identifier", "identifier"):
+                                k = _clean_key(data[kn.start_byte:kn.end_byte].decode("utf-8", "replace"))
+                            else:
+                                k = None
+                            if k:
+                                read_keys.add(k)
 
         if nt in _TS_BRANCH_NODES:
             branches += 1
@@ -393,6 +454,13 @@ def _ts_extract_node(node, data):
                     or cur.child_by_field_name("value")
                     or cur.child_by_field_name("subject"))
             collect_decision(cond if cond is not None else cur)
+        elif nt == "match_arm":
+            pat = cur.child_by_field_name("pattern")
+            if pat is not None:
+                cond = pat.child_by_field_name("condition")
+                if cond is not None:
+                    collect_decision(cond)
+                collect_decision_literals(pat, skip_nid=_nid(cond) if cond is not None else None)
         elif nt in ("comparison_operator", "boolean_operator"):
             compares += 1
             collect_decision(cur)

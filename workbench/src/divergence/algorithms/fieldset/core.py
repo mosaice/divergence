@@ -126,8 +126,51 @@ def extract(iter_docs, keep):
                 sym_desc.append(desc)
             ref_u.append(stack[-1][2])
             ref_s.append(sid)
+    call_edges = set()
+    if units:
+        unit_by_sym = {}
+        units_by_file = [[] for _ in range(len(files))]
+        for uid, (fid, s0, e0, _name, _desc) in enumerate(units):
+            unit_by_sym.setdefault(unit_syms[uid], uid)
+            units_by_file[fid].append((max(0, s0), max(0, s0, e0), uid))
+        for local in units_by_file:
+            local.sort(key=lambda u: (u[0], -u[1]))
+        for doc in iter_docs():
+            path_rel = doc.get("relative_path") or ""
+            fid = file_id.get(path_rel)
+            if fid is None:
+                continue
+            local_units = units_by_file[fid]
+            if not local_units:
+                continue
+            occs = doc.get("occurrences") or []
+            order = sorted(
+                (i for i in range(len(occs)) if occs[i].get("range") and not _is_def(occs[i])),
+                key=lambda i: (occs[i]["range"][0],
+                               occs[i]["range"][1] if len(occs[i]["range"]) > 1 else 0),
+            )
+            stack = []
+            ui = 0
+            nu = len(local_units)
+            for i in order:
+                o = occs[i]
+                line = o["range"][0]
+                while ui < nu and local_units[ui][0] <= line:
+                    u = local_units[ui]
+                    while stack and stack[-1][1] < u[0]:
+                        stack.pop()
+                    stack.append(u)
+                    ui += 1
+                while stack and stack[-1][1] < line:
+                    stack.pop()
+                if not stack:
+                    continue
+                caller_u = stack[-1][2]
+                callee_u = unit_by_sym.get(o.get("symbol", ""))
+                if callee_u is not None and callee_u != caller_u:
+                    call_edges.add((caller_u, callee_u))
     return {"files": files, "units": units, "unit_syms": unit_syms,
-            "impl_bases": impl_bases, "ref_u": ref_u,
+            "impl_bases": impl_bases, "call_edges": call_edges, "ref_u": ref_u,
             "ref_s": ref_s, "sym_id": sym_id, "sym_desc": sym_desc,
             "defined": defined, "ndocs": ndocs, "unit_literals": []}
 
@@ -736,6 +779,22 @@ def _unit_impl_info(unit_sym, impl_bases):
     return owner, frozenset(bases)
 
 
+def has_direct_call(call_edges, u_indices):
+    """判定成员组内是否存在占半数及以上配对的严格单向直接调用关系（互调/互相递归不算）。"""
+    n = len(u_indices)
+    if not call_edges or n < 2:
+        return False
+    total_pairs = n * (n - 1) // 2
+    unidir_pairs = 0
+    for i in range(n):
+        ui = u_indices[i]
+        for j in range(i + 1, n):
+            uj = u_indices[j]
+            if ((ui, uj) in call_edges) != ((uj, ui) in call_edges):
+                unidir_pairs += 1
+    return unidir_pairs > 0 and unidir_pairs * 2 >= total_pairs
+
+
 def _group_numeric_diff(group_units, unit_feats, feat_name, feat_kind):
     """组内双边数值字面量分歧：至少 2 个成员含 `num:` 字面量且集合不相同。"""
     num_sets = []
@@ -765,6 +824,7 @@ def run(iter_docs, keep, params, lines=None):
     units = data["units"]
     unit_syms = data.get("unit_syms") or [""] * len(units)
     impl_bases = data.get("impl_bases") or {}
+    call_edges = data.get("call_edges") or set()
     unit_feats = data["unit_feats"]
     feat_name = data["feat_name"]
     feat_kind = data["feat_kind"]
@@ -787,12 +847,17 @@ def run(iter_docs, keep, params, lines=None):
             evidence += "fields:" + ",".join(syms)
         if lits:
             evidence += (";" if evidence else "") + "literals:" + ",".join(lits)
+        single_lit_only = (not syms) and (len(lits) == 1)
         u_indices = g["members"]
         members = ["%s:%d-%d:%s" % (files[units[u][0]], units[u][1] + 1,
                                     units[u][2] + 1, units[u][3]) for u in u_indices]
         extra = dict(g.get("extra") or {})
         if extra:
             extra["has_literals"] = bool(lits)
+        if single_lit_only:
+            extra["single_lit_only"] = True
+        if has_direct_call(call_edges, u_indices):
+            extra["direct_call"] = True
 
         # SCIP is_implementation 软信号（不硬删）
         same_base_impl = False

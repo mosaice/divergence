@@ -1,4 +1,4 @@
-"""统一 AST 引擎、SCIP method_owners/is_implementation、ast_shape@1 与 overlap@7 测试。"""
+"""统一 AST 引擎、SCIP method_owners/is_implementation、ast_shape@1 与 overlap@8 测试。"""
 import ast as py_ast
 import json
 import math
@@ -350,8 +350,85 @@ class AstEngineUnitTest(unittest.TestCase):
         self.assertTrue({"rate", "label", "code", "total"}.issubset(fc["read_keys"]))
         self.assertTrue(ast_engine.group_producer_consumer([fp, fc]))
 
+    def test_h1b_destructuring_read_keys_rust_and_ts(self):
+        require_ast_backend(self, "rs")
+        require_ast_backend(self, "ts")
+        rs_src = (
+            "fn read_cfg(cfg: Cfg) -> i32 {\n"
+            "    let Cfg { timeout, retries: local_r, .. } = cfg;\n"
+            "    timeout + local_r\n"
+            "}\n"
+        ).encode("utf-8")
+        rs_funcs = ast_engine._ts_parse_functions("rs", rs_src)
+        assert rs_funcs is not None
+        self.assertEqual(len(rs_funcs), 1)
+        rrk = rs_funcs[0]["feat"]["read_keys"]
+        self.assertIn("timeout", rrk)
+        self.assertIn("retries", rrk)
+        self.assertNotIn("local_r", rrk)
 
-class AstShapeAndOverlapV7Test(unittest.TestCase):
+        ts_src = (
+            "function readOpts({ alpha, beta: renameB, 'content-type': hdrVal, gamma = 1, ...rest }: Opts) {\n"
+            "    return alpha + renameB + hdrVal + gamma;\n"
+            "}\n"
+        ).encode("utf-8")
+        ts_funcs = ast_engine._ts_parse_functions("ts", ts_src)
+        assert ts_funcs is not None
+        self.assertEqual(len(ts_funcs), 1)
+        trk = ts_funcs[0]["feat"]["read_keys"]
+        self.assertTrue({"alpha", "beta", "content-type", "gamma"}.issubset(trk))
+        self.assertNotIn("renameB", trk)
+        self.assertNotIn("hdrVal", trk)
+        self.assertNotIn("rest", trk)
+
+    def test_h1c_guard_decision_scoped_rust_byte_strings_and_match_arm(self):
+        require_ast_backend(self, "rs")
+        require_ast_backend(self, "py")
+        rs_src = (
+            'fn handle(tok: Token, flag: bool, map: &mut Map, arr: &Arr) -> i32 {\n'
+            '    let _a = map.get(b"container_read_key");\n'
+            '    map.insert(b"container_write_key", 1);\n'
+            '    let _b = arr[b"subscript_key"];\n'
+            '    if tok.raw == b"__proto__" || tok.raw == br#"constructor"# {\n'
+            '        return 0;\n'
+            '    }\n'
+            '    match tok {\n'
+            '        Token::Raw(b"match_pat_bytes") => 1,\n'
+            '        Token::Code(404) => 2,\n'
+            '        Token::Count(item) if item > 10 && flag => 3,\n'
+            '        Token::BareVariant => 4,\n'
+            '    }\n'
+            '}\n'
+        ).encode("utf-8")
+        rs_funcs = ast_engine._ts_parse_functions("rs", rs_src)
+        assert rs_funcs is not None
+        self.assertEqual(len(rs_funcs), 1)
+        f = rs_funcs[0]["feat"]
+        self.assertIn("__proto__", f["dec_strs"])
+        self.assertIn("constructor", f["dec_strs"])
+        self.assertIn("match_pat_bytes", f["dec_strs"])
+        self.assertIn(404.0, f["dec_nums"])
+        self.assertIn(10.0, f["dec_nums"])
+        self.assertIn("item", f["dec_syms"])
+        self.assertIn("flag", f["dec_syms"])
+        # Negative: bare enum identifiers never enter dec_syms
+        self.assertNotIn("BareVariant", f["dec_syms"])
+        self.assertNotIn("Token", f["dec_syms"])
+        # Negative: container/call/subscript b"..." never leaks into read_keys/write_keys
+        self.assertNotIn("container_read_key", f["read_keys"])
+        self.assertNotIn("container_write_key", f["write_keys"])
+        self.assertNotIn("subscript_key", f["read_keys"])
+
+        # Negative: Python b"..." stays excluded in both tree-sitter and stdlib ast
+        py_src = 'def f(k):\n    if k == b"__proto__":\n        return 1\n    return 0\n'.encode("utf-8")
+        py_ts = ast_engine._ts_parse_functions("py", py_src)
+        py_std = ast_engine._py_parse_functions(py_src)
+        assert py_ts is not None and py_std is not None
+        self.assertNotIn("__proto__", py_ts[0]["feat"]["dec_strs"])
+        self.assertNotIn("__proto__", py_std[0]["feat"]["dec_strs"])
+
+
+class AstShapeAndOverlapV8Test(unittest.TestCase):
     def test_ast_shape_finds_fully_renamed_python_clone(self):
         src_a = [
             "def calc_tax(base, region):",
@@ -387,19 +464,19 @@ class AstShapeAndOverlapV7Test(unittest.TestCase):
         self.assertEqual(g["extra"]["ast_skel_sim"], 1.0)
         self.assertFalse(g["extra"]["numeric_diff"])  # 全改名且常量在赋值行，不误报决策数值分歧
 
-    def test_overlap_v7_reranks_without_penalizing_missing_ast(self):
+    def test_overlap_v8_reranks_without_penalizing_missing_ast(self):
         algo = algorithms.get("merge", "overlap")
         groups_in = [
-            {"source": {"name": "fieldset", "version": 6},
+            {"source": {"name": "fieldset", "version": 8},
              "group": {"members": ["src/p1.ts:1-5:f", "src/p2.ts:1-5:f"],
                        "score": 0.6, "evidence": "fields:a,b",
                        "extra": {"same_base_impl": True, "ast_skel_sim": 0.7, "ast_dec_shared": 0}}},
-            {"source": {"name": "fieldset", "version": 6},
+            {"source": {"name": "fieldset", "version": 8},
              "group": {"members": ["src/q1.ts:1-5:g", "src/q2.ts:1-5:g"],
                        "score": 0.6, "evidence": "fields:x,y",
                        "extra": {"numeric_diff": True, "diff_numbers": ["0.08", "0.13"],
                                  "ast_skel_sim": 0.9, "ast_dec_shared": 2}}},
-            {"source": {"name": "fieldset", "version": 6},
+            {"source": {"name": "fieldset", "version": 8},
              "group": {"members": ["src/u1.ts:1-5:h", "src/u2.ts:1-5:h"],
                        "score": 0.6, "evidence": "fields:m,n", "extra": {}}},
         ]
@@ -414,16 +491,16 @@ class AstShapeAndOverlapV7Test(unittest.TestCase):
         self.assertTrue(cands[2]["extra"]["same_base_impl"])
         self.assertEqual(cands[0]["score"], 0.6)
 
-    def test_overlap_v7_producer_consumer_demoted_without_num_diff_boost(self):
+    def test_overlap_v8_producer_consumer_demoted_without_num_diff_boost(self):
         algo = algorithms.get("merge", "overlap")
         groups_in = [
-            {"source": {"name": "fieldset", "version": 6},
+            {"source": {"name": "fieldset", "version": 8},
              "group": {"members": ["src/w.py:1-5:make", "src/r.py:1-5:use"],
                        "score": 0.6, "evidence": "literals:str:k1,str:k2",
                        "extra": {"numeric_diff": True, "diff_numbers": ["2", "6"],
                                  "ast_skel_sim": 0.7, "ast_dec_shared": 2,
                                  "producer_consumer": True}}},
-            {"source": {"name": "fieldset", "version": 6},
+            {"source": {"name": "fieldset", "version": 8},
              "group": {"members": ["src/a.py:1-5:calcA", "src/b.py:1-5:calcB"],
                        "score": 0.6, "evidence": "fields:rate,base",
                        "extra": {"numeric_diff": True, "diff_numbers": ["0.08", "0.13"],

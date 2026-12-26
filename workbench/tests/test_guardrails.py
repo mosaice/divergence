@@ -270,7 +270,7 @@ class GateTierTest(unittest.TestCase):
                      "rust/src/main.rs", "spec/judge-prompt.md"):
             self.assertEqual(gate.classify({path})[0], "deep", path)
         self.assertEqual(
-            gate.classify({"workbench/src/divergence/algorithms/fieldset/v7.py"})[0], "deep")
+            gate.classify({"workbench/src/divergence/algorithms/fieldset/v8.py"})[0], "deep")
         self.assertEqual(
             gate.classify({"workbench/src/divergence/judge/run.py",
                            "docs/zh/contributing/quality-gates.md"})[0], "deep")
