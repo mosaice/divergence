@@ -32,9 +32,9 @@ Go from zero to finding cross-file rule duplicates in under two minutes — **no
     xattr -d com.apple.quarantine /path/to/dv
     ```
 
-## 2. Try the Offline Walkthrough (`examples/shop`)
+## 2. Try the Built-In Offline Sample (`examples/shop`)
 
-No SCIP indexer or `git init` needed. Use the prebuilt `examples/shop/index.scip` directly:
+No SCIP indexer or `git init` needed. Run directly on the prebuilt `examples/shop/index.scip`:
 
 ```sh
 git clone https://github.com/mosaice/divergence.git
@@ -81,7 +81,7 @@ dv scan
 dv report
 ```
 
-By default, `index.include` is `[]` (all non-excluded source files are scanned) and common test/build/vendor directories are excluded automatically.
+By default, `index.include` is `[]` (all non-excluded source files are scanned) and common test, build, and vendor directories are excluded automatically.
 
 !!! tip "Add `.divergence/` to `.gitignore`"
     `dv scan` creates `.divergence/work/` (including the binary `index.scip`) inside your project directory. Add `.divergence/` to `.gitignore` so local scans never dirty `git status`.
@@ -110,7 +110,7 @@ By default, `index.include` is `[]` (all non-excluded source files are scanned) 
       --model gpt-4o-mini
     ```
 
-- **Optional long-term ledger**: Mute confirmed false positives with `dv verdict <key> --verdict unrelated`, or freeze Git-bound commit snapshots with `dv snapshot` + `dv diff`. See [Review Ledger & Snapshots](guides/workflow.md).
+- **Optional long-term ledger**: Mute confirmed false positives with `dv verdict <key> --verdict unrelated`, or save commit snapshots with `dv snapshot` + `dv diff`. See [Review Ledger & Snapshots](guides/workflow.md).
 
 ## 5. Language Selection
 

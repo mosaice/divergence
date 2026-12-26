@@ -1,102 +1,86 @@
 # 实测效果与能力边界
 
-一句话预期：`dv` 是一台**缩小人工/Agent 排查范围的分诊工具**，不是零误报的自动拦截器。在真实开源项目中，排名前 10 的候选里大约有 **1/5 是真正的逻辑分叉**，约 1/3 是当前还保持一致的重复实现，其余是需要用 `dv verdict` 静音一次的相似并行代码。
+一句话预期：`dv` 是帮你**缩小人工或 Coding Agent 排查范围的分诊工具**，不是零误报的自动拦截器。在真实开源项目里，排名前 10 的结果中大约有 **1/5 是已经写岔的同一条规则**，约 1/3 是目前结果还一致的重复实现，其余是刚好长得像、但各自独立的正常代码——用 `dv verdict` 标记一次就能静音。
 
 ## 你在日常使用中会看到什么
 
 | 场景 | 实际表现 | 建议做法 |
 |---|---|---|
-| **真实分叉发现（Top-10）** | 平均每 10 条里约 2 条是确实算错/写岔的同一规则 | 优先看带 `[numeric_diff]` 或高骨架相似标记的条目，配合 `REVIEW.md` 让 Coding Agent 或人裁定 |
-| **同规则但目前一致** | 约 1/3 属于「多处各写一份、暂时结果一致」 | 知道风险即可；改动相关文件时 PR 审计会自动提醒 |
-| **并行相似实现（误报）** | 剩余条目多为不同类型/渠道各自合法的实现 | 跑一次 `dv verdict <key> --verdict unrelated --note "..."`（若配置并提交了 `ledger.feedback_path`，后续 PR 也会自动静音） |
-| **搭配可选 LLM 初筛** | 在排名前 10 区域能筛出绝大多数真分叉（召回 92%+），但对大量非分叉样本偏敏感 | 把 LLM 当作「一筛队列」，不要直接替代人工/最终裁定 |
+| **前 10 条里的真分叉** | 平均每 10 条里约 2 条是确实算错或写岔的同一条规则 | 优先看带数字差异（`[numeric_diff]`）或结构高度相似标记的条目，配合 `REVIEW.md` 让 Coding Agent 或人确认 |
+| **同规则但目前一致** | 约 1/3 属于「多处各写一份、现在结果还对得上」 | 知道风险即可；以后改动相关文件时 PR 审计会自动提醒 |
+| **长得像但无关（误报）** | 剩余条目多为不同类型或不同渠道各自的正常实现 | 跑一次 `dv verdict <key> --verdict unrelated --note "..."`（若配置并提交了 `ledger.feedback_path`，后续 PR 也会自动静音） |
+| **搭配可选 AI 初筛** | 在前 10 条里能筛出绝大多数真分叉（召回 92%+），但面对大量无关代码时偏敏感 | 把 AI 当作初筛队列，不要直接替代人工拍板 |
 
 ## 它擅长抓什么 vs 抓不到什么
 
 **擅长抓：**
 
-- **跨文件改名后的同规则副本**：只要它们读写相同的字段、枚举值或数值常量（例如 `0.13` vs `0.08`），默认开启的 `fieldset` 就能抓到。
-- **同名分散实现**：比如多个模块里都有 `calc_tax`、`calculate_fee`，默认开启的 `samename` 直接配对。
-- **结构几乎一样的较长复制逻辑**：变量名、字段名全改了，但 `if/else` 控制流骨架相同——开启可选的 `ast_shape` 即可抓到。
+- **跨文件改名后的同规则副本**：只要两处读写相同的字段、枚举值或数值常量（例如 `0.13` vs `0.08`），默认扫描就能抓到。
+- **散落各处的同名函数**：比如多个模块里都有 `calc_tax`、`calculate_fee`，默认扫描会直接配对。
+- **变量名全改了、但结构几乎一样的较长代码**：如果 `if/else` 等控制流骨架相同，开启可选的 `ast_shape` 就能抓到。
 
 **抓不到 / 已知局限：**
 
-- **极短的单行表达式**：例如两处分别写 `x * 0.13` 和 `x * 0.15`，没有共享字段名或足够的控制流结构时，静态信号不足，不会强行报出来。
-- **只改了名字的短副本**：`samename` 依赖同名，如果逻辑很短、也没有足够共享字段/字面量，可能漏报。
-- **跨行拼接字符串或复杂宏展开**：词法扫描按轻量级行级规则工作，不执行完整求值或宏展开。
-- **排序仍有天花板**：真实分叉如果共享的字面量很少，有时会被更大的并行 API 组挤到靠后位置（历史修复回归测试里中位排名约 55）。
-- **不做自动修复、不迁移旧快照**：协议结构升级会直接提升版本号，避免新旧口径混算。
+- **很短的单行表达式**：例如两处分别写 `x * 0.13` 和 `x * 0.15`，没有共同的字段名或足够的分支结构，静态线索太少，不会强行报出来。
+- **既改了名字又很短的副本**：名字不同、代码又短，而且共享的字段或常量很少时，可能会漏报。
+- **跨行拼接字符串或复杂宏展开**：扫描按轻量级行级规则提取字面量，不会执行代码或展开复杂宏。
+- **排序仍有天花板**：真实分叉如果共享的常量很少，有时会被大片相似的业务接口挤到靠后位置（历史修复回测里排在第 55 名左右）。
+- **不自动改代码、不迁移旧快照**：格式升级时会直接提高版本号，避免把新旧两套口径混在一起对比。
 
 ## 如何自己验证效果
 
-- **看召回有没有退化（合成克隆）**：运行 `dv bench --repo . --index index.scip`（离线、固定种子，会植入 5 类变异副本测试召回率）。
-- **看真实准确率**：标注少量候选后运行 `dv eval --snapshot <name> --labels labels.jsonl`。
+- **看召回有没有退化**：运行 `dv bench --repo . --index index.scip`（纯本地、固定种子，会植入 5 类变异副本测试召回率）。
+- **看真实准确率**：人工标少量候选后运行 `dv eval --snapshot <name> --labels labels.jsonl`。
 
 <a id="bun-case-study"></a>
 
-## 多语言真实开源仓 `v8` 盲评实测
+## 真实开源项目实测
 
-为检验 `v8`（`fieldset@8` + `overlap@8` + `ast_engine`）在真实大型代码库上的性能与排序质量，我们在 **3 个真实开源仓库 / 4 套评测基准**（Rust 与 TypeScript）上对 `v0.4.2` 与 `v8` 进行了隔离盲评：
+下面列出的都是真实开源项目里的静态代码对比结果；差异是不是刻意设计，需要由原项目维护者判断。
 
-- **客观声明**：以下仅记录**静态可核对的实现差异与重复代码**，是否属于有意设计需由项目维护者裁定，不作为漏洞定性。
+| 项目 | 扫描规模 | 耗时与内存 | 前 10 条结果 |
+|---|---|---|---|
+| `oven-sh/bun`（Rust，全量 `src/`） | 约 10.9 万个函数（4,004 个文件） | **约 4 秒** / 570 MB | 前 10 条里 **7 条是真重复**，其中 **3 条已经写岔**，**0 条纯误报** |
+| `honojs/hono`（TypeScript Web 框架） | 591 个函数（280 个文件） | **0.1 秒** / 24 MB | 前 10 条里 **7 条是真重复**，其中 **2 条已经写岔**，**0 条纯误报** |
+| `facebook/react`（`babel-plugin-react-compiler`，TS） | 1,049 个函数（136 个文件） | **0.2 秒** / 62 MB | 前 10 条里找出 **2 处逻辑不一致** |
 
-### 3 族模型隔离盲评口径
+注：对于 `bun` 这样的大型 Rust 仓库，一次性的 `rust-analyzer scip` 索引构建大约需要 4 分 21 秒、内存约 5.6 GB（生成 412 MB 的 `.scip` 文件）；索引建好后，`dv` 扫全仓只需约 4 秒，如果只扫核心业务模块只需约 1.7 秒。
 
-- **评测语料**：
-  - `oven-sh/bun @ f4d77acea`（Rust，全量 `src/`：4,004 文档 / 109,223 单元 / **412 MB `.scip`** → 5,016 候选；核心域切片 `install/resolver/http/url/semver/sql/bundler`：7,093 单元 → 582 候选）。环境为 `rust-analyzer 1.100.1`、`RUSTUP_TOOLCHAIN=stable`，关闭 `buildScripts` 与 `procMacro`；因该仓未随仓附带 `vendor/lolhtml`，`cargo metadata` 自动退回 `--no-deps` 模式。
-  - `honojs/hono @ v5.0.5`（TypeScript Web 框架：280 文档 / 591 单元 → 114 候选）。
-  - `facebook/react @ v19.3.1`（`babel-plugin-react-compiler`，TypeScript 编译器：136 文档 / 1,049 单元 → 120 候选）。
-- **盲评池与仲裁**：去重合并跨版本前排候选共 **172 条**，剥离版本、分数与排名元数据；由 **Claude Opus 5.5** 与 **Gemini Neon** 独立盲审，全部 **21 条分歧**交由 **GLM-5.4** 盲审仲裁。
-- **校准与一致率（IRR）**：在人工核实过的 `divergence` 自检锚点上取得 **12/12（100%）** 四分类全中；双审原始一致率 **87.79%**（151/172），无加权 Cohen's κ = **0.7931**，线性加权 κ = **0.8142**，二次加权 κ = **0.8315**，`inconsistent` 共识 F1 = **0.8421**。
+### 6 个容易看懂的真实案例
 
-### 跨仓 `v0.4.2 → v8` 性能与排序对比
+1. **Bun — 查找测试文件的过滤规则不一致**（`find_programs`，全量第 1 条）
+   三个测试辅助模块都复制了同一段遍历目录的函数，其中 `bind` 里的版本多了一项排除另一类声明文件的检查（`src/sema/bind/source_tests/support/mod.rs:202-227`），另两处没有（`src/sema/file_analysis/source_tests/support/mod.rs:281-305`、`src/sema/parser/tests/tree_support/mod.rs:123-147`）。
 
-同一批离线 `.scip` 索引与硬件下实测（`oven-sh/bun` 一次性 `rust-analyzer scip` 索引耗时 **4m 21s**、峰值内存 **5.6 GB**，`5,248 .rs → 412 MB bun.scip`）：
+2. **Bun — 对象属性名 `__proto__` 的特殊处理漏了一处**（`lower_object_property_key`，全量第 2 条）
+   两处都在处理 JS 对象属性名转换，一处专门排除了计算属性 `["__proto__"]`（`src/react_compiler/lowering/build_hir/helpers.rs:1158-1192`），另一处没加这个保护，而且对普通字符串的归类方式也不同（`src/react_compiler/lowering/build_hir/function.rs:355-410`）。
 
-| 仓库 / 切片 | 规模（文档 / 单元 → 候选） | 耗时 / 峰值 RSS（`v0.4.2 → v8`） | 排序与质量变化（`v0.4.2 → v8`） |
-|---|---|---|
-| `oven-sh/bun` 全量 `src/` | 4,004 / 109,223 → 5,016 | `3.60 s / 566.8 MB`（`merge 118 ms`）→ **`3.97 s / 570.1 MB`**（`merge 21 ms`，**快 5.6×**；第二趟直接调用边使 `dataset 0.96 s → 1.41 s`） | Top-10 真实重复 **6/10 → 7/10**，共识分叉 **2/10 → 3/10**，纯误报 **0/10**，`nDCG@10` **`0.4914 → 0.5573`（+0.0659）** |
-| `oven-sh/bun` 核心域切片 | 7,093 单元 → 582 | `1.65 s / 142.5 MB` → **`1.69 s / 143.9 MB`**（`merge 6 ms → 2 ms`） | `nDCG@10` **`0.1230 → 0.3542`（+0.2312）**，Top-10 真实重复 **2/10 → 3/10**，共识分叉 **0/10 → 1/10** |
-| `honojs/hono @ v5.0.5` | 280 / 591 → 114 | `0.10 s / 22.5 MB` → **`0.11 s / 24.4 MB`** | Top-10 **7/10** 真实重复（**2/10** 分叉，**0** 纯误报）；Top-25 重复 **10/25 → 12/25**，分叉 **3/25 → 4/25**，`nDCG@25` **`0.5545 → 0.6465`（+0.0920）** |
-| `facebook/react @ v19.3.1`（`babel-plugin-react-compiler`） | 136 / 1,049 → 120 | `0.18 s / 54.2 MB` → **`0.22 s / 62.5 MB`** | Top-10 **2/10** 共识分叉（`nDCG@10` `0.7370 → 0.6987`，`nDCG@25` `0.8149 → 0.7384`；如实记录这一小幅权衡） |
+3. **Bun — 两份 HTML 标签白名单数量对不上**（`HTML_TAGS` vs `HTML_TAG`，全量第 9 条）
+   格式化器和 linter 各自维护了一份 HTML 标签表，一份 151 个（多了 `fencedframe`、`geolocation`、`selectedcontent`，`src/format/html/data.rs:455-608`），一份 149 个（含 `element`，`src/lint/react/a11y.rs:29-179`）。
 
-### 源码核对的代表性案例
+4. **Bun — 安装包兜底命名逻辑在两处写岔了**（核心模块第 6 条）
+   下载依赖和解压压缩包各自写了一遍「从 URL 里截取包名」的逻辑——一处支持任意协议并回退为 `unnamed-package`（`src/install/dependency.rs:551-568`），另一处只认 `http`/`https`、安全校验规则不同，且回退为 `package`（`src/install/extract_tarball.rs:175-219`）。
 
-#### `oven-sh/bun @ f4d77acea`（Rust）
+5. **Hono — 服务端和浏览器端的 `<title>` / `<script>` 处理不一致**（第 3、4 条）
+   SSR 渲染在 `<head>` 里会跳过标签提升（`src/jsx/intrinsic-element/components.ts:121-149`），而浏览器 DOM 版本里 `<title>` 只检查了是不是在 `svg` 中、`<script>` 则漏掉了 `'head'` 判断（`src/jsx/dom/intrinsic-element/components.ts:257-282`）。
 
-1. **`find_programs`（全量 #1）**：`src/sema/bind/source_tests/support/mod.rs:202-227`（L218–219 额外判断 `|| declares_file_of_another_kind(&path)`），而 `src/sema/file_analysis/source_tests/support/mod.rs:281-305`（L297）与 `src/sema/parser/tests/tree_support/mod.rs:123-147` 省略了该判断。
-2. **`lower_object_property_key`（全量 #2）**：`src/react_compiler/lowering/build_hir/helpers.rs:1158-1192`（L1166 守卫 `!(computed && s.eql_comptime(b"__proto__"))` 并统一输出 `String`），而 `src/react_compiler/lowering/build_hir/function.rs:355-410`（L365–374）未带该守卫，并把类标识符字符串输出为 `Identifier`。
-3. **`HTML_TAGS` vs `HTML_TAG`（全量 #9，较 `v0.4.2` #11 前移）**：`src/format/html/data.rs:455-608`（151 项，含 `fencedframe`、`geolocation`、`selectedcontent`）vs `src/lint/react/a11y.rs:29-179`（149 项，含 `element`）。
-4. **`is_valid_component_params`（全量 #25，较 `v0.4.2` >30 前移）**：`src/lint/react_compiler/program.rs:470-497` 检查 `!is_valid_props_annotation`、`!second.is_rest()`、`!is_assignment_pattern(second)`，而 `src/react_compiler/program.rs:964-983` 省略了这些检查。
-5. **Tarball 回退包名（核心域 #6，较 `v0.4.2` #15 前移）**：`src/install/dependency.rs:551-568`（`fallback_package_name` 支持任意 `://`，先去 `.tgz` 再去 `.tar.gz`，检查 `is_safe_lockfile_package_name`，回退 `b"unnamed-package"`）vs `src/install/extract_tarball.rs:175-219`（`ExtractTarball::name_and_basename` 仅处理 `http://`/`https://`，去 `.tgz` 否则 `.tar.gz`，检查 `is_safe_install_folder_name`，回退 `b"package"`）。
-6. **TLS 握手失败路径（核心域 #2，较 `v0.4.2` #4 前移）**：`src/http/ProxyTunnel.rs:180-199` 检查 `peer_sent_certificate` 并回退为 `Error::TLSHandshakeFailed`，而 `src/http/HTTPContext.rs:1360-1367` 直接调用 `handshake_failure(handshake_error.error_no)`（盲评将完整处理函数对裁定为 `consistent`，仅失败分支存在局部差异）。
+6. **React Compiler — 两处识别 `useMemo` / `useCallback` 的方式不一致**（第 6 条）
+   源码校验器注释里明确写着要和清理 pass 对齐，但它只按字面名字匹配 `useMemo`/`useCallback`/`React.*`（`src/Validation/ValidateSourceLocations.ts:71-97`），而真正的清理 pass 会解析导入和别名（`src/Inference/DropManualMemoization.ts:126-185`）。
 
-#### `honojs/hono @ v5.0.5`（TypeScript）
+### 大型 Rust 仓库怎么跑
 
-1. **DOM vs SSR `<title>` 与 `<script>` 提升（#3 & #4）**：SSR 侧 `src/jsx/intrinsic-element/components.ts:121-149` 在处于 `'head'` 上下文（`useContext(nameSpaceContext) === 'head'`）时跳过提升，而 DOM 侧 `src/jsx/dom/intrinsic-element/components.ts:257-282` 对 `<title>` 仅检查 `ns?.endsWith('svg')`，对 `<script>` 省略 `'head'` 检查。
-2. **RFC 9110 `Connection` 请求头处理（#24，较 `v0.4.2` #28 前移）**：在 `src/helper/proxy/index.ts` 中，请求路径 `buildRequestInitFromRequest`（L50–91，L60–74）遇到非法 header token 会抛出 `HTTPException(400)`，而响应路径 `proxy`（L160–211，L186–195）会静默过滤非法 token。
-3. **路由前缀长度计算（#25）**：`src/utils/mount.ts:14-51`（`getPathPrefixLength`）对可选正则参数（`:id{...}?`）和重复参数名抛错并复用缓存的 `matchResult`，而 `src/helper/route/index.ts:107-144`（`basePath`）针对 `c.req.path` 重新执行正则匹配且未带这些守卫。
-
-#### `facebook/react @ v19.3.1`（`babel-plugin-react-compiler`，TypeScript）
-
-1. **手动记忆化识别（#6）**：`src/Validation/ValidateSourceLocations.ts:71-97`（`isManualMemoization`，文档注释明确称与 `DropManualMemoization` 对齐）仅匹配原始 AST 标识符名（`useMemo`/`useCallback`/`React.*`），而 `src/Inference/DropManualMemoization.ts:126-185`（`collectTemporaries`）会经 `env.getGlobalDeclaration` + `getHookKindForType` 解析导入/别名 hook。
-2. **可变副作用分类（#1）**：`src/HIR/HIR.ts:1550-1577`（`isMutableEffect`）对 `Effect.Capture` 返回 `true`，而 `src/Inference/InferMutationAliasingEffects.ts:2850-2874`（`isKnownMutableEffect`）返回 `false`（考虑到 `Known` 语义区分可能属于有意设计，在此客观列出供维护者判断）。
-
-### 大型 Rust 仓库复现用法
-
-面对混合 C++/FFI 或锁定 nightly 工具链的百万行 Rust 仓库，推荐先用 `rust-analyzer scip` 关闭构建脚本与过程宏生成 `.scip`，再用 `dv` 按业务域切片扫描：
+面对混合 C++/FFI 或锁定 nightly 工具链的大型 Rust 仓库，推荐先用 `rust-analyzer scip` 关闭构建脚本和过程宏生成 `.scip`，再用 `dv` 按业务模块切片扫描：
 
 ```sh
 git clone --depth 1 https://github.com/oven-sh/bun.git bun
 printf '{"cargo":{"buildScripts":{"enable":false}},"procMacro":{"enable":false}}\n' > ra-config.json
 
-# 1. 生成离线二进制索引（用 stable 避免额外下载 nightly 与跨平台 target）
+# 1. 生成一次离线二进制索引（用 stable 避免额外下载 nightly 与跨平台 target）
 (cd bun && RUSTUP_TOOLCHAIN=stable rust-analyzer scip . \
   --output ../bun.scip \
   --config-path ../ra-config.json \
   --exclude-vendored-libraries)
 
-# 2. 按业务域切片并限制材料包数量（dv-domain.json）
+# 2. 按业务模块切片并限制输出份数（dv-domain.json）
 cat > dv-domain.json <<'JSON'
 {
   "index": {
@@ -114,9 +98,39 @@ dv report --repo bun --format text
 ---
 
 <details markdown="1">
-<summary>详细评测数据与统计口径（供研究者与贡献者参考）</summary>
+<summary>详细评测方法与原始数据（供研究者参考）</summary>
 
 我们严格区分**合成召回**（`dv bench`）与**真实精度**（`dv eval`），绝不混用。
+
+### 3 族模型隔离盲评口径（`v0.4.2 → v8`）
+
+为检验 `v8`（`fieldset@8` + `overlap@8` + `ast_engine`）在真实大型代码库上的性能与排序质量，我们在 **3 个真实开源仓库 / 4 套评测基准**（Rust 与 TypeScript）上对 `v0.4.2` 与 `v8` 进行了隔离盲评：
+
+- **评测语料**：
+  - `oven-sh/bun @ f4d77acea`（Rust，全量 `src/`：4,004 文档 / 109,223 单元 / **412 MB `.scip`** → 5,016 候选；核心域切片 `install/resolver/http/url/semver/sql/bundler`：7,093 单元 → 582 候选）。环境为 `rust-analyzer 1.100.1`、`RUSTUP_TOOLCHAIN=stable`，关闭 `buildScripts` 与 `procMacro`；因该仓未随仓附带 `vendor/lolhtml`，`cargo metadata` 自动退回 `--no-deps` 模式。
+  - `honojs/hono @ v5.0.5`（TypeScript Web 框架：280 文档 / 591 单元 → 114 候选）。
+  - `facebook/react @ v19.3.1`（`babel-plugin-react-compiler`，TypeScript 编译器：136 文档 / 1,049 单元 → 120 候选）。
+- **盲评池与仲裁**：去重合并跨版本前排候选共 **172 条**，剥离版本、分数与排名元数据；由 **Claude Opus 5.5** 与 **Gemini Neon** 独立盲审，全部 **21 条分歧**交由 **GLM-5.4** 盲审仲裁。
+- **校准与一致率（IRR）**：在人工核实过的 `divergence` 自检锚点上取得 **12/12（100%）** 四分类全中；双审原始一致率 **87.79%**（151/172），无加权 Cohen's κ = **0.7931**，线性加权 κ = **0.8142**，二次加权 κ = **0.8315**，`inconsistent` 共识 F1 = **0.8421**。
+
+### 跨仓 `v0.4.2 → v8` 性能与排序对比
+
+同一批离线 `.scip` 索引与硬件下实测（`oven-sh/bun` 一次性 `rust-analyzer scip` 索引耗时 **4m 21s**、峰值 RSS **5.6 GB**，`5,248 .rs → 412 MB bun.scip`）：
+
+| 仓库 / 切片 | 规模（文档 / 单元 → 候选） | 耗时 / 峰值 RSS（`v0.4.2 → v8`） | 排序与质量变化（`v0.4.2 → v8`） |
+|---|---|---|---|
+| `oven-sh/bun` 全量 `src/` | 4,004 / 109,223 → 5,016 | `3.60 s / 566.8 MB`（`merge 118 ms`）→ **`3.97 s / 570.1 MB`**（`merge 21 ms`，**快 5.6×**；第二趟直接调用边使 `dataset 0.96 s → 1.41 s`） | Top-10 真实重复 **6/10 → 7/10**，共识分叉 **2/10 → 3/10**，纯误报 **0/10**，`nDCG@10` **`0.4914 → 0.5573`（+0.0659）** |
+| `oven-sh/bun` 核心域切片 | 7,093 单元 → 582 | `1.65 s / 142.5 MB` → **`1.69 s / 143.9 MB`**（`merge 6 ms → 2 ms`） | `nDCG@10` **`0.1230 → 0.3542`（+0.2312）**，Top-10 真实重复 **2/10 → 3/10**，共识分叉 **0/10 → 1/10** |
+| `honojs/hono @ v5.0.5` | 280 / 591 → 114 | `0.10 s / 22.5 MB` → **`0.11 s / 24.4 MB`** | Top-10 **7/10** 真实重复（**2/10** 分叉，**0** 纯误报）；Top-25 重复 **10/25 → 12/25**，分叉 **3/25 → 4/25**，`nDCG@25` **`0.5545 → 0.6465`（+0.0920）** |
+| `facebook/react @ v19.3.1`（`babel-plugin-react-compiler`） | 136 / 1,049 → 120 | `0.18 s / 54.2 MB` → **`0.22 s / 62.5 MB`** | Top-10 **2/10** 共识分叉（`nDCG@10` `0.7370 → 0.6987`，`nDCG@25` `0.8149 → 0.7384`；如实记录这一小幅权衡） |
+
+其余经源码核对的典型案例：
+
+- **`oven-sh/bun` — `is_valid_component_params`（全量 #25，较 `v0.4.2` >30 前移）**：`src/lint/react_compiler/program.rs:470-497` 检查 `!is_valid_props_annotation`、`!second.is_rest()`、`!is_assignment_pattern(second)`，而 `src/react_compiler/program.rs:964-983` 省略了这些检查。
+- **`oven-sh/bun` — TLS 握手失败路径（核心域 #2，较 `v0.4.2` #4 前移）**：`src/http/ProxyTunnel.rs:180-199` 检查 `peer_sent_certificate` 并回退为 `Error::TLSHandshakeFailed`，而 `src/http/HTTPContext.rs:1360-1367` 直接调用 `handshake_failure(handshake_error.error_no)`（盲评将完整处理函数对裁定为 `consistent`，仅失败分支存在局部差异）。
+- **`honojs/hono` — RFC 9110 `Connection` 请求头处理（#24，较 `v0.4.2` #28 前移）**：在 `src/helper/proxy/index.ts` 中，请求路径 `buildRequestInitFromRequest`（L50–91，L60–74）遇到非法 header token 会抛出 `HTTPException(400)`，而响应路径 `proxy`（L160–211，L186–195）会静默过滤非法 token。
+- **`honojs/hono` — 路由前缀长度计算（#25）**：`src/utils/mount.ts:14-51`（`getPathPrefixLength`）对可选正则参数（`:id{...}?`）和重复参数名抛错并复用缓存的 `matchResult`，而 `src/helper/route/index.ts:107-144`（`basePath`）针对 `c.req.path` 重新执行正则匹配且未带这些守卫。
+- **`facebook/react` — 可变副作用分类（#1）**：`src/HIR/HIR.ts:1550-1577`（`isMutableEffect`）对 `Effect.Capture` 返回 `true`，而 `src/Inference/InferMutationAliasingEffects.ts:2850-2874`（`isKnownMutableEffect`）返回 `false`（考虑到 `Known` 语义区分可能属于有意设计，在此客观列出供维护者判断）。
 
 ### 6 个开源仓库 top-10 真实精度
 

@@ -1,17 +1,17 @@
 # PR Incremental Audit (CI)
 
-In pull requests, reviewing only changed files misses duplicate rules elsewhere in the repository. `divergence` solves this by running a **full-repository index** while filtering output to only candidates whose member ranges intersect your PR diff.
+In pull requests, reviewing only changed files misses duplicate rules elsewhere in the repository. `divergence` solves this by **scanning the full repo**, while filtering the comment to only show candidates touching the lines changed in your PR.
 
-`dv report --format pr-md` automatically adapts to what is present:
+`dv report --format pr-md` adapts automatically based on what is available:
 
-- **No LLM configured (recommended starting point)**: outputs compact tables of touched candidates, deterministic signals (`numeric_diff`, `same_base_impl`, `ast_skel_sim`), and automatically folds producer-consumer (`write → read`) pairs.
-- **With optional `dv judge` (advisory `shadow` mode)**: automatically upgrades the same `pr-md` comment to include LLM verdicts and impact notes. Keep it advisory until you calibrate precision on your codebase.
+- **No AI configured (recommended starting point)**: prints a compact table highlighting key clues (such as differing numeric constants, shared base implementations, and structural similarity) and folds obvious write-then-read pairs automatically.
+- **With optional `dv judge` (advisory mode)**: automatically upgrades the same `pr-md` comment to include AI verdicts and impact notes. Keep it non-blocking until you know how noisy it is on your codebase.
 
 ## GitHub Actions Workflow Template
 
 Save the workflow below as `.github/workflows/divergence-pr.yml` in your repository. Keep only the indexer install steps your repository uses.
 
-=== "Scan + Report (No LLM, recommended)"
+=== "Scan + Report (No AI, recommended)"
 
     Zero API cost, no secrets, and skips posting a comment when 0 candidates match:
 
@@ -67,7 +67,7 @@ Save the workflow below as `.github/workflows/divergence-pr.yml` in your reposit
               delete: ${{ steps.report.outputs.matched == '0' }}
     ```
 
-=== "With Optional LLM Judge"
+=== "With Optional AI Judge"
 
     Insert one `dv judge` step between `dv scan` and `dv report`, configured via repository variables (`DV_JUDGE_ENDPOINT`, `DV_JUDGE_MODEL`) and secret (`OPENAI_API_KEY`). `dv report --format pr-md` upgrades automatically:
 

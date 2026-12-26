@@ -1,17 +1,17 @@
 # 接入其他语言（SCIP）
 
-内置 `auto` 探测默认支持 **Rust**、**Python**、**TypeScript** 与 **JavaScript**。对于任意提供 [SCIP](https://github.com/sourcegraph/scip) 索引器的语言（如 Go、Java、Kotlin、C++、C#、Ruby 等），只需生成标准二进制 `index.scip` 并传给 `dv` 即可。
+默认自动探测支持 **Rust**、**Python**、**TypeScript** 和 **JavaScript**。对于其他有 [SCIP](https://github.com/sourcegraph/scip) 索引器的语言（如 Go、Java、Kotlin、C++、C#、Ruby 等），只要先生成标准二进制 `index.scip`，再传给 `dv` 就能直接扫描。
 
 ## 接入步骤
 
 1. 使用目标语言的 SCIP 索引器生成二进制 `index.scip`（例如 `scip-go`、`scip-java`）。
-2. 将索引传给 `dv scan`：
+2. 把索引传给 `dv scan`：
 
 ```sh
 dv scan --index path/to/index.scip
 ```
 
-3. 在 `divergence.json` 中配置 `index.include` 与 `index.exclude`，限定手写源码范围：
+3. 在 `divergence.json` 里配置 `index.include` 和 `index.exclude`，只保留手写源码：
 
 ```json
 {
@@ -25,5 +25,5 @@ dv scan --index path/to/index.scip
 
 ## 说明
 
-- **无需外部 protobuf 工具**：`dv` 在 Rust 内原生流式解码二进制 `.scip` 文件。
-- **内置 AST 支持**：`dv` 静态编译了 Python、JS、TS、TSX 与 Rust 的 `tree-sitter` 语法。对于其他语言，`fieldset` 仍可正常提取 SCIP 符号与基于行的字面量特征；仅 AST 专属能力（`ast_gate`、`ast_shape`、`producer_consumer`）会优雅跳过不支持的扩展名。
+- **不需要额外装 protobuf 工具**：`dv` 可以直接读取二进制 `.scip` 文件。
+- **内置语法解析范围**：`dv` 内置了 Python、JS、TS、TSX 和 Rust 的语法解析。对于其他语言，默认扫描依然能利用 SCIP 符号和代码里的常量、字符串来配对；只是依赖语法树的辅助检查（如可选的 `ast_shape`）会自动跳过不支持的文件后缀。

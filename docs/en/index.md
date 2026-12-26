@@ -2,7 +2,7 @@
 
 <p class="dv-hero-tagline">Find the same business rule written in several places — before the copies drift apart.</p>
 
-`divergence` (`dv`) is a statically compiled **Rust single binary** that combines native binary [SCIP](https://github.com/sourcegraph/scip) indexing with built-in `tree-sitter` grammars to surface cross-file rule duplicates, package each candidate into a self-contained evidence pack, and track human or AI verdicts across commits.
+`divergence` (`dv`) is a ready-to-run single-file CLI tool: it finds suspected duplicate business rules across files, packs each group into a one-page review doc, and tracks human or AI decisions across commits.
 
 ## The Problem
 
@@ -20,7 +20,7 @@ For `subtotal=100, region=US`, `cartTax` and `invoiceTax` return **8**, while `c
 
 ## Install
 
-Zero runtime dependencies. Built-in `tree-sitter` grammars for Python, JavaScript, TypeScript, TSX, and Rust.
+Single executable with no runtime dependencies and built-in syntax support for Python, JavaScript, TypeScript, TSX, and Rust.
 
 === "macOS / Linux"
 
@@ -46,7 +46,7 @@ Zero runtime dependencies. Built-in `tree-sitter` grammars for Python, JavaScrip
 
 ## Real Output Preview
 
-Running `dv` against the offline `examples/shop` fixture:
+Running `dv` against the built-in `examples/shop` sample:
 
 ```console
 $ dv --lang en scan --index index.scip
@@ -80,25 +80,25 @@ Candidates 1: action 1
       src/rules/invoice.ts:3-7:invoiceTax
 ```
 
-## Multi-Repo `v8` Blind Benchmarks
+## Real-World Open-Source Results
 
-Evaluated `v8` with a 3-family isolated blind panel across **3 real open-source repositories** (static differences observed, not vulnerability claims):
+Tested directly on real open-source repositories (static code comparisons; whether any difference is intentional is for each project's maintainers to decide):
 
-- **`oven-sh/bun @ f4d77acea` (Rust, 412 MB `.scip` / 109,223 units)**: Full `src/` scan in **3.97 s** (**570.1 MB** peak RSS, **5.6× faster merge** at `21 ms`); Top-10 **7/10 real duplicates**, **3/10 consensus divergences**, **0 pure FP** (`nDCG@10` **`0.4914 → 0.5573`**).
-- **`honojs/hono @ v5.0.5` (TypeScript, 591 units)**: **0.11 s**; Top-10 **7/10 real duplicates** (**2/10** divergences, **0** pure FP), `nDCG@25` **`0.5545 → 0.6465` (+0.0920)**.
-- **`facebook/react @ v19.3.1` (`babel-plugin-react-compiler`, 1,049 units)**: **0.22 s**; Top-10 **2/10 consensus divergences**, surfacing `isManualMemoization` vs `DropManualMemoization` on imported/aliased hooks.
+- **`oven-sh/bun` (Rust, 100k+ functions)**: Scans the full repo in ~4 s; 7 of the top 10 are true duplicates, 3 have already drifted (such as a missing `__proto__` guard and mismatched HTML tag lists), with 0 pure false positives.
+- **`honojs/hono` (TypeScript Web framework)**: Scans in 0.1 s; 7 of the top 10 are true duplicates, 2 have drifted (SSR vs browser `<title>`/`<script>` handling), with 0 pure false positives.
+- **`facebook/react` (React Compiler, TypeScript)**: Scans in 0.2 s; top 10 surfaces 2 inconsistencies, including two passes disagreeing on how to recognize imported/aliased `useMemo`/`useCallback`.
 
-See [Benchmarks & Limitations](benchmarks.md#bun-case-study) for full tables, source-verified cases, and the large-workspace recipe.
+See [Benchmarks & Limitations](benchmarks.md#bun-case-study) for the full table, concrete examples, and how to run on large Rust workspaces.
 
 ## How It Works
 
 ```mermaid
 flowchart LR
-    A["SCIP Index<br/>(Rust / Python / TS / JS / Custom)"] --> B["dv scan<br/>(Deterministic layers + AST)"]
-    B --> C["Evidence Packs<br/>(.divergence/work/40-bundles/)"]
-    C --> D["dv judge<br/>(Optional LLM slot)"]
+    A["SCIP Index<br/>(Rust / Python / TS / JS / Custom)"] --> B["dv scan<br/>(Local scan)"]
+    B --> C["One-Page Review Doc<br/>(.divergence/work/40-bundles/)"]
+    C --> D["dv judge<br/>(Optional AI triage)"]
     C --> E["dv verdict<br/>(Human review ledger)"]
-    D --> F["5-State Report / pr-md"]
+    D --> F["Summary Report / PR Comment"]
     E --> F
     F --> G["dv snapshot & dv diff"]
 ```
@@ -109,7 +109,7 @@ flowchart LR
 
     ---
 
-    Install `dv`, run `dv doctor`, try the offline `examples/shop` fixture with no git setup, and pick your workflow.
+    Install `dv`, run `dv doctor`, try the built-in `examples/shop` sample with no git setup, and pick your workflow.
 
     [:octicons-arrow-right-24: Get started](getting-started.md)
 
@@ -117,7 +117,7 @@ flowchart LR
 
     ---
 
-    2-command local loop (`dv scan` → `dv report`) with Claude Code, Cursor, Codex, or Antigravity — zero API key required.
+    2-command local loop (`dv scan` → `dv report`) with Claude Code, Cursor, Codex, or Antigravity — no API key needed.
 
     [:octicons-arrow-right-24: Agent guide & SKILL.md](guides/coding-agents.md)
 
@@ -125,7 +125,7 @@ flowchart LR
 
     ---
 
-    Keep full-repo visibility while posting compact PR comments — with or without an LLM judge.
+    Scan the full repo for cross-file duplicates, but only comment on code touched by the PR — with or without an AI judge.
 
     [:octicons-arrow-right-24: Set up GitHub Actions](guides/pr-audit.md)
 
@@ -141,7 +141,7 @@ flowchart LR
 
     ---
 
-    Multi-repo `v8` blind benchmarks (`bun` / `hono` / `react-compiler`) plus the 6-repo precision baseline.
+    Measured results on Bun, Hono, React Compiler, and what `dv` can and cannot catch.
 
     [:octicons-arrow-right-24: Read benchmarks](benchmarks.md)
 
@@ -149,4 +149,4 @@ flowchart LR
 
 !!! note "Positioning"
     `divergence` is a **candidate queue and human review ledger**, not a fully automated bug finder.
-    Deterministic algorithms find plausible cross-file duplicates; a model or human reviews a single closed evidence pack; human verdicts (`dv verdict`) always take precedence.
+    Local scanning finds suspected cross-file duplicates; a human or AI reviews a single page of code excerpts; human verdicts (`dv verdict`) always take precedence.

@@ -6,32 +6,32 @@
 
 ## Why Existing Tools Miss Rule Divergence
 
-- **Linters & single-file analyzers**: Each copy is individually valid; nothing in one file reveals another copy exists.
-- **Type checkers**: Verify shapes and signatures, not whether two functions compute the same business rule.
+- **Linters & single-file analyzers**: Each copy looks fine on its own; nothing in one file reveals another copy exists.
+- **Type checkers**: Verify shapes and signatures, not whether two functions implement the same business rule.
 - **Unit tests**: Verify each copy against the expectations someone remembered to write — rarely against each other.
-- **PR reviews**: Reviewers focus on the diff, and conclusions are ephemeral prose unbound to commits or evidence.
+- **PR reviews**: Reviewers focus on the diff, and conclusions end up as one-off comments detached from commits or code excerpts.
 
 The gap comes down to three things: **no visibility** across files, **no memory** across commits, and **no comparability** over time.
 
-## Seven Design Trade-Offs
+## Seven Core Trade-Offs
 
-Together, these form a **Deterministic Harness + Constrained AI Slot**: deterministic code shrinks the repository into standardized, closed evidence packs and enforces contracts, fingerprints, and history. AI operates only inside the inner semantic judgement slot — making the model completely replaceable.
+The overall idea is straightforward: let **predictable local code** scan the repo, assemble clean review pages, and track verdicts and history; let **humans or AI** focus only on the judgment call — reading one page of side-by-side code to decide whether two copies are the same rule and whether they agree. That way you can swap models anytime without breaking the workflow.
 
 | Choice | What happens without it |
 |---|---|
-| **Deterministic search, LLM judgment** | Letting an LLM roam the repo is slow, expensive, and non-reproducible. Pure heuristics miss renamed or restructured rules. |
-| **One closed evidence pack per candidate** | Whole repos drown the model in noise; diffs alone hide the other copy. Closed packs make judgments reproducible and reject out-of-window line citations. |
-| **States computed by scripts** | Only five states exist (`action`, `pending`, `consistent`, `not_fork`, `unjudged`). Same judgment always produces the same state. |
-| **Stable `key` + content/prompt fingerprints** | Positional IDs drift across scans. Binding judgments to `bundle_sha` and `prompt_sha` prevents stale verdicts from silently surviving edits. |
-| **Commit-bound snapshots with comparability checks** | `dv diff` verifies protocol versions, algorithm versions, revisions, and fingerprints before comparing two snapshots. |
-| **Human overrides with dual audit trail** | Humans own the final call. `dv verdict` always overrides AI while preserving the original AI judgment for calibration. |
-| **Local search, capped packs, cached judgments** | Candidate discovery spends zero tokens. Unchanged candidates reuse cached judgments, so cost scales only with what changed. |
+| **Code finds candidates, humans or AI judge** | Letting an LLM wander the whole repo is slow, costly, and inconsistent. Pure rules alone miss renamed copies. |
+| **One closed review page per candidate** | Whole repos drown context in noise; diffs alone hide the other copy. A single page keeps reviews reproducible and immediately rejects line citations outside the shown code. |
+| **States follow fixed rules** | Only five states exist (`action`, `pending`, `consistent`, `not_fork`, `unjudged`). The same verdict always maps to the same state. |
+| **Stable `key` + content hashes** | Display numbers shift across scans. Tying AI verdicts to `bundle_sha` and `prompt_sha` catches stale results automatically when code changes. |
+| **Commit-bound snapshots with comparability checks** | Before comparing two snapshots, `dv diff` checks that versions, algorithm implementations, and scan settings match — no apples-to-oranges trends. |
+| **Human overrides with both records kept** | Humans own the final call. `dv verdict` always overrides AI while keeping the original AI record for calibration. |
+| **Local scan, capped pages, cached judgments** | Scanning runs locally without calling an LLM. Unchanged candidates reuse cached verdicts, so cost scales only with what changed. |
 
 ## Team Adoption Stages
 
 | Stage | Trigger | Output | Blocking? |
 |---|---|---|---|
 | **Local baseline** | Before refactors / onboarding | Candidate list | No |
-| **PR shadow hints** | Pull requests | Compact `pr-md` comment | No (observe first) |
+| **PR hints (advisory)** | Pull requests | Compact `pr-md` comment | No (observe first) |
 | **Periodic debt report** | Weekly / sprint | `dv snapshot` + `dv diff` trend | No |
 | **Targeted gate (optional)** | Pull requests | Exit code 1 on `action` items | Only for chosen paths |
