@@ -2,6 +2,27 @@
 
 All notable changes to `divergence` (`dv`) are documented in this file.
 
+## [v0.4.3] — 2026-12-26
+
+`v8` algorithm optimization (`fieldset@8`, `overlap@8`, `ast_engine`), Rust/Python parity ratchet (`INV-12`), multi-repo blind benchmarks, and adapter/CI hardening.
+
+### Added
+
+- **Rust & Python `v7` parity baseline & `INV-12` ratchet (`#52`)**: aligned Rust (`rust/`) and Python workbench (`workbench/`) algorithms, added shared L1 golden vectors (`fixtures/ast_cases.json`), L2 offline differential parity harness (`scripts/parity_check.py`), and `INV-12` + `DV_REQUIRE_AST=1` CI enforcement.
+- **Capability-to-test gate, property tests & mutation workflow (`#51`)**: enforced the `INV-11` capability-to-test gate in CI, refreshed `AGENTS.md`, and added property tests and a mutation-testing workflow.
+- **Real-world & multi-repo benchmark documentation (`#48`, `#49`, `#53`)**: added the `oven-sh/bun` million-line Rust case study and large-workspace recipe (`#48`, `#49`), upgraded in `#53` with 3-family isolated blind multi-repo benchmark docs (`oven-sh/bun` Rust, `honojs/hono` TS, `facebook/react` `babel-plugin-react-compiler` TS; `N=172`, `12/12` anchor calibration, `κ_lin=0.8142`), plus synced `examples/self-check/{baseline.json,feedback.jsonl}`.
+
+### Changed
+
+- **`v8` algorithm optimization (`#53`)**:
+  - **`fieldset@8` (`fieldset@8:rev1`)**: added Pass-2 `.scip` direct call-edge extraction (`h1a_strict`: strict XOR unidirectional `direct_call` `-0.14` penalty and `effective_num_diff` suppression), soft single-literal-only penalty (`h2a_soft2`: `-0.14` and `effective_num_diff` suppression unless multi-layer or strong AST consensus), destructuring field-name `read_keys` (`h1b` for Rust `struct_pattern` and TS/JS `object_pattern`), and decision-scoped Rust byte strings and `match_arm` guard/pattern literals (`h1c_guard`).
+  - **`overlap@8` (`overlap@8:rev1`)**: switched member overlap clustering to inverted-index postings (`h3_perf`), cutting `oven-sh/bun` full-repo merge time **5.6×** (`118 ms → 21 ms`).
+  - **`ast_shape@1` (`ast_shape@1:rev3`)**: synced AST engine updates across Rust and Python workbench.
+
+### Fixed
+
+- **Quality gates & runtime hardening (`#50`)**: hardened adapter process pipes, OpenAI provider redirects, store and `dv doctor` invariants, and CI/E2E gates.
+
 ## [v0.4.2] — 2026-12-25
 
 Core contract hardening, behavioral test matrix, Rust-First CI streamlining, plain-language docs, and self-dogfood review ledger.
