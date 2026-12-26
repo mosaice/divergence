@@ -1,4 +1,4 @@
-//! `fieldset@7`：共享稀有字段/字面量 + complete-link + 严格数值分歧 + SCIP 继承 + 按需 AST 规则门控。
+//! `fieldset@8`：共享稀有字段/字面量 + complete-link + 严格数值分歧 + SCIP 继承/直接调用 + 按需 AST 规则门控。
 
 mod literals;
 
@@ -16,7 +16,7 @@ use crate::scipdesc::{method_owners, short_name};
 use super::{round4, Group, GroupExtra, LayerDiagnostics, LayerSource};
 
 pub const NAME: &str = "fieldset";
-pub const VERSION: u32 = 7;
+pub const VERSION: u32 = 8;
 
 const MAX_UNIT_LINES: usize = 400;
 
@@ -534,6 +534,27 @@ fn has_same_base_impl(data: &Dataset, members: &[usize]) -> bool {
     false
 }
 
+fn has_direct_call(data: &Dataset, members: &[usize]) -> bool {
+    if data.call_edges.is_empty() || members.len() < 2 {
+        return false;
+    }
+    let n = members.len();
+    let total_pairs = n * (n - 1) / 2;
+    let mut unidir_pairs = 0usize;
+    for i in 0..n {
+        let ui = members[i] as u32;
+        for &uj_usize in &members[(i + 1)..] {
+            let uj = uj_usize as u32;
+            let ij = data.call_edges.contains(&(ui, uj));
+            let ji = data.call_edges.contains(&(uj, ui));
+            if ij ^ ji {
+                unidir_pairs += 1;
+            }
+        }
+    }
+    unidir_pairs > 0 && unidir_pairs * 2 >= total_pairs
+}
+
 fn group_numeric_diff(group_units: &[usize], table: &FeatureTable) -> (bool, Vec<String>) {
     let mut num_sets: Vec<BTreeSet<String>> = Vec::new();
     for &u in group_units {
@@ -569,7 +590,7 @@ fn group_numeric_diff(group_units: &[usize], table: &FeatureTable) -> (bool, Vec
     (true, union.difference(&inter).take(6).cloned().collect())
 }
 
-fn build_evidence(feats: &[usize], table: &FeatureTable) -> (String, bool) {
+fn build_evidence(feats: &[usize], table: &FeatureTable) -> (String, bool, bool) {
     let mut syms = Vec::new();
     let mut lits = Vec::new();
     for &f in feats {
@@ -595,7 +616,8 @@ fn build_evidence(feats: &[usize], table: &FeatureTable) -> (String, bool) {
         evidence.push_str("literals:");
         evidence.push_str(&lits.join(","));
     }
-    (evidence, !lits.is_empty())
+    let single_lit_only = syms.is_empty() && lits.len() == 1;
+    (evidence, !lits.is_empty(), single_lit_only)
 }
 
 fn enrich_group_with_ast(
@@ -605,7 +627,7 @@ fn enrich_group_with_ast(
     ast_gate: bool,
     ast_cache: &AstCache,
 ) -> ProcessedGroup {
-    let (evidence, has_literals) = build_evidence(&g.feats, table);
+    let (evidence, has_literals, is_single_lit_only) = build_evidence(&g.feats, table);
     let members: Vec<String> = g
         .members
         .iter()
@@ -621,6 +643,7 @@ fn enrich_group_with_ast(
         })
         .collect();
     let same_base_impl = has_same_base_impl(data, &g.members);
+    let direct_call = has_direct_call(data, &g.members);
     let (mut num_diff, mut diff_nums) = group_numeric_diff(&g.members, table);
 
     let parsed_feats: Vec<AstFeat> = g
@@ -697,6 +720,8 @@ fn enrich_group_with_ast(
                 ast_num_diff,
                 literal_diff: g.literal_diff,
                 has_literals: Some(has_literals),
+                single_lit_only: is_single_lit_only.then_some(true),
+                direct_call: direct_call.then_some(true),
             },
         },
         dropped: false,

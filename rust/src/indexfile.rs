@@ -96,6 +96,27 @@ pub struct ScipDocument {
     pub position_encoding: i32,
 }
 
+#[derive(Clone, PartialEq, Eq, Message)]
+pub struct ScipCallOccurrence {
+    #[prost(int32, repeated, packed = "true", tag = "1")]
+    pub range: Vec<i32>,
+
+    #[prost(string, tag = "2")]
+    pub symbol: String,
+
+    #[prost(int32, tag = "3")]
+    pub symbol_roles: i32,
+}
+
+#[derive(Clone, PartialEq, Eq, Message)]
+pub struct ScipCallDocument {
+    #[prost(string, tag = "1")]
+    pub relative_path: String,
+
+    #[prost(message, repeated, tag = "2")]
+    pub occurrences: Vec<ScipCallOccurrence>,
+}
+
 #[derive(Debug, Default, Deserialize)]
 struct IndexMeta {
     #[serde(default)]
@@ -315,6 +336,58 @@ pub fn iter_documents(path: &Path) -> Result<ScipBinaryDocIter<BufReader<File>>,
     }
     let file = File::open(path)?;
     Ok(ScipBinaryDocIter::new(BufReader::new(file)))
+}
+
+fn peek_doc_relative_path(buf: &[u8]) -> Result<Option<&str>, IndexError> {
+    let mut pos = 0usize;
+    while pos < buf.len() {
+        let (key, after_key) = read_varint_buf(buf, pos)?;
+        let field_num = key >> 3;
+        let wire_type = key & 0x07;
+        if field_num == 1 && wire_type == 2 {
+            let (len, content_start) = read_varint_buf(buf, after_key)?;
+            let len_u = usize::try_from(len)
+                .map_err(|_| IndexError(format!("relative_path 长度过大：{len}")))?;
+            let content_end = content_start
+                .checked_add(len_u)
+                .filter(|&n| n <= buf.len())
+                .ok_or_else(|| IndexError("Document.relative_path 被截断".to_string()))?;
+            let rp = std::str::from_utf8(&buf[content_start..content_end])
+                .map_err(|_| IndexError("Document.relative_path 不是合法 UTF-8".to_string()))?;
+            return Ok(Some(rp));
+        }
+        pos = skip_buf(buf, after_key, wire_type, field_num)?;
+    }
+    Ok(None)
+}
+
+/// 轻量流式遍历 `.scip` 文档的 `relative_path` 与 `occurrences`（跳过 `symbols` 与非匹配文件）。
+pub fn for_each_call_document<F, P>(
+    path: &Path,
+    mut keep_path: P,
+    mut on_doc: F,
+) -> Result<(), IndexError>
+where
+    P: FnMut(&str) -> bool,
+    F: FnMut(ScipCallDocument),
+{
+    if !path.is_file() {
+        return Err(IndexError(format!("索引不存在：{}", path.display())));
+    }
+    let mut iter = ScipBinaryDocIter::new(BufReader::new(File::open(path)?));
+    while let Some(bytes) = iter.next_doc_bytes()? {
+        if let Some(rp) = peek_doc_relative_path(bytes)? {
+            if !keep_path(rp) {
+                continue;
+            }
+        }
+        let doc = ScipCallDocument::decode(bytes)
+            .map_err(|e| IndexError(format!("Protobuf Document 解码失败：{e}")))?;
+        if keep_path(&doc.relative_path) {
+            on_doc(doc);
+        }
+    }
+    Ok(())
 }
 
 fn rewrite_doc_relative_path(buf: &[u8], prefix: &str) -> Result<Vec<u8>, IndexError> {

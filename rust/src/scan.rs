@@ -1,4 +1,4 @@
-//! 扫描编排：`adapters`（或现成 `.scip`）-> `Dataset` -> 选中 layers -> `overlap@7` -> `candidates.jsonl/tsv` -> `<key>.md`。
+//! 扫描编排：`adapters`（或现成 `.scip`）-> `Dataset` -> 选中 layers -> `overlap@8` -> `candidates.jsonl/tsv` -> `<key>.md`。
 
 use std::collections::BTreeSet;
 use std::fmt;
@@ -236,11 +236,11 @@ fn write_layer_diagnostics(
         )
         .map_err(|e| ScanError::usage(format!("写诊断失败：{e}")))?;
     }
-    let merge_dir = "merge-overlap@7".to_string();
+    let merge_dir = format!("merge-overlap@{}", overlap::VERSION);
     keep_names.insert(merge_dir.clone());
     let merge_diag = serde_json::to_string_pretty(&json!({
         "name": "overlap",
-        "version": 7,
+        "version": overlap::VERSION,
         "candidates": merge_count,
     }))
     .map_err(|e| ScanError::usage(format!("序列化 merge 诊断失败：{e}")))?;

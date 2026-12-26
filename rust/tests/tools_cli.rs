@@ -281,8 +281,8 @@ fn bench_evaluates_shop_variants_without_writing_workdir() {
     let rep: Value = serde_json::from_str(&out).unwrap();
     assert_eq!(rep["recall"]["samename@1"]["by_variant"]["copy"], 1.0);
     assert_eq!(rep["recall"]["samename@1"]["by_variant"]["rename"], 0.0);
-    assert_eq!(rep["recall"]["fieldset@7"]["by_variant"]["copy"], 1.0);
-    assert_eq!(rep["recall"]["fieldset@7"]["by_variant"]["rename"], 1.0);
+    assert_eq!(rep["recall"]["fieldset@8"]["by_variant"]["copy"], 1.0);
+    assert_eq!(rep["recall"]["fieldset@8"]["by_variant"]["rename"], 1.0);
     assert!(!shop.join(".divergence").exists());
 }
 

@@ -131,11 +131,11 @@ fn end_to_end_scan_verdict_snapshot_diff_and_report() {
     assert!(layout.work_meta().is_file());
     assert!(layout
         .layers_dir
-        .join("fieldset@7/diagnostics.json")
+        .join("fieldset@8/diagnostics.json")
         .is_file());
     assert!(layout
         .layers_dir
-        .join("merge-overlap@7/diagnostics.json")
+        .join("merge-overlap@8/diagnostics.json")
         .is_file());
     let wmeta = store::read_work_meta(&layout).unwrap();
     assert_eq!(wmeta["fingerprint"].as_str().unwrap_or("").len(), 12);
@@ -435,6 +435,13 @@ fn redteam_regressions_settings_judge_and_cli() {
     assert!(divergence::settings::resolve_settings(
         &cfg,
         Some(&["fieldset@6".to_string()]),
+        None,
+        &divergence::bundle::BundleParams::default(),
+    )
+    .is_err());
+    assert!(divergence::settings::resolve_settings(
+        &cfg,
+        Some(&["fieldset@7".to_string()]),
         None,
         &divergence::bundle::BundleParams::default(),
     )

@@ -1,4 +1,4 @@
-//! Seam 2 unit tests for Rust v7 algorithm alignment:
+//! Seam 2 unit tests for Rust v8 algorithm alignment:
 //! `round4`, `fieldset`, `ast_shape`, `overlap`, and `dataset`.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -64,6 +64,7 @@ fn make_dataset(repo: &Path, files: &[(&str, &str)], units: Vec<Unit>) -> Datase
         defined: HashSet::new(),
         impl_bases: HashMap::new(),
         samename_entries: Vec::new(),
+        call_edges: HashSet::new(),
         ndocs: files.len(),
         sources: SourceCache::new(repo),
     }
@@ -503,7 +504,7 @@ fn overlap_ranking_9_tuple_and_norm_and_has_literals_and_determinism() {
     //    `effective_num_diff` (suppressed by producer_consumer), `size`, and `members.join(";")`.
     let g_has_lit_ev = make_group(
         "fieldset",
-        7,
+        8,
         &["a1.py:1-2:f", "b1.py:1-2:f"],
         0.5,
         "fields:x;literals:str:CN",
@@ -514,7 +515,7 @@ fn overlap_ranking_9_tuple_and_norm_and_has_literals_and_determinism() {
     );
     let g_has_lit_and_diff = make_group(
         "fieldset",
-        7,
+        8,
         &["a2.py:1-2:f", "b2.py:1-2:f"],
         0.5,
         "fields:x",
@@ -526,7 +527,7 @@ fn overlap_ranking_9_tuple_and_norm_and_has_literals_and_determinism() {
     );
     let g_no_lit = make_group(
         "fieldset",
-        7,
+        8,
         &["a3.py:1-2:f", "b3.py:1-2:f"],
         0.5,
         "fields:x",
@@ -534,7 +535,7 @@ fn overlap_ranking_9_tuple_and_norm_and_has_literals_and_determinism() {
     );
     let g_no_lit_earlier_mem = make_group(
         "fieldset",
-        7,
+        8,
         &["a0.py:1-2:f", "b0.py:1-2:f"],
         0.5,
         "fields:x",
@@ -570,7 +571,7 @@ fn overlap_ranking_9_tuple_and_norm_and_has_literals_and_determinism() {
     // `effective_num_diff=true` must outrank `has_literals+literal_diff`.
     let g_eff_nd = make_group(
         "fieldset",
-        7,
+        8,
         &["z1.py:1-2:f", "z2.py:1-2:f"],
         0.0,
         "fields:x",
@@ -582,7 +583,7 @@ fn overlap_ranking_9_tuple_and_norm_and_has_literals_and_determinism() {
     );
     let g_lit_only = make_group(
         "fieldset",
-        7,
+        8,
         &["a1.py:1-2:f", "b1.py:1-2:f"],
         0.0,
         "fields:x;literals:str:CN",
@@ -610,7 +611,7 @@ fn overlap_norm_score_position_and_deterministic_cluster_ordering() {
     // fieldset group MUST rank before ast_shape group due to higher norm (0.9 > 0.8)!
     let g_fs_low = make_group(
         "fieldset",
-        7,
+        8,
         &["z1.py:1-2:lo", "z2.py:1-2:lo"],
         0.4,
         "fields:lo",
@@ -618,7 +619,7 @@ fn overlap_norm_score_position_and_deterministic_cluster_ordering() {
     );
     let g_fs_hi = make_group(
         "fieldset",
-        7,
+        8,
         &["m1.py:1-2:hi", "m2.py:1-2:hi"],
         0.8,
         "fields:hi",
@@ -643,7 +644,7 @@ fn overlap_norm_score_position_and_deterministic_cluster_ordering() {
     // Cross-layer merge determinism: reversed input order must yield identical layers/sources/evidence/members.
     let fs_m = make_group(
         "fieldset",
-        7,
+        8,
         &["b.py:1-2:f", "a.py:1-2:f", "c.py:1-2:f"],
         0.7,
         "fields:x",
@@ -759,7 +760,7 @@ fn extract_function_non_overlap_ranks_by_span_distance() {
 fn overlap_diff_numbers_follows_cluster_size_order_and_caps_at_six() {
     let g_fs_2 = make_group(
         "fieldset",
-        7,
+        8,
         &["a.py:1-2:f", "b.py:1-2:f"],
         0.7,
         "fields:x",
@@ -800,7 +801,7 @@ fn overlap_diff_numbers_follows_cluster_size_order_and_caps_at_six() {
     // When merged diff_numbers exceed 6 items, deduplicate and keep first 6 in cluster-size order.
     let g_small = make_group(
         "fieldset",
-        7,
+        8,
         &["a.py:1-2:f", "b.py:1-2:f"],
         0.7,
         "fields:x",
@@ -979,4 +980,723 @@ fn group_ast_metrics_handles_small_groups_max_aggregation_and_dedup_cap() {
             .map(str::to_string)
             .collect::<Vec<_>>()
     );
+}
+
+#[test]
+fn v8_overlap_inverted_index_and_zero_threshold_fallback() {
+    let g_sn = make_group(
+        "samename",
+        1,
+        &["a.py:1-5:f", "b.py:1-5:f"],
+        1.0,
+        "name:f;files:2",
+        GroupExtra::default(),
+    );
+    let g_fs = make_group(
+        "fieldset",
+        8,
+        &["a.py:1-5:f", "b.py:1-5:f", "c.py:1-5:g"],
+        0.82,
+        "fields:x,y",
+        GroupExtra {
+            numeric_diff: Some(true),
+            diff_numbers: vec!["10".to_string(), "20".to_string()],
+            ..Default::default()
+        },
+    );
+    let g_ast = make_group(
+        "ast_shape",
+        1,
+        &["b.py:1-5:f", "c.py:1-5:g"],
+        0.91,
+        "ast_skel:0.91;shingles:12",
+        GroupExtra::default(),
+    );
+    let g_disjoint = make_group(
+        "fieldset",
+        8,
+        &["x.py:1-5:p", "y.py:1-5:q"],
+        0.75,
+        "fields:z",
+        GroupExtra::default(),
+    );
+
+    // min_overlap = 0.5 uses the inverted index: g_sn & g_fs (Jaccard=2/3) merge;
+    // g_ast shares only {b} with g_sn (1/3 < 0.5) so complete-link keeps g_ast separate,
+    // and g_disjoint stays separate. Input permutation must produce identical JSON.
+    let fwd = overlap::run(
+        vec![
+            g_sn.clone(),
+            g_fs.clone(),
+            g_ast.clone(),
+            g_disjoint.clone(),
+        ],
+        &OverlapParams {
+            cross_layer_overlap_min: 0.5,
+            ..OverlapParams::default()
+        },
+    );
+    let rev = overlap::run(
+        vec![
+            g_disjoint.clone(),
+            g_ast.clone(),
+            g_fs.clone(),
+            g_sn.clone(),
+        ],
+        &OverlapParams {
+            cross_layer_overlap_min: 0.5,
+            ..OverlapParams::default()
+        },
+    );
+    assert_eq!(
+        serde_json::to_string(&fwd).expect("serialize fwd"),
+        serde_json::to_string(&rev).expect("serialize rev"),
+        "inverted index must be order-independent"
+    );
+    assert_eq!(fwd.len(), 3);
+    assert!(fwd
+        .iter()
+        .any(|c| c.layers == vec!["ast_shape", "fieldset"]));
+    assert!(fwd.iter().any(|c| c.layers == vec!["samename"]));
+    assert!(fwd
+        .iter()
+        .any(|c| c.members == vec!["x.py:1-5:p", "y.py:1-5:q"]));
+
+    // min_overlap = 0.3: all three {g_sn, g_fs, g_ast} have pairwise Jaccard >= 1/3 >= 0.3,
+    // so they merge into a single 3-layer candidate while g_disjoint remains separate.
+    let mid = overlap::run(
+        vec![
+            g_sn.clone(),
+            g_fs.clone(),
+            g_ast.clone(),
+            g_disjoint.clone(),
+        ],
+        &OverlapParams {
+            cross_layer_overlap_min: 0.3,
+            ..OverlapParams::default()
+        },
+    );
+    assert_eq!(mid.len(), 2);
+    assert!(mid
+        .iter()
+        .any(|c| c.layers == vec!["ast_shape", "fieldset", "samename"]));
+
+    // min_overlap = 0.0 falls back to all-pairs brute force: disjoint cross-layer groups
+    // (Jaccard == 0.0 >= 0.0) merge, while same-layer groups still never merge with each other.
+    let zero_cross = overlap::run(
+        vec![g_sn.clone(), g_disjoint.clone()],
+        &OverlapParams {
+            cross_layer_overlap_min: 0.0,
+            ..OverlapParams::default()
+        },
+    );
+    assert_eq!(
+        zero_cross.len(),
+        1,
+        "min_overlap=0.0 must fall back to all-pairs and merge disjoint cross-layer groups"
+    );
+    assert_eq!(zero_cross[0].layers, vec!["fieldset", "samename"]);
+
+    let zero_same_layer = overlap::run(
+        vec![g_fs, g_disjoint],
+        &OverlapParams {
+            cross_layer_overlap_min: 0.0,
+            ..OverlapParams::default()
+        },
+    );
+    assert_eq!(
+        zero_same_layer.len(),
+        2,
+        "same-layer groups must never merge even at min_overlap=0.0"
+    );
+}
+
+#[test]
+fn v8_scip_direct_call_edges_extraction() {
+    // SCIP call-edge extraction: unidirectional, mutual recursion, and self-call exclusion.
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let src_a = concat!(
+        "fn caller() {\n    callee();\n}\n\n",
+        "fn mutual_a() {\n    mutual_b();\n}\n\n",
+        "fn self_rec() {\n    self_rec();\n}\n",
+    );
+    let src_b = "fn callee() {\n    let x = 1;\n}\n\nfn mutual_b() {\n    mutual_a();\n}\n";
+    fs::write(tmp.path().join("a.rs"), src_a).expect("write a.rs");
+    fs::write(tmp.path().join("b.rs"), src_b).expect("write b.rs");
+
+    let sym_caller = "scip-rust cargo pkg 1 a/caller().";
+    let sym_callee = "scip-rust cargo pkg 1 b/callee().";
+    let sym_ma = "scip-rust cargo pkg 1 a/mutual_a().";
+    let sym_mb = "scip-rust cargo pkg 1 b/mutual_b().";
+    let sym_self = "scip-rust cargo pkg 1 a/self_rec().";
+    let docs = vec![
+        ScipDocument {
+            relative_path: "a.rs".to_string(),
+            occurrences: vec![
+                ScipOccurrence {
+                    range: vec![0, 3, 9],
+                    symbol: sym_caller.to_string(),
+                    symbol_roles: 1,
+                    enclosing_range: vec![0, 0, 2, 1],
+                },
+                ScipOccurrence {
+                    range: vec![1, 4, 10],
+                    symbol: sym_callee.to_string(),
+                    symbol_roles: 0,
+                    enclosing_range: vec![],
+                },
+                ScipOccurrence {
+                    range: vec![4, 3, 11],
+                    symbol: sym_ma.to_string(),
+                    symbol_roles: 1,
+                    enclosing_range: vec![4, 0, 6, 1],
+                },
+                ScipOccurrence {
+                    range: vec![5, 4, 12],
+                    symbol: sym_mb.to_string(),
+                    symbol_roles: 0,
+                    enclosing_range: vec![],
+                },
+                ScipOccurrence {
+                    range: vec![8, 3, 11],
+                    symbol: sym_self.to_string(),
+                    symbol_roles: 1,
+                    enclosing_range: vec![8, 0, 10, 1],
+                },
+                ScipOccurrence {
+                    range: vec![9, 4, 12],
+                    symbol: sym_self.to_string(),
+                    symbol_roles: 0,
+                    enclosing_range: vec![],
+                },
+            ],
+            symbols: vec![],
+            language: "rust".to_string(),
+            position_encoding: 0,
+        },
+        ScipDocument {
+            relative_path: "b.rs".to_string(),
+            occurrences: vec![
+                ScipOccurrence {
+                    range: vec![0, 3, 9],
+                    symbol: sym_callee.to_string(),
+                    symbol_roles: 1,
+                    enclosing_range: vec![0, 0, 2, 1],
+                },
+                ScipOccurrence {
+                    range: vec![4, 3, 11],
+                    symbol: sym_mb.to_string(),
+                    symbol_roles: 1,
+                    enclosing_range: vec![4, 0, 6, 1],
+                },
+                ScipOccurrence {
+                    range: vec![5, 4, 12],
+                    symbol: sym_ma.to_string(),
+                    symbol_roles: 0,
+                    enclosing_range: vec![],
+                },
+            ],
+            symbols: vec![],
+            language: "rust".to_string(),
+            position_encoding: 0,
+        },
+    ];
+    let idx_path = tmp.path().join("index.scip");
+    write_scip_file(&idx_path, &docs);
+    let ds = Dataset::build(
+        std::slice::from_ref(&idx_path),
+        tmp.path(),
+        &Config::default(),
+    )
+    .expect("build dataset");
+    let uid = |name: &str| {
+        ds.units
+            .iter()
+            .position(|u| u.name == name)
+            .expect("unit exists") as u32
+    };
+    assert!(ds.call_edges.contains(&(uid("caller"), uid("callee"))));
+    assert!(!ds.call_edges.contains(&(uid("callee"), uid("caller"))));
+    assert!(ds.call_edges.contains(&(uid("mutual_a"), uid("mutual_b"))));
+    assert!(ds.call_edges.contains(&(uid("mutual_b"), uid("mutual_a"))));
+    assert!(
+        !ds.call_edges.contains(&(uid("self_rec"), uid("self_rec"))),
+        "self-call must never be recorded as a direct call edge"
+    );
+}
+
+#[test]
+fn v8_fieldset_direct_call_majority_semantics() {
+    // fieldset has_direct_call: 2-member unidirectional vs mutual, and 3-member majority vs minority.
+    let make_rule_ds = |n: usize, edges: &[(u32, u32)]| -> (tempfile::TempDir, Dataset) {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let mut files: Vec<(String, String)> = (0..n)
+            .map(|i| {
+                (
+                    format!("f{i}.py"),
+                    format!("def f{i}(o):\n    if o.amount > {}:\n        return o.rate\n    return 0\n", 10 + i),
+                )
+            })
+            .collect();
+        files.push(("bg.py".to_string(), "def bg():\n    return 0\n".to_string()));
+        let file_refs: Vec<(&str, &str)> = files
+            .iter()
+            .map(|(p, c)| (p.as_str(), c.as_str()))
+            .collect();
+        let mut units: Vec<Unit> = (0..n)
+            .map(|i| Unit {
+                file: FileId(i as u32),
+                start0: 0,
+                end0: 3,
+                name: format!("f{i}"),
+                desc: format!("f{i}()."),
+                full_sym: format!("scip-python python pkg 1 f{i}/f{i}()."),
+            })
+            .collect();
+        units.push(Unit {
+            file: FileId(n as u32),
+            start0: 0,
+            end0: 1,
+            name: "bg".to_string(),
+            desc: "bg().".to_string(),
+            full_sym: "scip-python python pkg 1 bg/bg().".to_string(),
+        });
+        let mut d = make_dataset(dir.path(), &file_refs, units);
+        let s_amt = add_symbol(
+            &mut d,
+            "scip-python python pkg 1 m/Order#amount.",
+            "Order#amount.",
+        );
+        let s_rate = add_symbol(
+            &mut d,
+            "scip-python python pkg 1 m/Order#rate.",
+            "Order#rate.",
+        );
+        for i in 0..n {
+            d.ref_u.push(UnitId(i as u32));
+            d.ref_s.push(s_amt);
+            d.ref_u.push(UnitId(i as u32));
+            d.ref_s.push(s_rate);
+        }
+        d.call_edges = edges.iter().copied().collect();
+        (dir, d)
+    };
+    let cache = AstCache::new();
+
+    // 2-member unidirectional: 1/1 -> direct_call = Some(true)
+    let (_d1, ds_unidir) = make_rule_ds(2, &[(0, 1)]);
+    let (g1, _) = fieldset::run(&ds_unidir, &FieldsetParams::default(), &cache);
+    assert_eq!(g1.len(), 1);
+    assert_eq!(g1[0].extra.direct_call, Some(true));
+
+    // 2-member mutual recursion: strict XOR yields 0/1 -> direct_call = None
+    let (_d2, ds_mutual) = make_rule_ds(2, &[(0, 1), (1, 0)]);
+    let (g2, _) = fieldset::run(&ds_mutual, &FieldsetParams::default(), &cache);
+    assert_eq!(g2.len(), 1);
+    assert_eq!(g2[0].extra.direct_call, None);
+
+    // 3-member majority (2 of 3 pairs unidirectional -> 2*2 >= 3): direct_call = Some(true)
+    let (_d3, ds_maj) = make_rule_ds(3, &[(0, 1), (1, 2)]);
+    let (g3, _) = fieldset::run(&ds_maj, &FieldsetParams::default(), &cache);
+    assert_eq!(g3.len(), 1);
+    assert_eq!(g3[0].extra.direct_call, Some(true));
+
+    // 3-member minority (1 of 3 pairs unidirectional -> 1*2 < 3): direct_call = None
+    let (_d4, ds_min) = make_rule_ds(3, &[(0, 1)]);
+    let (g4, _) = fieldset::run(&ds_min, &FieldsetParams::default(), &cache);
+    assert_eq!(g4.len(), 1);
+    assert_eq!(g4[0].extra.direct_call, None);
+}
+
+#[test]
+fn v8_overlap_direct_call_strict_demotion() {
+    // overlap h1a_strict: direct_call applies -0.14 AND suppresses effective_num_diff.
+    let caller_callee = make_group(
+        "fieldset",
+        8,
+        &["a.rs:1-10:caller", "b.rs:1-10:callee"],
+        0.92,
+        "fields:x,y",
+        GroupExtra {
+            numeric_diff: Some(true),
+            direct_call: Some(true),
+            ..Default::default()
+        },
+    );
+    let parallel_rule = make_group(
+        "fieldset",
+        8,
+        &["c.rs:1-10:r1", "d.rs:1-10:r2"],
+        0.80,
+        "fields:x,y",
+        GroupExtra {
+            numeric_diff: Some(true),
+            ..Default::default()
+        },
+    );
+    let cands = overlap::run(
+        vec![caller_callee, parallel_rule],
+        &OverlapParams::default(),
+    );
+    assert_eq!(cands.len(), 2);
+    assert_eq!(cands[0].members[0], "c.rs:1-10:r1");
+    assert_eq!(cands[0].extra.direct_call, None);
+    assert_eq!(cands[1].members[0], "a.rs:1-10:caller");
+    assert_eq!(cands[1].extra.direct_call, Some(true));
+
+    // Exact rank_strength tie (0.0 vs 0.0): direct_call disables effective_num_diff tie-break.
+    let dc_tie = make_group(
+        "fieldset",
+        8,
+        &["a.rs:1-10:dc1", "b.rs:1-10:dc2"],
+        0.14,
+        "fields:x,y",
+        GroupExtra {
+            numeric_diff: Some(true),
+            direct_call: Some(true),
+            ..Default::default()
+        },
+    );
+    let eff_tie = make_group(
+        "fieldset",
+        8,
+        &["z.rs:1-10:e1", "z2.rs:1-10:e2"],
+        0.0,
+        "fields:x,y",
+        GroupExtra {
+            numeric_diff: Some(true),
+            same_base_impl: Some(true),
+            ..Default::default()
+        },
+    );
+    let tie_cands = overlap::run(vec![dc_tie, eff_tie], &OverlapParams::default());
+    assert_eq!(
+        tie_cands[0].members[0], "z.rs:1-10:e1",
+        "direct_call must disable effective_num_diff in tie-breaking"
+    );
+}
+
+#[test]
+fn v8_fieldset_single_lit_only_emission() {
+    // fieldset emission: 1 shared literal + literal_diff (no symbols) -> single_lit_only=Some(true);
+    // 2 shared literals -> single_lit_only=None.
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let single_a =
+        "def p_a(k):\n    if k == \"shared_token_v8\":\n        return 11\n    return 0\n";
+    let single_b =
+        "def p_b(k):\n    if k == \"shared_token_v8\":\n        return 22\n    return 0\n";
+    let bg_src = "def bg():\n    return 0\n";
+    let ds_single = make_dataset(
+        tmp.path(),
+        &[("sa.py", single_a), ("sb.py", single_b), ("sbg.py", bg_src)],
+        vec![
+            Unit {
+                file: FileId(0),
+                start0: 0,
+                end0: 3,
+                name: "p_a".to_string(),
+                desc: "p_a().".to_string(),
+                full_sym: "scip-python python pkg 1 sa/p_a().".to_string(),
+            },
+            Unit {
+                file: FileId(1),
+                start0: 0,
+                end0: 3,
+                name: "p_b".to_string(),
+                desc: "p_b().".to_string(),
+                full_sym: "scip-python python pkg 1 sb/p_b().".to_string(),
+            },
+            Unit {
+                file: FileId(2),
+                start0: 0,
+                end0: 1,
+                name: "bg".to_string(),
+                desc: "bg().".to_string(),
+                full_sym: "scip-python python pkg 1 sbg/bg().".to_string(),
+            },
+        ],
+    );
+    let cache = AstCache::new();
+    let (single_groups, _) = fieldset::run(&ds_single, &FieldsetParams::default(), &cache);
+    assert_eq!(single_groups.len(), 1);
+    assert_eq!(single_groups[0].extra.single_lit_only, Some(true));
+
+    let multi_a = "def m_a(k):\n    if k == \"tok_alpha\" or k == \"tok_beta\":\n        return 11\n    return 0\n";
+    let multi_b = "def m_b(k):\n    if k == \"tok_alpha\" or k == \"tok_beta\":\n        return 22\n    return 0\n";
+    let ds_multi = make_dataset(
+        tmp.path(),
+        &[("ma.py", multi_a), ("mb.py", multi_b), ("mbg.py", bg_src)],
+        vec![
+            Unit {
+                file: FileId(0),
+                start0: 0,
+                end0: 3,
+                name: "m_a".to_string(),
+                desc: "m_a().".to_string(),
+                full_sym: "scip-python python pkg 1 ma/m_a().".to_string(),
+            },
+            Unit {
+                file: FileId(1),
+                start0: 0,
+                end0: 3,
+                name: "m_b".to_string(),
+                desc: "m_b().".to_string(),
+                full_sym: "scip-python python pkg 1 mb/m_b().".to_string(),
+            },
+            Unit {
+                file: FileId(2),
+                start0: 0,
+                end0: 1,
+                name: "bg".to_string(),
+                desc: "bg().".to_string(),
+                full_sym: "scip-python python pkg 1 mbg/bg().".to_string(),
+            },
+        ],
+    );
+    let (multi_groups, _) = fieldset::run(&ds_multi, &FieldsetParams::default(), &cache);
+    assert_eq!(multi_groups.len(), 1);
+    assert_eq!(multi_groups[0].extra.single_lit_only, None);
+
+    // 1 shared literal + 1 shared symbol -> syms is non-empty, so single_lit_only must be None.
+    let mut ds_sym_lit = ds_single.clone_for_bench();
+    let s_code = add_symbol(
+        &mut ds_sym_lit,
+        "scip-python python pkg 1 m/Req#code.",
+        "Req#code.",
+    );
+    ds_sym_lit.ref_u.push(UnitId(0));
+    ds_sym_lit.ref_s.push(s_code);
+    ds_sym_lit.ref_u.push(UnitId(1));
+    ds_sym_lit.ref_s.push(s_code);
+    let (sym_lit_groups, _) = fieldset::run(&ds_sym_lit, &FieldsetParams::default(), &cache);
+    assert_eq!(sym_lit_groups.len(), 1);
+    assert_eq!(sym_lit_groups[0].extra.single_lit_only, None);
+}
+
+#[test]
+fn v8_overlap_single_lit_only_demote_and_exemptions() {
+    // overlap h2a_soft2: demotes uncorroborated single_lit_only, exempts AST-corroborated
+    // (ast_skel_sim >= 0.65 && ast_dec_shared >= 2) and multi-layer (samename / ast_shape).
+    let uncorroborated = make_group(
+        "fieldset",
+        8,
+        &["a.rs:1-10:f1", "b.rs:1-10:f2"],
+        0.90,
+        "literals:str:only_one",
+        GroupExtra {
+            numeric_diff: Some(true),
+            single_lit_only: Some(true),
+            ast_skel_sim: Some(0.64),
+            ast_dec_shared: Some(2),
+            ..Default::default()
+        },
+    );
+    let corroborated = make_group(
+        "fieldset",
+        8,
+        &["c.rs:1-10:g1", "d.rs:1-10:g2"],
+        0.82,
+        "literals:str:only_one_good",
+        GroupExtra {
+            numeric_diff: Some(true),
+            single_lit_only: Some(true),
+            ast_skel_sim: Some(0.65),
+            ast_dec_shared: Some(2),
+            ..Default::default()
+        },
+    );
+    let cands_ast = overlap::run(
+        vec![uncorroborated.clone(), corroborated],
+        &OverlapParams::default(),
+    );
+    assert_eq!(cands_ast.len(), 2);
+    assert_eq!(
+        cands_ast[0].members[0], "c.rs:1-10:g1",
+        "AST-corroborated (0.65, 2) single_lit_only must be exempt and outrank demoted (0.64, 2)"
+    );
+    assert_eq!(cands_ast[0].extra.single_lit_only, Some(true));
+    assert_eq!(cands_ast[1].extra.single_lit_only, Some(true));
+
+    // Multi-layer exemption: single_lit_only merged with samename is NOT demoted.
+    let multi_layer_fs = make_group(
+        "fieldset",
+        8,
+        &["e.rs:1-10:same", "f.rs:1-10:same"],
+        0.80,
+        "literals:str:only_one_ml",
+        GroupExtra {
+            numeric_diff: Some(true),
+            single_lit_only: Some(true),
+            ast_skel_sim: Some(0.50),
+            ast_dec_shared: Some(1),
+            ..Default::default()
+        },
+    );
+    let multi_layer_sn = make_group(
+        "samename",
+        1,
+        &["e.rs:1-10:same", "f.rs:1-10:same"],
+        1.0,
+        "name:same;files:2",
+        GroupExtra::default(),
+    );
+    let cands_ml = overlap::run(
+        vec![
+            uncorroborated.clone(),
+            multi_layer_fs.clone(),
+            multi_layer_sn,
+        ],
+        &OverlapParams::default(),
+    );
+    assert_eq!(cands_ml.len(), 2);
+    assert_eq!(
+        cands_ml[0].members[0], "e.rs:1-10:same",
+        "multi-layer (samename) single_lit_only cluster must be exempt from h2a_soft2 demotion"
+    );
+    assert_eq!(cands_ml[0].extra.single_lit_only, Some(true));
+
+    // Multi-layer exemption via ast_shape as well.
+    let multi_layer_ast = make_group(
+        "ast_shape",
+        1,
+        &["e.rs:1-10:same", "f.rs:1-10:same"],
+        0.75,
+        "ast_skel:0.75;shingles:10",
+        GroupExtra::default(),
+    );
+    let cands_ast_ml = overlap::run(
+        vec![uncorroborated, multi_layer_fs, multi_layer_ast],
+        &OverlapParams::default(),
+    );
+    assert_eq!(cands_ast_ml.len(), 2);
+    assert_eq!(
+        cands_ast_ml[0].members[0], "e.rs:1-10:same",
+        "multi-layer (ast_shape) single_lit_only cluster must be exempt from h2a_soft2 demotion"
+    );
+    assert_eq!(cands_ast_ml[0].extra.single_lit_only, Some(true));
+}
+
+#[test]
+fn v8_overlap_single_lit_only_disables_effective_num_diff_tiebreak() {
+    // Exact rank_strength tie (0.0 vs 0.0): demote_single_lit disables effective_num_diff tie-break.
+    let demoted_tie = make_group(
+        "fieldset",
+        8,
+        &["a.rs:1-10:sl1", "b.rs:1-10:sl2"],
+        0.14,
+        "literals:str:only_one",
+        GroupExtra {
+            numeric_diff: Some(true),
+            single_lit_only: Some(true),
+            ..Default::default()
+        },
+    );
+    let eff_tie = make_group(
+        "fieldset",
+        8,
+        &["z.rs:1-10:e1", "z2.rs:1-10:e2"],
+        0.0,
+        "fields:x,y",
+        GroupExtra {
+            numeric_diff: Some(true),
+            same_base_impl: Some(true),
+            ..Default::default()
+        },
+    );
+    let tie_cands = overlap::run(vec![demoted_tie, eff_tie], &OverlapParams::default());
+    assert_eq!(
+        tie_cands[0].members[0], "z.rs:1-10:e1",
+        "demote_single_lit must disable effective_num_diff in tie-breaking"
+    );
+}
+
+#[test]
+fn v8_h1b_destructuring_and_h1c_guard_decision_scoped_byte_strings() {
+    // H1b: Rust struct_pattern & TS object_pattern read_keys (positive + renamed-binding negative).
+    let rs_destruct = "\
+fn read_cfg(cfg: Cfg) -> i32 {
+    let Cfg { timeout, retries: local_r, .. } = cfg;
+    timeout + local_r
+}
+";
+    let rs_funcs = parse_functions("d.rs", rs_destruct.as_bytes());
+    assert_eq!(rs_funcs.len(), 1);
+    assert!(rs_funcs[0].feat.read_keys.contains("timeout"));
+    assert!(rs_funcs[0].feat.read_keys.contains("retries"));
+    assert!(
+        !rs_funcs[0].feat.read_keys.contains("local_r"),
+        "bound local variable must not enter read_keys"
+    );
+
+    let ts_destruct = "\
+function readOpts({ alpha, beta: renameB, 'content-type': hdrVal, gamma = 1, ...rest }: Opts) {
+    return alpha + renameB + hdrVal + gamma;
+}
+";
+    let ts_funcs = parse_functions("d.ts", ts_destruct.as_bytes());
+    assert_eq!(ts_funcs.len(), 1);
+    let trk = &ts_funcs[0].feat.read_keys;
+    assert!(trk.contains("alpha"));
+    assert!(trk.contains("beta"));
+    assert!(trk.contains("content-type"));
+    assert!(trk.contains("gamma"));
+    assert!(!trk.contains("renameB"));
+    assert!(!trk.contains("hdrVal"));
+    assert!(!trk.contains("rest"));
+
+    // H1c_guard (decision-scoped): Rust b"..." decoded ONLY in decisions & match_arm patterns/guards,
+    // NEVER in container keys or map.get/insert calls, and Python b"..." stays excluded.
+    let rs_guard_src = concat!(
+        "fn handle(tok: Token, flag: bool, map: &mut Map, arr: &Arr) -> i32 {\n",
+        "    let _a = map.get(b\"container_read_key\");\n",
+        "    map.insert(b\"container_write_key\", 1);\n",
+        "    let _b = arr[b\"subscript_key\"];\n",
+        "    if tok.raw == b\"__proto__\" || tok.raw == br#\"constructor\"# || tok.raw == b\"x\" {\n",
+        "        return 0;\n",
+        "    }\n",
+        "    match tok {\n",
+        "        Token::Raw(b\"match_pat_bytes\") => 1,\n",
+        "        Token::Code(404) => 2,\n",
+        "        Token::Count(item) if item > 10 && flag => 3,\n",
+        "        Token::BareVariant => 4,\n",
+        "    }\n",
+        "}\n",
+    );
+    let parsed = parse_functions("g.rs", rs_guard_src.as_bytes());
+    assert_eq!(parsed.len(), 1);
+    let f = &parsed[0].feat;
+    assert!(f.dec_strs.contains("__proto__"));
+    assert!(f.dec_strs.contains("constructor"));
+    assert!(f.dec_strs.contains("match_pat_bytes"));
+    assert!(
+        !f.dec_strs.contains("x"),
+        "1-char byte string must still be excluded by char length >= 2"
+    );
+    assert!(f.dec_nums.contains(&404.0_f64.to_bits()));
+    assert!(f.dec_nums.contains(&10.0_f64.to_bits()));
+    assert!(f.dec_syms.contains("item"));
+    assert!(f.dec_syms.contains("flag"));
+    assert!(!f.dec_syms.contains("BareVariant"));
+    assert!(!f.dec_syms.contains("Token"));
+    assert!(
+        !f.read_keys.contains("container_read_key"),
+        "b\"...\" in map.get must not enter read_keys: {:?}",
+        f.read_keys
+    );
+    assert!(
+        !f.write_keys.contains("container_write_key"),
+        "b\"...\" in map.insert must not enter write_keys: {:?}",
+        f.write_keys
+    );
+    assert!(
+        !f.read_keys.contains("subscript_key"),
+        "b\"...\" in arr[...] must not enter read_keys: {:?}",
+        f.read_keys
+    );
+
+    // Python b"..." remains excluded even in decisions.
+    let py_src = "def f(k):\n    if k == b\"__proto__\":\n        return 1\n    return 0\n";
+    let py_parsed = parse_functions("g.py", py_src.as_bytes());
+    assert_eq!(py_parsed.len(), 1);
+    assert!(!py_parsed[0].feat.dec_strs.contains("__proto__"));
 }
