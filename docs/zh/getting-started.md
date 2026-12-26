@@ -30,9 +30,9 @@
     xattr -d com.apple.quarantine /path/to/dv
     ```
 
-## 2. 离线体验（`examples/shop`）
+## 2. 用自带的离线示例试跑（`examples/shop`）
 
-不需要 SCIP 索引器，也**不需要 `git init`**。直接用预置的 `examples/shop/index.scip`：
+不需要装 SCIP 索引器，也**不需要 `git init`**。直接用自带的 `examples/shop/index.scip`：
 
 ```sh
 git clone https://github.com/mosaice/divergence.git
@@ -79,7 +79,7 @@ dv scan
 dv report
 ```
 
-默认 `index.include` 为 `[]`（扫描全部非排除源码文件），常见测试/构建/依赖目录已自动排除。
+默认 `index.include` 为 `[]`（扫描全部非排除源码文件），常见测试、构建和依赖目录已自动排除。
 
 !!! tip "将 `.divergence/` 加入 `.gitignore`"
     `dv scan` 会在项目根目录生成 `.divergence/work/`（含二进制 `index.scip`）。建议将 `.divergence/` 加入 `.gitignore`，避免本地扫描弄脏 `git status`。

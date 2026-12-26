@@ -5,9 +5,9 @@
 [Documentation](https://mosaice.github.io/divergence/) · [中文文档](README.zh-CN.md) · [Getting Started](docs/en/getting-started.md) · [MIT License](LICENSE)
 
 > **Positioning**: `divergence` (`dv`) is a **candidate queue + human review ledger**, not a
-> fully automated bug finder. Deterministic algorithms surface candidate duplicates; a model or
-> human reviews one self-contained evidence pack; verdicts are tracked per commit. See
-> [Benchmarks & Limitations](docs/en/benchmarks.md) for measured precision across 6 open-source
+> fully automated bug finder. Local scanning finds suspected cross-file duplicates; a human or AI
+> reviews a one-page summary of the code; verdicts are tracked across commits. See
+> [Benchmarks & Limitations](docs/en/benchmarks.md) for measured results across real open-source
 > repositories.
 
 ## The problem
@@ -26,20 +26,19 @@ return Math.round(base * (region === "CN"    return Math.round(base * (region ==
 
 For `subtotal=100, region=US`, cart/invoice compute **8** while checkout computes **13**.
 
-### Multi-repo `v8` blind benchmarks
+### Real-World Open-Source Results
 
-Evaluated `v8` with a 3-family isolated blind panel across **3 real open-source repositories** (static differences observed, not vulnerability claims):
+Tested on real open-source repositories (static code comparisons; whether any difference is intentional is for each project's maintainers to decide):
 
-- **`oven-sh/bun @ f4d77acea` (Rust, 412 MB `.scip` / 109,223 units)**: Full `src/` scan in **3.97 s** (**570.1 MB** peak RSS, **5.6× faster merge** at `21 ms`); Top-10 **7/10 real duplicates**, **3/10 consensus divergences**, **0 pure FP** (`nDCG@10` **`0.4914 → 0.5573`**).
-- **`honojs/hono @ v5.0.5` (TypeScript, 591 units)**: **0.11 s**; Top-10 **7/10 real duplicates** (**2/10** divergences, **0** pure FP), `nDCG@25` **`0.5545 → 0.6465` (+0.0920)**.
-- **`facebook/react @ v19.3.1` (`babel-plugin-react-compiler`, 1,049 units)**: **0.22 s**; Top-10 **2/10 consensus divergences**, surfacing `isManualMemoization` vs `DropManualMemoization` on imported/aliased hooks.
+- **`oven-sh/bun` (Rust, 100k+ functions)**: Scans the full repo in ~4 s; 7 of the top 10 are true duplicates, 3 have already drifted (such as a missing `__proto__` guard and mismatched HTML tag lists), with 0 pure false positives.
+- **`honojs/hono` (TypeScript Web framework)**: Scans in 0.1 s; 7 of the top 10 are true duplicates, 2 have drifted (SSR vs browser `<title>`/`<script>` handling), with 0 pure false positives.
+- **`facebook/react` (React Compiler, TypeScript)**: Scans in 0.2 s; top 10 surfaces 2 inconsistencies, including two passes disagreeing on how to recognize imported/aliased `useMemo`/`useCallback`.
 
-See [Benchmarks & Limitations](docs/en/benchmarks.md#bun-case-study) for full tables, source-verified cases, and the copy-pasteable large-workspace recipe.
+See [Benchmarks & Limitations](docs/en/benchmarks.md#bun-case-study) for the full table, concrete examples, and how to run on large Rust workspaces.
 
 ## Install
 
-`dv` ships as a statically compiled **Rust single binary** with built-in `tree-sitter` grammars
-(Python, JS, TS, TSX, Rust) and a native binary `.scip` decoder — zero runtime dependencies.
+`dv` is a ready-to-run single-file Rust CLI with built-in syntax support (Python, JS, TS, TSX, Rust) and direct `.scip` binary reading — zero runtime dependencies.
 
 **macOS / Linux (recommended)**
 
@@ -84,7 +83,7 @@ dv report                                     # read latest work/ list (points a
 
 Using **Claude Code, Cursor, Codex, or Antigravity**? Point it at `.divergence/work/REVIEW.md` and `40-bundles/<key>.md` (or install [`skills/divergence/SKILL.md`](skills/divergence/SKILL.md)). See [Using with Coding Agents](docs/en/guides/coding-agents.md).
 
-For **unattended CI / PR incremental audits** (full-repo index, PR-scoped comments):
+For **unattended CI / PR incremental audits** (full-repo scan, PR-scoped comments):
 
 ```sh
 dv scan --repo .
@@ -93,14 +92,14 @@ dv report --changed origin/main --format pr-md
 ```
 
 Use `--lang en` / `--lang zh` (or `DV_LANG=en|zh`) to override CLI output language.
-No SCIP indexer installed yet? Try the offline fixture: `cd examples/shop && dv scan --index index.scip && dv report` (no `git init` needed). Run `dv --help` for grouped commands.
+No SCIP indexer installed yet? Try the built-in offline sample: `cd examples/shop && dv scan --index index.scip && dv report` (no `git init` needed). Run `dv --help` for grouped commands.
 
 ## Limitations
 
 - **Supported languages**: `auto` detection covers Rust (`rust-analyzer scip`), Python (`scip-python`), and TS/JS (`scip-typescript`). Any other language can feed a binary SCIP index via `dv scan --index index.scip`.
-- **Candidate generation is a queue, not truth**: `samename` misses renamed copies; `fieldset` misses rules without shared field/literal signals. Measured top-10 precision across 6 open-source repos (independent double-annotation) was 13/60 (21.67%); see [Benchmarks & Limitations](docs/en/benchmarks.md).
-- **AI judgement is advisory**: keep automated PR reviews in `shadow` mode; human verdicts (`dv verdict`) always win.
-- **No auto-fix & no legacy migration**: data formats are versioned; structure/behavior changes bump versions instead of migrating old snapshots.
+- **Candidates are a review queue, not final verdicts**: Name matching misses renamed copies, and field/literal matching misses rules that share no field names or constants. Across 6 open-source repos, about 1 in 5 top-10 findings (13/60) was a confirmed divergence; see [Benchmarks & Limitations](docs/en/benchmarks.md).
+- **AI judgement is advisory**: keep automated PR reviews non-blocking; human verdicts (`dv verdict`) always win.
+- **No auto-fix & no legacy migration**: data formats are versioned; format or behavior changes bump versions instead of migrating old snapshots.
 
 ## Documentation & contributing
 

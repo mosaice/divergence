@@ -2,7 +2,7 @@
 
 <p class="dv-hero-tagline">找出同一条业务规则被多处各写一份的地方——在副本已经分道之前。</p>
 
-`divergence`（命令行工具 `dv`）是一个静态编译的 **Rust 单二进制**工具：结合原生二进制 [SCIP](https://github.com/sourcegraph/scip) 索引与内置 `tree-sitter` 语法解析，跨文件找出疑似重复的业务规则，把每组候选打包成自包含材料包，并按提交追踪人工或 AI 的复核结论。
+`divergence`（命令行工具 `dv`）是一个开箱即用的单文件命令行工具：跨文件找出疑似重复的业务规则，把每组代码整理成一页审阅文档，并持续跟踪人工或 AI 的复核结论。
 
 ## 它解决什么问题
 
@@ -20,7 +20,7 @@ return Math.round(base * (region === "CN"     return Math.round(base * (region =
 
 ## 安装
 
-零运行时依赖，内置 Python、JavaScript、TypeScript、TSX 与 Rust 的 `tree-sitter` 语法。
+单个可执行文件，不依赖外部运行时，内置 Python、JavaScript、TypeScript、TSX 和 Rust 语法支持。
 
 === "macOS / Linux"
 
@@ -44,7 +44,7 @@ return Math.round(base * (region === "CN"     return Math.round(base * (region =
 
 ## 真实输出预览
 
-在离线夹具 `examples/shop` 上实测运行：
+在自带的离线示例 `examples/shop` 上直接运行：
 
 ```console
 $ dv --lang zh scan --index index.scip
@@ -78,25 +78,25 @@ $ dv --lang zh report
       src/rules/invoice.ts:3-7:invoiceTax
 ```
 
-## 多仓 `v8` 盲评实测
+## 真实开源项目实测
 
-在 **3 个真实开源仓库**（Rust 与 TypeScript）上对 `v8` 做了 3 族模型隔离盲评（客观静态差异记录，不作漏洞定性）：
+在几个真实开源项目上直接跑了一遍（静态代码对比结果，是否属于刻意设计需由原项目维护者判断）：
 
-- **`oven-sh/bun @ f4d77acea`（Rust，412 MB `.scip` / 109,223 单元）**：全量 `src/` 仅耗时 **3.97 s**（峰值 **570.1 MB**，倒排 `merge` 快 **5.6×** 至 `21 ms`），Top-10 命中 **7/10 真实重复**、**3/10 共识分叉**（**0 条纯误报**），`nDCG@10` **`0.4914 → 0.5573`**。
-- **`honojs/hono @ v5.0.5`（TypeScript，591 单元）**：耗时 **0.11 s**，Top-10 命中 **7/10 真实重复**（**2/10** 分叉、**0** 纯误报），`nDCG@25` **`0.5545 → 0.6465`（+0.0920）**。
-- **`facebook/react @ v19.3.1`（`babel-plugin-react-compiler`，1,049 单元）**：耗时 **0.22 s**，Top-10 命中 **2/10 共识分叉**，检出 `isManualMemoization` 与 `DropManualMemoization` 对别名/导入 hook 的语义差异。
+- **`oven-sh/bun`（Rust，10 万+ 函数）**：4 秒扫完全仓；排名前 10 里 7 处是真实重复、3 处已经写岔（如 `__proto__` 守卫遗漏、HTML 标签表漂移）、0 条纯误报。
+- **`honojs/hono`（TypeScript Web 框架）**：0.1 秒扫完；排名前 10 里 7 处真实重复、2 处写岔（服务端与浏览器端 `<title>`/`<script>` 处理不一致）、0 条纯误报。
+- **`facebook/react`（React Compiler，TypeScript）**：0.2 秒扫完；排名前 10 找出 2 处不一致，包括两处对 `useMemo`/`useCallback` 别名识别的语义差异。
 
-完整表格、源码核对案例与大型 Rust 仓库复现步骤见[实测评估与局限](benchmarks.md#bun-case-study)。
+完整表格、具体案例与大型 Rust 仓库的跑法见[实测评估与局限](benchmarks.md#bun-case-study)。
 
 ## 工作流程
 
 ```mermaid
 flowchart LR
-    A["SCIP 索引<br/>(Rust / Python / TS / JS / 其他语言)"] --> B["dv scan<br/>(确定性分层 + AST)"]
-    B --> C["自包含材料包<br/>(.divergence/work/40-bundles/)"]
-    C --> D["dv judge<br/>(可选 LLM 裁决槽位)"]
+    A["SCIP 索引<br/>(Rust / Python / TS / JS / 其他语言)"] --> B["dv scan<br/>(本地扫描)"]
+    B --> C["一页审阅文档<br/>(.divergence/work/40-bundles/)"]
+    C --> D["dv judge<br/>(可选 AI 初筛)"]
     C --> E["dv verdict<br/>(人工复核账本)"]
-    D --> F["五态报告 / pr-md"]
+    D --> F["汇总报告 / PR 评论"]
     E --> F
     F --> G["dv snapshot 与 dv diff"]
 ```
@@ -107,7 +107,7 @@ flowchart LR
 
     ---
 
-    安装 `dv`，免 Git 跑通离线 `examples/shop` 示例，并选择适合你的协作路径。
+    安装 `dv`，免 Git 跑通自带的 `examples/shop` 示例，并选择适合你的协作路径。
 
     [:octicons-arrow-right-24: 开始使用](getting-started.md)
 
@@ -115,7 +115,7 @@ flowchart LR
 
     ---
 
-    2 条命令（`dv scan` → `dv report`）配合 Claude Code、Cursor、Codex 或 Antigravity——零 API Key。
+    2 条命令（`dv scan` → `dv report`）配合 Claude Code、Cursor、Codex 或 Antigravity——不需要 API Key。
 
     [:octicons-arrow-right-24: 查看 Agent 指南与 Skill](guides/coding-agents.md)
 
@@ -123,7 +123,7 @@ flowchart LR
 
     ---
 
-    保留全仓跨文件视野，同时只输出 PR 命中候选的紧凑评论——有/无模型均可运行。
+    全仓扫描找跨文件重复，但只评论本次 PR 改到的部分——有/无模型都能跑。
 
     [:octicons-arrow-right-24: 接入 GitHub Actions](guides/pr-audit.md)
 
@@ -139,11 +139,11 @@ flowchart LR
 
     ---
 
-    多仓 `v8` 盲评基准（`bun` / `hono` / `react-compiler`）与 6 仓双标精度基线。
+    在 Bun、Hono、React Compiler 等真实开源项目上的实测表现与能力边界。
 
     [:octicons-arrow-right-24: 阅读实测数据](benchmarks.md)
 
 </div>
 
 !!! note "定位"
-    `divergence` 是**候选队列 + 人工复核账本**，不是全自动 bug 发现器。确定性算法负责发现疑似跨文件重复；模型或人只读一页封闭材料包下判断；人工结论（`dv verdict`）永远优先。
+    `divergence` 是**候选队列 + 人工复核账本**，不是全自动找 bug 工具。本地扫描负责找出疑似跨文件重复，AI 或人只看一页整理好的代码切片下判断，人工结论（`dv verdict`）永远优先。

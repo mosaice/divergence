@@ -1,11 +1,11 @@
 # PR 增量审计（CI）
 
-在 Pull Request 中，只看 diff 文件往往会漏掉仓库其他位置的规则副本。`divergence` 的做法是：**保留全仓索引视野**，同时只过滤输出成员区间与本次 PR 改动行相交的候选。
+在 Pull Request 里只看改动的几个文件，很容易漏掉仓库其他地方的规则副本。`divergence` 的做法是：**先全仓扫描**，但只把本次 PR 改到的代码所涉及的候选筛出来发到评论里。
 
-`dv report --format pr-md` 会自动根据是否有判断结果切换输出形态：
+`dv report --format pr-md` 会自动根据当前是否有 AI 判断结果切换内容：
 
-- **无模型模式（推荐起步）**：输出命中候选的紧凑表格、确定性信号（`numeric_diff`、`same_base_impl`、`ast_skel_sim`），并自动折叠生产者-消费者（写→读）配对。
-- **叠加 `dv judge`（建议 `shadow` 观察模式）**：同一条 `pr-md` 评论自动升级为带模型裁决与影响说明的报告。建议在你的代码库完成精度校准前始终保持只提示、不拦截。
+- **无模型模式（推荐起步）**：输出紧凑表格，直接标出关键线索（比如数字常量不一致、是否同源实现、代码结构相似度），并自动折叠明显的一写一读配对。
+- **叠加 `dv judge`（建议先只提示、不拦截）**：同一条 `pr-md` 评论会自动附带 AI 的初步判断和影响说明。在摸清自己仓库的误报率之前，建议一直保持非阻塞模式。
 
 ## GitHub Actions 工作流模板
 
@@ -13,7 +13,7 @@
 
 === "Scan + Report（无模型，推荐）"
 
-    零 API 成本、无需任何 secret，且 0 命中时跳过发评不打扰 PR：
+    零 API 成本、不需要配置任何 secret，没有命中时会自动跳过发评，不打扰 PR：
 
     ```yaml
     name: divergence PR audit
@@ -67,7 +67,7 @@
               delete: ${{ steps.report.outputs.matched == '0' }}
     ```
 
-=== "叠加可选 LLM Judge"
+=== "叠加可选 AI Judge"
 
     只需在 `dv scan` 和 `dv report` 之间插入一步 `dv judge`，从仓库变量（`DV_JUDGE_ENDPOINT`、`DV_JUDGE_MODEL`）和密钥（`OPENAI_API_KEY`）读取配置，`dv report --format pr-md` 会自动升级报告：
 

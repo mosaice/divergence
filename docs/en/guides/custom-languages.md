@@ -1,6 +1,6 @@
 # Custom Languages (SCIP)
 
-Built-in `auto` detection covers **Rust**, **Python**, **TypeScript**, and **JavaScript**. For any other language with a [SCIP](https://github.com/sourcegraph/scip) indexer (Go, Java, Kotlin, C++, C#, Ruby, etc.), generate a standard binary `index.scip` and pass it directly to `dv`.
+Built-in auto detection covers **Rust**, **Python**, **TypeScript**, and **JavaScript**. For any other language with a [SCIP](https://github.com/sourcegraph/scip) indexer (Go, Java, Kotlin, C++, C#, Ruby, etc.), generate a standard binary `index.scip` and pass it straight to `dv`.
 
 ## Workflow
 
@@ -11,7 +11,7 @@ Built-in `auto` detection covers **Rust**, **Python**, **TypeScript**, and **Jav
 dv scan --index path/to/index.scip
 ```
 
-3. Adjust `index.include` and `index.exclude` in `divergence.json` so `dv` filters to handwritten source code:
+3. Adjust `index.include` and `index.exclude` in `divergence.json` so `dv` scans only handwritten source code:
 
 ```json
 {
@@ -25,5 +25,5 @@ dv scan --index path/to/index.scip
 
 ## Notes
 
-- **Zero external protobuf tools required**: `dv` decodes binary `.scip` files natively in Rust.
-- **Built-in AST support**: `tree-sitter` grammars are compiled in for Python, JS, TS, TSX, and Rust. For other languages, `fieldset` still extracts SCIP symbols and line-based literal tokens cleanly; AST-only features (`ast_gate`, `ast_shape`, `producer_consumer`) gracefully skip unsupported extensions.
+- **No external protobuf tools needed**: `dv` reads binary `.scip` files directly.
+- **Built-in syntax support**: `dv` includes built-in parsers for Python, JS, TS, TSX, and Rust. For other languages, default scanning still matches SCIP symbols and line-based constants/strings; only syntax-tree-specific checks (such as opt-in `ast_shape`) are skipped automatically for unsupported extensions.

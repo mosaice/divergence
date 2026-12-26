@@ -4,9 +4,9 @@
 
 [在线文档](https://mosaice.github.io/divergence/zh/) · [English](README.md) · [快速上手](docs/zh/getting-started.md) · [MIT 许可](LICENSE)
 
-> **定位**：`divergence`（命令行工具 `dv`）是**候选队列 + 人工复核账本**，不是全自动 bug 发现器。
-> 确定性算法给出候选重复，模型或人读一页自包含材料包下判断，结论按提交存档。
-> 在 6 个开源仓库上的实测精度与局限见[实测评估与局限](docs/zh/benchmarks.md)。
+> **定位**：`divergence`（命令行工具 `dv`）是**候选队列 + 人工复核账本**，不是全自动找 bug 工具。
+> 本地扫描先找出疑似重复的业务规则，把每组代码整理成一页审阅文档交给 AI 或人判断，并按提交持续记录复核结论。
+> 在真实开源项目上的实测表现与局限见[实测评估与局限](docs/zh/benchmarks.md)。
 
 ## 它解决什么问题
 
@@ -23,19 +23,19 @@ return Math.round(base * (region === "CN"    return Math.round(base * (region ==
 
 `subtotal=100, region=US` 时，cart/invoice 算出 **8**，checkout 算出 **13**。
 
-### 多仓 `v8` 盲评实测
+### 真实开源项目实测
 
-在 **3 个真实开源仓库**（Rust 与 TypeScript）上对 `v8` 做了 3 族模型隔离盲评（客观静态差异记录，不作漏洞定性）：
+在几个真实开源项目上直接跑了一遍（静态代码对比结果，是否属于刻意设计需由原项目维护者判断）：
 
-- **`oven-sh/bun @ f4d77acea`（Rust，412 MB `.scip` / 109,223 单元）**：全量 `src/` 仅耗时 **3.97 s**（峰值 **570.1 MB**，倒排 `merge` 快 **5.6×** 至 `21 ms`），Top-10 命中 **7/10 真实重复**、**3/10 共识分叉**（**0 条纯误报**），`nDCG@10` **`0.4914 → 0.5573`**。
-- **`honojs/hono @ v5.0.5`（TypeScript，591 单元）**：耗时 **0.11 s**，Top-10 命中 **7/10 真实重复**（**2/10** 分叉、**0** 纯误报），`nDCG@25` **`0.5545 → 0.6465`（+0.0920）**。
-- **`facebook/react @ v19.3.1`（`babel-plugin-react-compiler`，1,049 单元）**：耗时 **0.22 s**，Top-10 命中 **2/10 共识分叉**，检出 `isManualMemoization` 与 `DropManualMemoization` 对别名/导入 hook 的语义差异。
+- **`oven-sh/bun`（Rust，10 万+ 函数）**：4 秒扫完全仓；排名前 10 里 7 处是真实重复、3 处已经写岔（如 `__proto__` 守卫遗漏、HTML 标签表漂移）、0 条纯误报。
+- **`honojs/hono`（TypeScript Web 框架）**：0.1 秒扫完；排名前 10 里 7 处真实重复、2 处写岔（服务端与浏览器端 `<title>`/`<script>` 处理不一致）、0 条纯误报。
+- **`facebook/react`（React Compiler，TypeScript）**：0.2 秒扫完；排名前 10 找出 2 处不一致，包括两处对 `useMemo`/`useCallback` 别名识别的语义差异。
 
-完整表格、源码核对案例与大型 Rust 仓库复现命令见[实测评估与局限](docs/zh/benchmarks.md#bun-case-study)。
+完整表格、具体案例与大型 Rust 仓库复现命令见[实测评估与局限](docs/zh/benchmarks.md#bun-case-study)。
 
 ## 安装
 
-`dv` 以静态编译的 **Rust 单二进制**分发：内置 `tree-sitter`（Python / JS / TS / TSX / Rust）与原生二进制 `.scip` 解码，零运行时依赖。
+`dv` 是一个开箱即用的单文件命令行工具：内置 Python / JS / TS / TSX / Rust 语法支持，直接读取二进制 `.scip` 文件，零运行时依赖。
 
 **macOS / Linux（推荐）**
 
@@ -79,7 +79,7 @@ dv report                                     # 默认读最新 work/ 清单（�
 
 正在使用 **Claude Code、Cursor、Codex 或 Antigravity**？直接让它读 `.divergence/work/REVIEW.md` 与 `40-bundles/<key>.md`（可复用 [`skills/divergence/SKILL.md`](skills/divergence/SKILL.md)），详见[配合 Coding Agent 使用](docs/zh/guides/coding-agents.md)。
 
-**无人值守 CI / PR 增量审计**（保留全仓视野，只输出 PR 命中候选的紧凑评论）：
+**无人值守 CI / PR 增量审计**（全仓扫描找跨文件重复，但只评论本次 PR 改到的部分）：
 
 ```sh
 dv scan --repo .
@@ -88,13 +88,13 @@ dv report --changed origin/main --format pr-md
 ```
 
 可用 `--lang en` / `--lang zh`（或 `DV_LANG=en|zh`）切换输出语言。
-暂未安装索引器？可直接离线体验：`cd examples/shop && dv scan --index index.scip && dv report`（无需 `git init`）。运行 `dv --help` 查看分层命令。
+暂未安装索引器？可直接用自带的离线示例体验：`cd examples/shop && dv scan --index index.scip && dv report`（无需 `git init`）。运行 `dv --help` 查看分组命令。
 
 ## 局限
 
 - **已支持语言**：默认 `auto` 自动探测 Rust（`rust-analyzer scip`）、Python（`scip-python`）与 TS/JS（`scip-typescript`）；其它语言可通过 `dv scan --index index.scip` 传入标准二进制索引。
-- **候选是队列，不是事实**：`samename` 抓不到改名副本；`fieldset` 抓不到不共享字段/字面量信号的规则。6 个开源仓独立双标 top-10 精度为 13/60（21.67%），详见[实测评估与局限](docs/zh/benchmarks.md)。
-- **AI 判断只是建议**：建议 PR review 保持 `shadow` 模式；人工结论（`dv verdict`）永远优先。
+- **候选只是待查队列，不是定论**：按函数名匹配找不到改名副本，按字段和常量匹配也找不到没有共同字段或数值特征的规则。在 6 个开源仓库实测中，前 10 条里约有 1/5（13/60）是确诊分叉，详见[实测评估与局限](docs/zh/benchmarks.md)。
+- **AI 判断只是建议**：建议 PR 评审先保持只提示、不拦截；人工结论（`dv verdict`）永远优先。
 - **不自动修复 & 不做旧格式迁移**：格式带版本，结构或行为变化直接升版本，不迁移旧快照。
 
 ## 文档与参与
