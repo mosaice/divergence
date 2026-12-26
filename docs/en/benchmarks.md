@@ -146,14 +146,17 @@ On 20 historical bug-fix commits across the same 6 repositories where one fix to
 
 ### Synthetic Clone Recall (`dv bench`)
 
-`dv bench` injects 5 mutation families (`copy`, `rename`, `rename_fields`, `const_change`, `rename_fields_const`) one clone at a time into a corpus to catch regressions:
+`dv bench` injects 5 mutation families (`copy`, `rename`, `rename_fields`, `const_change`, `rename_fields_const`) one clone at a time into a corpus to catch regressions (`--seed 42`):
 
-| Fixture | Layer | copy / rename / rename_fields / const_change / rename_fields_const |
-|---|---|---|
-| `fixtures/tiny` | `samename@1` | 1.0 / 0.0 / 0.0 / 0.0 / 0.0 |
-| `fixtures/tiny` | `fieldset@7` | 0.6667 / 0.6667 / 0.6667 / 0.6667 / 0.6667 |
-| `examples/shop` | `samename@1` | 1.0 / 0.0 / 0.0 / 0.0 / 0.0 |
-| `examples/shop` | `fieldset@7` | 1.0 / 1.0 / 1.0 / 1.0 / 1.0 |
-| `examples/shop` | `ast_shape@1` | 1.0 / 1.0 / 1.0 / 1.0 / 1.0 |
+| Fixture | Layer | Rust `dv bench` (copy / rename / rename_fields / const_change / rename_fields_const) | Python workbench (`divergence bench`) |
+|---|---|---|---|
+| `fixtures/tiny` | `samename@1` | 1.0 / 0.0 / 0.0 / 0.0 / 0.0 | 1.0 / 0.0 / 0.0 / 0.0 / 0.0 |
+| `fixtures/tiny` | `fieldset@8` | 0.6667 / 0.6667 / 0.0 / 0.6667 / 0.0 | 0.6667 / 0.6667 / 0.6667 / 0.6667 / 0.6667 |
+| `fixtures/tiny` | `ast_shape@1` | 0.0 / 0.0 / 0.0 / 0.0 / 0.0 | 0.6667 / 0.6667 / 0.6667 / 0.6667 / 0.6667 |
+| `examples/shop` | `samename@1` | 1.0 / 0.0 / 0.0 / 0.0 / 0.0 | 1.0 / 0.0 / 0.0 / 0.0 / 0.0 |
+| `examples/shop` | `fieldset@8` | 1.0 / 1.0 / 0.0 / 1.0 / 0.0 | 1.0 / 1.0 / 1.0 / 1.0 / 1.0 |
+| `examples/shop` | `ast_shape@1` | 0.0 / 0.0 / 0.0 / 0.0 / 0.0 | 1.0 / 1.0 / 1.0 / 1.0 / 1.0 |
+
+> Note: Rust `dv bench` currently differs from the Python workbench on `rename_fields` / `rename_fields_const` and `ast_shape@1` (pre-existing harness difference, not introduced in `v8`).
 
 </details>

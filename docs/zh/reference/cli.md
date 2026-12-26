@@ -108,9 +108,9 @@ dv diff <A> <B> [--repo <dir>] [--config <file>] [--feedback <path>]
 ```console
 $ dv config show
 config: (default)
-fingerprint: 108952a3d89d
-layers: samename@1 (ed6208bbfd87), fieldset@7 (015bed1bd34c)
-merge: overlap@7 (d98e5ca73a60)
+fingerprint: 1ab2ef1543e1
+layers: samename@1 (1d07ec402b1f), fieldset@8 (18eb602d3073)
+merge: overlap@8 (13f69faeb26c)
 adapter.name: auto (node_heap_mb=8192 toolchain=- path=-)
 index.profile: auto
 index.include: []
@@ -126,10 +126,10 @@ ledger.feedback_path: (default)
 
 ```console
 $ dv layers
-[layer] samename@1 (ed6208bbfd87) — 同名顶层定义（跨文件）
-[layer] fieldset@7 (015bed1bd34c) — 同字段 + 字面量 + AST 规则门控 + SCIP 继承软信号
-[layer] ast_shape@1 (4577d1a51abe) — 归一化 AST 2-gram 结构骨架（opt-in，抗全改名）
-[merge] overlap@7 (d98e5ca73a60) — cluster 级 complete-link 跨层合并（Jaccard）
+[layer] samename@1 (1d07ec402b1f) — 同名顶层定义（跨文件）
+[layer] fieldset@8 (18eb602d3073) — 同字段 + 字面量 + AST 规则门控 + SCIP 继承软信号
+[layer] ast_shape@1 (bb754b11edff) — 归一化 AST 2-gram 结构骨架（opt-in，抗全改名）
+[merge] overlap@8 (13f69faeb26c) — cluster 级 complete-link 跨层合并（Jaccard）
 ```
 
 ### `dv adapters`

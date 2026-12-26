@@ -146,14 +146,17 @@ dv report --repo bun --format text
 
 ### 合成克隆召回（`dv bench`）
 
-`dv bench` 逐个植入 5 类变异克隆（`copy`、`rename`、`rename_fields`、`const_change`、`rename_fields_const`），用于召回回归检测：
+`dv bench` 逐个植入 5 类变异克隆（`copy`、`rename`、`rename_fields`、`const_change`、`rename_fields_const`），用于召回回归检测（`--seed 42`）：
 
-| 夹具 | 算法层 | copy / rename / rename_fields / const_change / rename_fields_const |
-|---|---|---|
-| `fixtures/tiny` | `samename@1` | 1.0 / 0.0 / 0.0 / 0.0 / 0.0 |
-| `fixtures/tiny` | `fieldset@7` | 0.6667 / 0.6667 / 0.6667 / 0.6667 / 0.6667 |
-| `examples/shop` | `samename@1` | 1.0 / 0.0 / 0.0 / 0.0 / 0.0 |
-| `examples/shop` | `fieldset@7` | 1.0 / 1.0 / 1.0 / 1.0 / 1.0 |
-| `examples/shop` | `ast_shape@1` | 1.0 / 1.0 / 1.0 / 1.0 / 1.0 |
+| 夹具 | 算法层 | Rust `dv bench`（copy / rename / rename_fields / const_change / rename_fields_const） | Python 验证台（`divergence bench`） |
+|---|---|---|---|
+| `fixtures/tiny` | `samename@1` | 1.0 / 0.0 / 0.0 / 0.0 / 0.0 | 1.0 / 0.0 / 0.0 / 0.0 / 0.0 |
+| `fixtures/tiny` | `fieldset@8` | 0.6667 / 0.6667 / 0.0 / 0.6667 / 0.0 | 0.6667 / 0.6667 / 0.6667 / 0.6667 / 0.6667 |
+| `fixtures/tiny` | `ast_shape@1` | 0.0 / 0.0 / 0.0 / 0.0 / 0.0 | 0.6667 / 0.6667 / 0.6667 / 0.6667 / 0.6667 |
+| `examples/shop` | `samename@1` | 1.0 / 0.0 / 0.0 / 0.0 / 0.0 | 1.0 / 0.0 / 0.0 / 0.0 / 0.0 |
+| `examples/shop` | `fieldset@8` | 1.0 / 1.0 / 0.0 / 1.0 / 0.0 | 1.0 / 1.0 / 1.0 / 1.0 / 1.0 |
+| `examples/shop` | `ast_shape@1` | 0.0 / 0.0 / 0.0 / 0.0 / 0.0 | 1.0 / 1.0 / 1.0 / 1.0 / 1.0 |
+
+> 说明：Rust `dv bench` 在 `rename_fields` / `rename_fields_const` 与 `ast_shape@1` 上与 Python 验证台存在既有基准实现差异（`main` 基线即如此，非 `v8` 引入）。
 
 </details>

@@ -14,6 +14,17 @@
         "rust/src/algo/samename.rs:9-9:NAME"
       ]
     },
+    "07914cef5a4cbd6e": {
+      "members": [
+        "rust/src/bench.rs:41-48:[XorShift64]next_u64",
+        "rust/src/bench.rs:92-126:mutate_number_in_span",
+        "rust/src/indexfile.rs:126-154:read_varint",
+        "rust/src/indexfile.rs:156-172:read_varint_buf",
+        "rust/src/indexfile.rs:174-186:encode_varint",
+        "rust/src/indexfile.rs:341-362:peek_doc_relative_path",
+        "rust/src/indexfile.rs:393-440:rewrite_doc_relative_path"
+      ]
+    },
     "07973f6d0be83fcb": {
       "members": [
         "rust/src/adapters/mod.rs:157-187:detect_adapters_with_warnings",
@@ -23,8 +34,8 @@
     },
     "0b5f4611114c721e": {
       "members": [
-        "rust/src/ast_engine.rs:579-620:parse_functions",
-        "rust/src/ast_engine.rs:646-699:[AstCache]extract_function"
+        "rust/src/ast_engine.rs:692-733:parse_functions",
+        "rust/src/ast_engine.rs:759-812:[AstCache]extract_function"
       ]
     },
     "0b6c57d1c6fd6018": {
@@ -42,7 +53,7 @@
     },
     "0cd6d968f827b773": {
       "members": [
-        "rust/src/algo/overlap.rs:388-425:run",
+        "rust/src/algo/overlap.rs:449-486:run",
         "rust/src/algo/overlap.rs:65-81:assign_norm_scores"
       ]
     },
@@ -68,8 +79,8 @@
     "1a536bce356ebcf6": {
       "members": [
         "rust/src/algo/ast_shape.rs:250-300:run",
-        "rust/src/algo/fieldset/mod.rs:709-781:run",
-        "rust/src/algo/overlap.rs:388-425:run",
+        "rust/src/algo/fieldset/mod.rs:734-806:run",
+        "rust/src/algo/overlap.rs:449-486:run",
         "rust/src/algo/samename.rs:12-62:run",
         "rust/src/bench.rs:294-374:run",
         "rust/src/doctor.rs:84-86:run"
@@ -95,7 +106,7 @@
         "rust/src/main.rs:6-67:main",
         "scripts/e2e_acceptance.py:681-733:main",
         "scripts/gate.py:259-306:main",
-        "scripts/parity_check.py:367-414:main",
+        "scripts/parity_check.py:371-418:main",
         "scripts/self_check.py:108-314:main"
       ],
       "note": "脚本与内核共享形状（自检基线接受，非业务规则分叉）"
@@ -157,17 +168,10 @@
         "rust/src/render.rs:612-675:report_formats_share_priority_ranking_and_signals"
       ]
     },
-    "36020a73113a3780": {
-      "members": [
-        "rust/src/indexfile.rs:105-133:read_varint",
-        "rust/src/indexfile.rs:135-151:read_varint_buf",
-        "rust/src/indexfile.rs:153-165:encode_varint"
-      ]
-    },
     "3614e9a013c0ff5a": {
       "members": [
-        "rust/src/ast_engine.rs:380-428:record_call_metrics",
-        "rust/src/ast_engine.rs:794-835:group_producer_consumer"
+        "rust/src/ast_engine.rs:483-531:record_call_metrics",
+        "rust/src/ast_engine.rs:907-948:group_producer_consumer"
       ]
     },
     "370e09e85087bfb9": {
@@ -186,14 +190,14 @@
     },
     "3d6345bd2aad833d": {
       "members": [
-        "rust/src/ast_engine.rs:716-759:pair_ast_metrics",
-        "rust/src/ast_engine.rs:761-792:group_ast_metrics"
+        "rust/src/ast_engine.rs:829-872:pair_ast_metrics",
+        "rust/src/ast_engine.rs:874-905:group_ast_metrics"
       ]
     },
     "422fe80b7945f411": {
       "members": [
-        "scripts/parity_check.py:206-214:_norm_omitted",
-        "scripts/parity_check.py:217-224:_norm_extra_signal"
+        "scripts/parity_check.py:210-218:_norm_omitted",
+        "scripts/parity_check.py:221-228:_norm_extra_signal"
       ]
     },
     "4974a5406778a8e5": {
@@ -209,10 +213,23 @@
         "scripts/e2e_acceptance.py:648-678:scenario_9_bare_env_doctor"
       ]
     },
+    "4dbba8b7babb45a8": {
+      "members": [
+        "rust/src/ast_engine.rs:125-165:str_literal",
+        "rust/src/ast_engine.rs:362-420:record_destructuring_keys",
+        "rust/src/ast_engine.rs:422-481:record_container_keys"
+      ]
+    },
     "4dcae1dbd1893f04": {
       "members": [
         "rust/src/bench.rs:246-292:summarize_labels",
         "rust/src/cli/ledger.rs:74-76:is_hex_key"
+      ]
+    },
+    "4fcde1b7fdaff405": {
+      "members": [
+        "rust/src/dataset.rs:266-295:[DatasetBuilder]collect_local_units",
+        "rust/src/dataset.rs:395-435:collect_direct_call_edges"
       ]
     },
     "54b3932f9774029c": {
@@ -224,24 +241,24 @@
     },
     "5da2e05e13564189": {
       "members": [
-        "rust/src/algo/overlap.rs:195-279:merge_cluster",
-        "rust/src/algo/overlap.rs:361-386:dedup_and_rank",
+        "rust/src/algo/overlap.rs:241-325:merge_cluster",
+        "rust/src/algo/overlap.rs:422-447:dedup_and_rank",
         "rust/src/scan.rs:189-220:write_candidates"
       ]
     },
     "5ee1036022ada185": {
       "members": [
-        "scripts/parity_check.py:113-125:_iter_python_candidates",
-        "scripts/parity_check.py:162-165:_rust_debug_bin",
-        "scripts/parity_check.py:168-185:_resolve_rust_bin",
-        "scripts/parity_check.py:260-356:_run_cell",
-        "scripts/parity_check.py:73-104:_probe_python_backends"
+        "scripts/parity_check.py:117-129:_iter_python_candidates",
+        "scripts/parity_check.py:166-169:_rust_debug_bin",
+        "scripts/parity_check.py:172-189:_resolve_rust_bin",
+        "scripts/parity_check.py:264-360:_run_cell",
+        "scripts/parity_check.py:77-108:_probe_python_backends"
       ]
     },
     "5f23d6dea3c84a2a": {
       "members": [
         "rust/src/algo/ast_shape.rs:250-300:run",
-        "rust/src/algo/fieldset/mod.rs:709-781:run",
+        "rust/src/algo/fieldset/mod.rs:734-806:run",
         "rust/src/bench.rs:213-230:run_layer",
         "rust/src/scan.rs:222-266:write_layer_diagnostics"
       ]
@@ -256,8 +273,14 @@
     },
     "61c37ca09ad1d0ea": {
       "members": [
-        "rust/src/indexfile.rs:311-318:iter_documents",
-        "rust/src/indexfile.rs:369-399:merge_scip_files"
+        "rust/src/indexfile.rs:332-339:iter_documents",
+        "rust/src/indexfile.rs:442-472:merge_scip_files"
+      ]
+    },
+    "6272d7d506ec746e": {
+      "members": [
+        "rust/src/ast_engine.rs:229-260:collect_decision",
+        "rust/src/ast_engine.rs:262-296:collect_decision_literals"
       ]
     },
     "6b795ab6e5dd12b9": {
@@ -268,20 +291,6 @@
         "rust/src/settings.rs:146-155:bundle_to_map",
         "rust/src/settings.rs:281-307:resolve_bundle_params",
         "rust/src/settings.rs:357-481:resolve_settings"
-      ]
-    },
-    "70c200507460cd4a": {
-      "members": [
-        "rust/src/dataset.rs:198-235:[DatasetBuilder]ingest_document",
-        "rust/src/dataset.rs:237-263:[DatasetBuilder]collect_samename",
-        "rust/src/dataset.rs:265-294:[DatasetBuilder]collect_local_units",
-        "rust/src/dataset.rs:296-346:[DatasetBuilder]assign_feature_refs"
-      ]
-    },
-    "72015ae66538924c": {
-      "members": [
-        "rust/src/ast_engine.rs:125-161:str_literal",
-        "rust/src/ast_engine.rs:322-378:record_container_keys"
       ]
     },
     "723ffcc9c455f420": {
@@ -299,8 +308,8 @@
     },
     "7a019627cfd2ae67": {
       "members": [
-        "rust/src/ast_engine.rs:430-492:record_op_and_branch",
-        "rust/src/ast_engine.rs:494-549:extract_node"
+        "rust/src/ast_engine.rs:533-605:record_op_and_branch",
+        "rust/src/ast_engine.rs:607-662:extract_node"
       ]
     },
     "7ba22bccf577c944": {
@@ -397,7 +406,7 @@
         "scripts/e2e_acceptance.py:162-164:write_file",
         "scripts/e2e_acceptance.py:191-199:load_candidates",
         "scripts/e2e_acceptance.py:202-220:check_review_and_bundles",
-        "scripts/parity_check.py:188-203:_load_candidates",
+        "scripts/parity_check.py:192-207:_load_candidates",
         "scripts/self_check.py:69-75:_read_baseline",
         "scripts/self_check.py:78-82:_write_json"
       ]
@@ -406,6 +415,12 @@
       "members": [
         "rust/src/diff.rs:16-16:DEFAULT_MATCH_OVERLAP_MIN",
         "rust/src/eval.rs:132-140:score_bucket"
+      ]
+    },
+    "a808e2919820e9d0": {
+      "members": [
+        "rust/src/algo/overlap.rs:109-163:collect_overlap_edges",
+        "rust/src/algo/overlap.rs:165-198:build_clusters"
       ]
     },
     "a8c3a3d8bc7c8a7d": {
@@ -425,21 +440,28 @@
     "ad16c06e110287bf": {
       "members": [
         "rust/src/algo/fieldset/mod.rs:144-196:build_features",
-        "rust/src/algo/fieldset/mod.rs:537-570:group_numeric_diff",
-        "rust/src/algo/fieldset/mod.rs:572-599:build_evidence"
+        "rust/src/algo/fieldset/mod.rs:558-591:group_numeric_diff",
+        "rust/src/algo/fieldset/mod.rs:593-621:build_evidence"
       ]
     },
     "b3223ce72ad96a4b": {
       "members": [
-        "rust/src/ast_engine.rs:258-309:record_write_del_ids",
-        "rust/src/ast_engine.rs:311-320:record_key_by_role"
+        "rust/src/ast_engine.rs:298-349:record_write_del_ids",
+        "rust/src/ast_engine.rs:351-360:record_key_by_role"
+      ]
+    },
+    "b62efd8e32499731": {
+      "members": [
+        "rust/src/dataset.rs:199-236:[DatasetBuilder]ingest_document",
+        "rust/src/dataset.rs:238-264:[DatasetBuilder]collect_samename",
+        "rust/src/dataset.rs:297-347:[DatasetBuilder]assign_feature_refs"
       ]
     },
     "c0f53c389386226d": {
       "members": [
         "rust/src/algo/ast_shape.rs:218-248:build_group",
-        "rust/src/algo/fieldset/mod.rs:601-707:enrich_group_with_ast",
-        "rust/src/algo/overlap.rs:281-359:summarize_signals",
+        "rust/src/algo/fieldset/mod.rs:623-732:enrich_group_with_ast",
+        "rust/src/algo/overlap.rs:327-420:summarize_signals",
         "rust/src/algo/samename.rs:12-62:run"
       ]
     },
@@ -574,8 +596,8 @@
         "scripts/gate.py:199-219:run_fast",
         "scripts/gate.py:232-256:run_deep",
         "scripts/gate.py:259-306:main",
-        "scripts/parity_check.py:107-110:_all_ts_ready",
-        "scripts/parity_check.py:128-159:_resolve_python"
+        "scripts/parity_check.py:111-114:_all_ts_ready",
+        "scripts/parity_check.py:132-163:_resolve_python"
       ]
     },
     "ebf30fbad31f3a1f": {
@@ -602,7 +624,7 @@
     "f680c35126dde014": {
       "members": [
         "rust/src/diff.rs:62-80:algo_map",
-        "scripts/parity_check.py:227-257:_compare_candidates"
+        "scripts/parity_check.py:231-261:_compare_candidates"
       ]
     },
     "f75bb88184edf58a": {
