@@ -46,6 +46,8 @@ EXTRA_SIGNAL_KEYS = (
     "producer_consumer",
     "has_literals",
     "literal_diff",
+    "direct_call",
+    "single_lit_only",
 )
 BOOL_SIGNAL_KEYS = (
     "numeric_diff",
@@ -53,6 +55,8 @@ BOOL_SIGNAL_KEYS = (
     "producer_consumer",
     "has_literals",
     "literal_diff",
+    "direct_call",
+    "single_lit_only",
 )
 
 
