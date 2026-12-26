@@ -82,9 +82,9 @@ $ dv --lang zh report
 
 在几个真实开源项目上直接跑了一遍（静态代码对比结果，是否属于刻意设计需由原项目维护者判断）：
 
-- **`oven-sh/bun`（Rust，10 万+ 函数）**：4 秒扫完全仓；排名前 10 里 7 处是真实重复、3 处已经写岔（如 `__proto__` 守卫遗漏、HTML 标签表漂移）、0 条纯误报。
-- **`honojs/hono`（TypeScript Web 框架）**：0.1 秒扫完；排名前 10 里 7 处真实重复、2 处写岔（服务端与浏览器端 `<title>`/`<script>` 处理不一致）、0 条纯误报。
-- **`facebook/react`（React Compiler，TypeScript）**：0.2 秒扫完；排名前 10 找出 2 处不一致，包括两处对 `useMemo`/`useCallback` 别名识别的语义差异。
+- **[oven-sh/bun](https://github.com/oven-sh/bun/tree/f4d77acea0cafb126149762d7b155707ac7d99ec) `@ f4d77acea`（Rust，10 万+ 函数）**：4 秒扫完全仓；排名前 10 里 7 处是真实重复、3 处已经写岔（如 `__proto__` 守卫遗漏、HTML 标签表漂移）、0 条纯误报。
+- **[honojs/hono](https://github.com/honojs/hono/tree/v5.0.5) `@ v5.0.5`（TypeScript Web 框架）**：0.1 秒扫完；排名前 10 里 7 处真实重复、2 处写岔（服务端与浏览器端 `<title>`/`<script>` 处理不一致）、0 条纯误报。
+- **[facebook/react](https://github.com/facebook/react/tree/v19.3.1/compiler/packages/babel-plugin-react-compiler) `@ v19.3.1`（React Compiler，TypeScript）**：0.2 秒扫完；排名前 10 找出 2 处不一致，包括两处对 `useMemo`/`useCallback` 别名识别的语义差异。
 
 完整表格、具体案例与大型 Rust 仓库的跑法见[实测评估与局限](benchmarks.md#bun-case-study)。
 

@@ -84,9 +84,9 @@ Candidates 1: action 1
 
 Tested directly on real open-source repositories (static code comparisons; whether any difference is intentional is for each project's maintainers to decide):
 
-- **`oven-sh/bun` (Rust, 100k+ functions)**: Scans the full repo in ~4 s; 7 of the top 10 are true duplicates, 3 have already drifted (such as a missing `__proto__` guard and mismatched HTML tag lists), with 0 pure false positives.
-- **`honojs/hono` (TypeScript Web framework)**: Scans in 0.1 s; 7 of the top 10 are true duplicates, 2 have drifted (SSR vs browser `<title>`/`<script>` handling), with 0 pure false positives.
-- **`facebook/react` (React Compiler, TypeScript)**: Scans in 0.2 s; top 10 surfaces 2 inconsistencies, including two passes disagreeing on how to recognize imported/aliased `useMemo`/`useCallback`.
+- **[oven-sh/bun](https://github.com/oven-sh/bun/tree/f4d77acea0cafb126149762d7b155707ac7d99ec) `@ f4d77acea` (Rust, 100k+ functions)**: Scans the full repo in ~4 s; 7 of the top 10 are true duplicates, 3 have already drifted (such as a missing `__proto__` guard and mismatched HTML tag lists), with 0 pure false positives.
+- **[honojs/hono](https://github.com/honojs/hono/tree/v5.0.5) `@ v5.0.5` (TypeScript Web framework)**: Scans in 0.1 s; 7 of the top 10 are true duplicates, 2 have drifted (SSR vs browser `<title>`/`<script>` handling), with 0 pure false positives.
+- **[facebook/react](https://github.com/facebook/react/tree/v19.3.1/compiler/packages/babel-plugin-react-compiler) `@ v19.3.1` (React Compiler, TypeScript)**: Scans in 0.2 s; top 10 surfaces 2 inconsistencies, including two passes disagreeing on how to recognize imported/aliased `useMemo`/`useCallback`.
 
 See [Benchmarks & Limitations](benchmarks.md#bun-case-study) for the full table, concrete examples, and how to run on large Rust workspaces.
 

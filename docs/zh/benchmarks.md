@@ -40,31 +40,31 @@
 
 | 项目 | 扫描规模 | 耗时与内存 | 前 10 条结果 |
 |---|---|---|---|
-| `oven-sh/bun`（Rust，全量 `src/`） | 约 10.9 万个函数（4,004 个文件） | **约 4 秒** / 570 MB | 前 10 条里 **7 条是真重复**，其中 **3 条已经写岔**，**0 条纯误报** |
-| `honojs/hono`（TypeScript Web 框架） | 591 个函数（280 个文件） | **0.1 秒** / 24 MB | 前 10 条里 **7 条是真重复**，其中 **2 条已经写岔**，**0 条纯误报** |
-| `facebook/react`（`babel-plugin-react-compiler`，TS） | 1,049 个函数（136 个文件） | **0.2 秒** / 62 MB | 前 10 条里找出 **2 处逻辑不一致** |
+| [oven-sh/bun](https://github.com/oven-sh/bun/tree/f4d77acea0cafb126149762d7b155707ac7d99ec) `@ f4d77acea`（Rust，全量 `src/`） | 约 10.9 万个函数（4,004 个文件） | **约 4 秒** / 570 MB | 前 10 条里 **7 条是真重复**，其中 **3 条已经写岔**，**0 条纯误报** |
+| [honojs/hono](https://github.com/honojs/hono/tree/v5.0.5) `@ v5.0.5`（`10314ab3b`，TypeScript Web 框架） | 591 个函数（280 个文件） | **0.1 秒** / 24 MB | 前 10 条里 **7 条是真重复**，其中 **2 条已经写岔**，**0 条纯误报** |
+| [facebook/react](https://github.com/facebook/react/tree/v19.3.1/compiler/packages/babel-plugin-react-compiler) `@ v19.3.1`（`61aa00df8`，`babel-plugin-react-compiler`，TS） | 1,049 个函数（136 个文件） | **0.2 秒** / 62 MB | 前 10 条里找出 **2 处逻辑不一致** |
 
-注：对于 `bun` 这样的大型 Rust 仓库，一次性的 `rust-analyzer scip` 索引构建大约需要 4 分 21 秒、内存约 5.6 GB（生成 412 MB 的 `.scip` 文件）；索引建好后，`dv` 扫全仓只需约 4 秒，如果只扫核心业务模块只需约 1.7 秒。
+注：以上数据均由 `dv v0.4.3` 在对应提交/标签快照上实测得到。对于 `bun` 这样的大型 Rust 仓库，一次性的 `rust-analyzer scip` 索引构建大约需要 4 分 21 秒、内存约 5.6 GB（生成 412 MB 的 `.scip` 文件）；索引建好后，`dv` 扫全仓只需约 4 秒，如果只扫核心业务模块只需约 1.7 秒。
 
 ### 6 个容易看懂的真实案例
 
 1. **Bun — 查找测试文件的过滤规则不一致**（`find_programs`，全量第 1 条）
-   三个测试辅助模块都复制了同一段遍历目录的函数，其中 `bind` 里的版本多了一项排除另一类声明文件的检查（`src/sema/bind/source_tests/support/mod.rs:202-227`），另两处没有（`src/sema/file_analysis/source_tests/support/mod.rs:281-305`、`src/sema/parser/tests/tree_support/mod.rs:123-147`）。
+   三个测试辅助模块都复制了同一段遍历目录的函数，其中 `bind` 里的版本多了一项排除另一类声明文件的检查（[`src/sema/bind/source_tests/support/mod.rs:202-227`](https://github.com/oven-sh/bun/blob/f4d77acea0cafb126149762d7b155707ac7d99ec/src/sema/bind/source_tests/support/mod.rs#L202-L227)），另两处没有（[`src/sema/file_analysis/source_tests/support/mod.rs:281-305`](https://github.com/oven-sh/bun/blob/f4d77acea0cafb126149762d7b155707ac7d99ec/src/sema/file_analysis/source_tests/support/mod.rs#L281-L305)、[`src/sema/parser/tests/tree_support/mod.rs:123-147`](https://github.com/oven-sh/bun/blob/f4d77acea0cafb126149762d7b155707ac7d99ec/src/sema/parser/tests/tree_support/mod.rs#L123-L147)）。
 
 2. **Bun — 对象属性名 `__proto__` 的特殊处理漏了一处**（`lower_object_property_key`，全量第 2 条）
-   两处都在处理 JS 对象属性名转换，一处专门排除了计算属性 `["__proto__"]`（`src/react_compiler/lowering/build_hir/helpers.rs:1158-1192`），另一处没加这个保护，而且对普通字符串的归类方式也不同（`src/react_compiler/lowering/build_hir/function.rs:355-410`）。
+   两处都在处理 JS 对象属性名转换，一处专门排除了计算属性 `["__proto__"]`（[`src/react_compiler/lowering/build_hir/helpers.rs:1158-1192`](https://github.com/oven-sh/bun/blob/f4d77acea0cafb126149762d7b155707ac7d99ec/src/react_compiler/lowering/build_hir/helpers.rs#L1158-L1192)），另一处没加这个保护，而且对普通字符串的归类方式也不同（[`src/react_compiler/lowering/build_hir/function.rs:355-410`](https://github.com/oven-sh/bun/blob/f4d77acea0cafb126149762d7b155707ac7d99ec/src/react_compiler/lowering/build_hir/function.rs#L355-L410)）。
 
 3. **Bun — 两份 HTML 标签白名单数量对不上**（`HTML_TAGS` vs `HTML_TAG`，全量第 9 条）
-   格式化器和 linter 各自维护了一份 HTML 标签表，一份 151 个（多了 `fencedframe`、`geolocation`、`selectedcontent`，`src/format/html/data.rs:455-608`），一份 149 个（含 `element`，`src/lint/react/a11y.rs:29-179`）。
+   格式化器和 linter 各自维护了一份 HTML 标签表，一份 151 个（多了 `fencedframe`、`geolocation`、`selectedcontent`，[`src/format/html/data.rs:455-608`](https://github.com/oven-sh/bun/blob/f4d77acea0cafb126149762d7b155707ac7d99ec/src/format/html/data.rs#L455-L608)），一份 149 个（含 `element`，[`src/lint/react/a11y.rs:29-179`](https://github.com/oven-sh/bun/blob/f4d77acea0cafb126149762d7b155707ac7d99ec/src/lint/react/a11y.rs#L29-L179)）。
 
 4. **Bun — 安装包兜底命名逻辑在两处写岔了**（核心模块第 6 条）
-   下载依赖和解压压缩包各自写了一遍「从 URL 里截取包名」的逻辑——一处支持任意协议并回退为 `unnamed-package`（`src/install/dependency.rs:551-568`），另一处只认 `http`/`https`、安全校验规则不同，且回退为 `package`（`src/install/extract_tarball.rs:175-219`）。
+   下载依赖和解压压缩包各自写了一遍「从 URL 里截取包名」的逻辑——一处支持任意协议并回退为 `unnamed-package`（[`src/install/dependency.rs:551-568`](https://github.com/oven-sh/bun/blob/f4d77acea0cafb126149762d7b155707ac7d99ec/src/install/dependency.rs#L551-L568)），另一处只认 `http`/`https`、安全校验规则不同，且回退为 `package`（[`src/install/extract_tarball.rs:175-219`](https://github.com/oven-sh/bun/blob/f4d77acea0cafb126149762d7b155707ac7d99ec/src/install/extract_tarball.rs#L175-L219)）。
 
 5. **Hono — 服务端和浏览器端的 `<title>` / `<script>` 处理不一致**（第 3、4 条）
-   SSR 渲染在 `<head>` 里会跳过标签提升（`src/jsx/intrinsic-element/components.ts:121-149`），而浏览器 DOM 版本里 `<title>` 只检查了是不是在 `svg` 中、`<script>` 则漏掉了 `'head'` 判断（`src/jsx/dom/intrinsic-element/components.ts:257-282`）。
+   SSR 渲染在 `<head>` 里会跳过标签提升（[`src/jsx/intrinsic-element/components.ts:121-149`](https://github.com/honojs/hono/blob/10314ab3bf8d90105a520dda1090aebeafc322e8/src/jsx/intrinsic-element/components.ts#L121-L149)），而浏览器 DOM 版本里 `<title>` 只检查了是不是在 `svg` 中、`<script>` 则漏掉了 `'head'` 判断（[`src/jsx/dom/intrinsic-element/components.ts:257-282`](https://github.com/honojs/hono/blob/10314ab3bf8d90105a520dda1090aebeafc322e8/src/jsx/dom/intrinsic-element/components.ts#L257-L282)）。
 
 6. **React Compiler — 两处识别 `useMemo` / `useCallback` 的方式不一致**（第 6 条）
-   源码校验器注释里明确写着要和清理 pass 对齐，但它只按字面名字匹配 `useMemo`/`useCallback`/`React.*`（`src/Validation/ValidateSourceLocations.ts:71-97`），而真正的清理 pass 会解析导入和别名（`src/Inference/DropManualMemoization.ts:126-185`）。
+   源码校验器注释里明确写着要和清理 pass 对齐，但它只按字面名字匹配 `useMemo`/`useCallback`/`React.*`（[`src/Validation/ValidateSourceLocations.ts:71-97`](https://github.com/facebook/react/blob/61aa00df822d0eb76d0362eb8b6fdd3527693efe/compiler/packages/babel-plugin-react-compiler/src/Validation/ValidateSourceLocations.ts#L71-L97)），而真正的清理 pass 会解析导入和别名（[`src/Inference/DropManualMemoization.ts:126-185`](https://github.com/facebook/react/blob/61aa00df822d0eb76d0362eb8b6fdd3527693efe/compiler/packages/babel-plugin-react-compiler/src/Inference/DropManualMemoization.ts#L126-L185)）。
 
 ### 大型 Rust 仓库怎么跑
 
@@ -107,9 +107,9 @@ dv report --repo bun --format text
 为检验 `v8`（`fieldset@8` + `overlap@8` + `ast_engine`）在真实大型代码库上的性能与排序质量，我们在 **3 个真实开源仓库 / 4 套评测基准**（Rust 与 TypeScript）上对 `v0.4.2` 与 `v8` 进行了隔离盲评：
 
 - **评测语料**：
-  - `oven-sh/bun @ f4d77acea`（Rust，全量 `src/`：4,004 文档 / 109,223 单元 / **412 MB `.scip`** → 5,016 候选；核心域切片 `install/resolver/http/url/semver/sql/bundler`：7,093 单元 → 582 候选）。环境为 `rust-analyzer 1.100.1`、`RUSTUP_TOOLCHAIN=stable`，关闭 `buildScripts` 与 `procMacro`；因该仓未随仓附带 `vendor/lolhtml`，`cargo metadata` 自动退回 `--no-deps` 模式。
-  - `honojs/hono @ v5.0.5`（TypeScript Web 框架：280 文档 / 591 单元 → 114 候选）。
-  - `facebook/react @ v19.3.1`（`babel-plugin-react-compiler`，TypeScript 编译器：136 文档 / 1,049 单元 → 120 候选）。
+  - [oven-sh/bun](https://github.com/oven-sh/bun/tree/f4d77acea0cafb126149762d7b155707ac7d99ec) `@ f4d77acea`（Rust，全量 `src/`：4,004 文档 / 109,223 单元 / **412 MB `.scip`** → 5,016 候选；核心域切片 `install/resolver/http/url/semver/sql/bundler`：7,093 单元 → 582 候选）。环境为 `rust-analyzer 1.100.1`、`RUSTUP_TOOLCHAIN=stable`，关闭 `buildScripts` 与 `procMacro`；因该仓未随仓附带 `vendor/lolhtml`，`cargo metadata` 自动退回 `--no-deps` 模式。
+  - [honojs/hono](https://github.com/honojs/hono/tree/v5.0.5) `@ v5.0.5`（`10314ab3b`，TypeScript Web 框架：280 文档 / 591 单元 → 114 候选）。
+  - [facebook/react](https://github.com/facebook/react/tree/v19.3.1/compiler/packages/babel-plugin-react-compiler) `@ v19.3.1`（`61aa00df8`，`babel-plugin-react-compiler`，TypeScript 编译器：136 文档 / 1,049 单元 → 120 候选）。
 - **盲评池与仲裁**：去重合并跨版本前排候选共 **172 条**，剥离版本、分数与排名元数据；由 **Claude Opus 5.5** 与 **Gemini Neon** 独立盲审，全部 **21 条分歧**交由 **GLM-5.4** 盲审仲裁。
 - **校准与一致率（IRR）**：在人工核实过的 `divergence` 自检锚点上取得 **12/12（100%）** 四分类全中；双审原始一致率 **87.79%**（151/172），无加权 Cohen's κ = **0.7931**，线性加权 κ = **0.8142**，二次加权 κ = **0.8315**，`inconsistent` 共识 F1 = **0.8421**。
 
@@ -119,18 +119,18 @@ dv report --repo bun --format text
 
 | 仓库 / 切片 | 规模（文档 / 单元 → 候选） | 耗时 / 峰值 RSS（`v0.4.2 → v8`） | 排序与质量变化（`v0.4.2 → v8`） |
 |---|---|---|---|
-| `oven-sh/bun` 全量 `src/` | 4,004 / 109,223 → 5,016 | `3.60 s / 566.8 MB`（`merge 118 ms`）→ **`3.97 s / 570.1 MB`**（`merge 21 ms`，**快 5.6×**；第二趟直接调用边使 `dataset 0.96 s → 1.41 s`） | Top-10 真实重复 **6/10 → 7/10**，共识分叉 **2/10 → 3/10**，纯误报 **0/10**，`nDCG@10` **`0.4914 → 0.5573`（+0.0659）** |
-| `oven-sh/bun` 核心域切片 | 7,093 单元 → 582 | `1.65 s / 142.5 MB` → **`1.69 s / 143.9 MB`**（`merge 6 ms → 2 ms`） | `nDCG@10` **`0.1230 → 0.3542`（+0.2312）**，Top-10 真实重复 **2/10 → 3/10**，共识分叉 **0/10 → 1/10** |
-| `honojs/hono @ v5.0.5` | 280 / 591 → 114 | `0.10 s / 22.5 MB` → **`0.11 s / 24.4 MB`** | Top-10 **7/10** 真实重复（**2/10** 分叉，**0** 纯误报）；Top-25 重复 **10/25 → 12/25**，分叉 **3/25 → 4/25**，`nDCG@25` **`0.5545 → 0.6465`（+0.0920）** |
-| `facebook/react @ v19.3.1`（`babel-plugin-react-compiler`） | 136 / 1,049 → 120 | `0.18 s / 54.2 MB` → **`0.22 s / 62.5 MB`** | Top-10 **2/10** 共识分叉（`nDCG@10` `0.7370 → 0.6987`，`nDCG@25` `0.8149 → 0.7384`；如实记录这一小幅权衡） |
+| [oven-sh/bun](https://github.com/oven-sh/bun/tree/f4d77acea0cafb126149762d7b155707ac7d99ec) `@ f4d77acea` 全量 `src/` | 4,004 / 109,223 → 5,016 | `3.60 s / 566.8 MB`（`merge 118 ms`）→ **`3.97 s / 570.1 MB`**（`merge 21 ms`，**快 5.6×**；第二趟直接调用边使 `dataset 0.96 s → 1.41 s`） | Top-10 真实重复 **6/10 → 7/10**，共识分叉 **2/10 → 3/10**，纯误报 **0/10**，`nDCG@10` **`0.4914 → 0.5573`（+0.0659）** |
+| [oven-sh/bun](https://github.com/oven-sh/bun/tree/f4d77acea0cafb126149762d7b155707ac7d99ec) `@ f4d77acea` 核心域切片 | 7,093 单元 → 582 | `1.65 s / 142.5 MB` → **`1.69 s / 143.9 MB`**（`merge 6 ms → 2 ms`） | `nDCG@10` **`0.1230 → 0.3542`（+0.2312）**，Top-10 真实重复 **2/10 → 3/10**，共识分叉 **0/10 → 1/10** |
+| [honojs/hono](https://github.com/honojs/hono/tree/v5.0.5) `@ v5.0.5`（`10314ab3b`） | 280 / 591 → 114 | `0.10 s / 22.5 MB` → **`0.11 s / 24.4 MB`** | Top-10 **7/10** 真实重复（**2/10** 分叉，**0** 纯误报）；Top-25 重复 **10/25 → 12/25**，分叉 **3/25 → 4/25**，`nDCG@25` **`0.5545 → 0.6465`（+0.0920）** |
+| [facebook/react](https://github.com/facebook/react/tree/v19.3.1/compiler/packages/babel-plugin-react-compiler) `@ v19.3.1`（`61aa00df8`，`babel-plugin-react-compiler`） | 136 / 1,049 → 120 | `0.18 s / 54.2 MB` → **`0.22 s / 62.5 MB`** | Top-10 **2/10** 共识分叉（`nDCG@10` `0.7370 → 0.6987`，`nDCG@25` `0.8149 → 0.7384`；如实记录这一小幅权衡） |
 
 其余经源码核对的典型案例：
 
-- **`oven-sh/bun` — `is_valid_component_params`（全量 #25，较 `v0.4.2` >30 前移）**：`src/lint/react_compiler/program.rs:470-497` 检查 `!is_valid_props_annotation`、`!second.is_rest()`、`!is_assignment_pattern(second)`，而 `src/react_compiler/program.rs:964-983` 省略了这些检查。
-- **`oven-sh/bun` — TLS 握手失败路径（核心域 #2，较 `v0.4.2` #4 前移）**：`src/http/ProxyTunnel.rs:180-199` 检查 `peer_sent_certificate` 并回退为 `Error::TLSHandshakeFailed`，而 `src/http/HTTPContext.rs:1360-1367` 直接调用 `handshake_failure(handshake_error.error_no)`（盲评将完整处理函数对裁定为 `consistent`，仅失败分支存在局部差异）。
-- **`honojs/hono` — RFC 9110 `Connection` 请求头处理（#24，较 `v0.4.2` #28 前移）**：在 `src/helper/proxy/index.ts` 中，请求路径 `buildRequestInitFromRequest`（L50–91，L60–74）遇到非法 header token 会抛出 `HTTPException(400)`，而响应路径 `proxy`（L160–211，L186–195）会静默过滤非法 token。
-- **`honojs/hono` — 路由前缀长度计算（#25）**：`src/utils/mount.ts:14-51`（`getPathPrefixLength`）对可选正则参数（`:id{...}?`）和重复参数名抛错并复用缓存的 `matchResult`，而 `src/helper/route/index.ts:107-144`（`basePath`）针对 `c.req.path` 重新执行正则匹配且未带这些守卫。
-- **`facebook/react` — 可变副作用分类（#1）**：`src/HIR/HIR.ts:1550-1577`（`isMutableEffect`）对 `Effect.Capture` 返回 `true`，而 `src/Inference/InferMutationAliasingEffects.ts:2850-2874`（`isKnownMutableEffect`）返回 `false`（考虑到 `Known` 语义区分可能属于有意设计，在此客观列出供维护者判断）。
+- **`oven-sh/bun` — `is_valid_component_params`（全量 #25，较 `v0.4.2` >30 前移）**：[`src/lint/react_compiler/program.rs:470-497`](https://github.com/oven-sh/bun/blob/f4d77acea0cafb126149762d7b155707ac7d99ec/src/lint/react_compiler/program.rs#L470-L497) 检查 `!is_valid_props_annotation`、`!second.is_rest()`、`!is_assignment_pattern(second)`，而 [`src/react_compiler/program.rs:964-983`](https://github.com/oven-sh/bun/blob/f4d77acea0cafb126149762d7b155707ac7d99ec/src/react_compiler/program.rs#L964-L983) 省略了这些检查。
+- **`oven-sh/bun` — TLS 握手失败路径（核心域 #2，较 `v0.4.2` #4 前移）**：[`src/http/ProxyTunnel.rs:180-199`](https://github.com/oven-sh/bun/blob/f4d77acea0cafb126149762d7b155707ac7d99ec/src/http/ProxyTunnel.rs#L180-L199) 检查 `peer_sent_certificate` 并回退为 `Error::TLSHandshakeFailed`，而 [`src/http/HTTPContext.rs:1360-1367`](https://github.com/oven-sh/bun/blob/f4d77acea0cafb126149762d7b155707ac7d99ec/src/http/HTTPContext.rs#L1360-L1367) 直接调用 `handshake_failure(handshake_error.error_no)`（盲评将完整处理函数对裁定为 `consistent`，仅失败分支存在局部差异）。
+- **`honojs/hono` — RFC 9110 `Connection` 请求头处理（#24，较 `v0.4.2` #28 前移）**：在 `src/helper/proxy/index.ts` 中，请求路径 `buildRequestInitFromRequest`（[`src/helper/proxy/index.ts:50-91`](https://github.com/honojs/hono/blob/10314ab3bf8d90105a520dda1090aebeafc322e8/src/helper/proxy/index.ts#L50-L91)，[`L60-74`](https://github.com/honojs/hono/blob/10314ab3bf8d90105a520dda1090aebeafc322e8/src/helper/proxy/index.ts#L60-L74)）遇到非法 header token 会抛出 `HTTPException(400)`，而响应路径 `proxy`（[`src/helper/proxy/index.ts:160-211`](https://github.com/honojs/hono/blob/10314ab3bf8d90105a520dda1090aebeafc322e8/src/helper/proxy/index.ts#L160-L211)，[`L186-195`](https://github.com/honojs/hono/blob/10314ab3bf8d90105a520dda1090aebeafc322e8/src/helper/proxy/index.ts#L186-L195)）会静默过滤非法 token。
+- **`honojs/hono` — 路由前缀长度计算（#25）**：[`src/utils/mount.ts:14-51`](https://github.com/honojs/hono/blob/10314ab3bf8d90105a520dda1090aebeafc322e8/src/utils/mount.ts#L14-L51)（`getPathPrefixLength`）对可选正则参数（`:id{...}?`）和重复参数名抛错并复用缓存的 `matchResult`，而 [`src/helper/route/index.ts:107-144`](https://github.com/honojs/hono/blob/10314ab3bf8d90105a520dda1090aebeafc322e8/src/helper/route/index.ts#L107-L144)（`basePath`）针对 `c.req.path` 重新执行正则匹配且未带这些守卫。
+- **`facebook/react` — 可变副作用分类（#1）**：[`src/HIR/HIR.ts:1550-1577`](https://github.com/facebook/react/blob/61aa00df822d0eb76d0362eb8b6fdd3527693efe/compiler/packages/babel-plugin-react-compiler/src/HIR/HIR.ts#L1550-L1577)（`isMutableEffect`）对 `Effect.Capture` 返回 `true`，而 [`src/Inference/InferMutationAliasingEffects.ts:2850-2874`](https://github.com/facebook/react/blob/61aa00df822d0eb76d0362eb8b6fdd3527693efe/compiler/packages/babel-plugin-react-compiler/src/Inference/InferMutationAliasingEffects.ts#L2850-L2874)（`isKnownMutableEffect`）返回 `false`（考虑到 `Known` 语义区分可能属于有意设计，在此客观列出供维护者判断）。
 
 ### 6 个开源仓库 top-10 真实精度
 
