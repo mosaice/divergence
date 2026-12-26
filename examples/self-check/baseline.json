@@ -106,7 +106,7 @@
         "rust/src/main.rs:6-67:main",
         "scripts/e2e_acceptance.py:681-733:main",
         "scripts/gate.py:259-306:main",
-        "scripts/parity_check.py:371-418:main",
+        "scripts/parity_check.py:510-560:main",
         "scripts/self_check.py:108-314:main"
       ],
       "note": "脚本与内核共享形状（自检基线接受，非业务规则分叉）"
@@ -244,15 +244,6 @@
         "rust/src/algo/overlap.rs:241-325:merge_cluster",
         "rust/src/algo/overlap.rs:422-447:dedup_and_rank",
         "rust/src/scan.rs:189-220:write_candidates"
-      ]
-    },
-    "5ee1036022ada185": {
-      "members": [
-        "scripts/parity_check.py:117-129:_iter_python_candidates",
-        "scripts/parity_check.py:166-169:_rust_debug_bin",
-        "scripts/parity_check.py:172-189:_resolve_rust_bin",
-        "scripts/parity_check.py:264-360:_run_cell",
-        "scripts/parity_check.py:77-108:_probe_python_backends"
       ]
     },
     "5f23d6dea3c84a2a": {
@@ -442,6 +433,16 @@
         "rust/src/algo/fieldset/mod.rs:144-196:build_features",
         "rust/src/algo/fieldset/mod.rs:558-591:group_numeric_diff",
         "rust/src/algo/fieldset/mod.rs:593-621:build_evidence"
+      ]
+    },
+    "af876cedbfc83463": {
+      "members": [
+        "scripts/parity_check.py:117-129:_iter_python_candidates",
+        "scripts/parity_check.py:166-169:_rust_debug_bin",
+        "scripts/parity_check.py:172-189:_resolve_rust_bin",
+        "scripts/parity_check.py:264-369:_run_cell",
+        "scripts/parity_check.py:372-388:_write_scip_via_workbench",
+        "scripts/parity_check.py:77-108:_probe_python_backends"
       ]
     },
     "b3223ce72ad96a4b": {

@@ -34,42 +34,53 @@ What to expect: `dv` is a **triage tool that narrows down what a human or Coding
 
 <a id="bun-case-study"></a>
 
-## Million-Line Real-World Case Study: `oven-sh/bun`
+## Multi-Repo `v8` Blind Benchmark Evaluation
 
-To test `dv`'s speed and signal quality on a large AI-rewritten Rust codebase, we ran it on `oven-sh/bun @ f4d77acea` (2026-12-23, **5,248 `.rs` files** under `src/` following Bun's Zig → Rust rewrite).
+To measure `v8` (`fieldset@8` + `overlap@8` + `ast_engine`) speed and ranking quality on real codebases, we ran an isolated blind evaluation comparing `v0.4.2` and `v8` across **3 real open-source repositories / 4 suites** (Rust and TypeScript):
 
-- **Setup & reproducibility**: `dv 0.4.2`, `rust-analyzer 1.100.1`, `RUSTUP_TOOLCHAIN=stable`, with `buildScripts` and `procMacro` disabled (skipping nightly downloads and C++/JSC builds). Because `vendor/lolhtml` is not checked in, `cargo metadata` fell back to `--no-deps` while still indexing 4,004 documents.
-- **Note**: Findings below report **observed static differences and duplications**; whether a difference is intentional is for the repository's maintainers to decide.
+- **Disclaimer**: Findings below report **observed static differences and duplications**; whether a difference is intentional is for the project's maintainers to decide, not vulnerability claims.
 
-### Scale & Performance
+### 3-Family Isolated Blind Evaluation Methodology
 
-| Stage | Wall time | Peak memory (RSS) | Scale |
-|---|---:|---:|---|
-| `rust-analyzer scip` (one-time index) | 4m 21s | 5.6 GB | 5,248 `.rs` → **412 MB `bun.scip`** |
-| `dv 0.4.2` full `src/` | **2.96 s** (dataset 0.81s / layers 1.02s / merge 0.11s / bundles 1.02s) | **584 MB** | 4,004 docs / 109,223 units → **5,016 candidates** |
-| `dv 0.4.2` domain slice (`install` / `resolver` / `http` / `url` / `semver` / `sql` / `bundler`, etc.) | **1.31 s** | **150 MB** | 8,682 units → **697 candidates** |
+- **Corpora**:
+  - `oven-sh/bun @ f4d77acea` (Rust, full `src/`: 4,004 docs / 109,223 units / **412 MB `.scip`** → 5,016 candidates; core domain slice `install/resolver/http/url/semver/sql/bundler`: 7,093 units → 582 candidates). Indexed with `rust-analyzer 1.100.1`, `RUSTUP_TOOLCHAIN=stable`, `buildScripts` and `procMacro` disabled; because `vendor/lolhtml` is absent, `cargo metadata` fell back to `--no-deps`.
+  - `honojs/hono @ v5.0.5` (TypeScript Web framework: 280 docs / 591 units → 114 candidates).
+  - `facebook/react @ v19.3.1` (`babel-plugin-react-compiler`, TypeScript compiler: 136 docs / 1,049 units → 120 candidates).
+- **Blind pool & adjudication**: **172** deduplicated top-ranked candidates across versions, stripped of version/score/rank metadata; independently judged by **Claude Opus 5.5** and **Gemini Neon**, with **GLM-5.4** blindly adjudicating all **21 disagreements**.
+- **Calibration & IRR**: **12/12 (100%)** exact 4-class match on human-verified `divergence` self-check anchors; raw agreement **87.79%** (151/172), unweighted Cohen's κ = **0.7931**, linear-weighted κ = **0.8142**, quadratic-weighted κ = **0.8315**, `inconsistent` consensus F1 = **0.8421**.
 
-### Top-Ranked Sample Review
+### Cross-Repo `v0.4.2 → v8` Performance & Ranking Comparison
 
-We did **not** manually inspect all 5,016 candidates. Following real-world triage usage, we reviewed the contiguous **top 10** from the full scan and the contiguous **top 12** from the domain slice (22 total):
+Measured on the same offline `.scip` indexes and hardware (one-time `rust-analyzer scip` index for `oven-sh/bun`: **4m 21s**, **5.6 GB** peak RSS, `5,248 .rs → 412 MB bun.scip`):
 
-| Sample | Diverged (same rule, different behavior) | Duplicated (same rule, currently identical) | Shared data structure, different rule | Pure false positive (coincidence) |
-|---|---:|---:|---:|---:|
-| Full `src/` (top 10) | **2** | **4** | 4 | **0** |
-| Domain slice (top 12) | **2** | **3** | 5 | 2 |
+| Repository / Slice | Scale (docs / units → cands) | Time / Peak RSS (`v0.4.2 → v8`) | Ranking & Quality (`v0.4.2 → v8`) |
+|---|---|---|
+| `oven-sh/bun` full `src/` | 4,004 / 109,223 → 5,016 | `3.60 s / 566.8 MB` (`merge 118 ms`) → **`3.97 s / 570.1 MB`** (`merge 21 ms`, **5.6× faster merge**; Pass-2 direct call edges add `dataset 0.96 s → 1.41 s`) | Top-10 real duplicates **6/10 → 7/10**, consensus divergences **2/10 → 3/10**, pure FP **0/10**, `nDCG@10` **`0.4914 → 0.5573` (+0.0659)** |
+| `oven-sh/bun` domain slice | 7,093 units → 582 | `1.65 s / 142.5 MB` → **`1.69 s / 143.9 MB`** (`merge 6 ms → 2 ms`) | `nDCG@10` **`0.1230 → 0.3542` (+0.2312)**, Top-10 real duplicates **2/10 → 3/10**, consensus divergences **0/10 → 1/10** |
+| `honojs/hono @ v5.0.5` | 280 / 591 → 114 | `0.10 s / 22.5 MB` → **`0.11 s / 24.4 MB`** | Top-10 **7/10** real duplicates (**2/10** divergences, **0** pure FP); Top-25 duplicates **10/25 → 12/25**, divergences **3/25 → 4/25**, `nDCG@25` **`0.5545 → 0.6465` (+0.0920)** |
+| `facebook/react @ v19.3.1` (`babel-plugin-react-compiler`) | 136 / 1,049 → 120 | `0.18 s / 54.2 MB` → **`0.22 s / 62.5 MB`** | Top-10 **2/10** consensus divergences (`nDCG@10` `0.7370 → 0.6987`, `nDCG@25` `0.8149 → 0.7384` — minor trade-off reported transparently) |
 
-Takeaway: **6/10** in the full scan's top 10 are real duplicates (**2** with different behavior, **0** pure false positives), and **5/12** in the domain slice's top 12 are real duplicates (**2** with different behavior). The examples below also include two bonus checks from the full scan's top 15 (#11 `HTML_TAGS` and #15 `civil_from_days`).
+### Source-Verified Representative Cases
 
-### Representative Verified Examples
+#### `oven-sh/bun @ f4d77acea` (Rust)
 
-1. **`lower_object_property_key` (full #2, `__proto__` guard & classification difference)**:
-   `src/react_compiler/lowering/build_hir/helpers.rs:1158-1192` (line 1166) explicitly guards `!(computed && s.eql_comptime(b"__proto__"))` and always emits `ObjectPropertyKey::String`, whereas `src/react_compiler/lowering/build_hir/function.rs:355-410` (lines 365–374) omits that guard and classifies non-computed identifier-like `EString` keys as `Identifier`.
-2. **TLS handshake failure handling difference (domain #6)**:
-   On `!handshake_success`, `src/http/ProxyTunnel.rs:180-199` checks `peer_sent_certificate` and falls back to `Error::TLSHandshakeFailed` when no certificate was sent, while `src/http/HTTPContext.rs:1360-1367` calls `handshake_failure(handshake_error.error_no)` directly.
-3. **HTML tag list drift (full #11 bonus check)**:
-   `src/format/html/data.rs:455-608` (`HTML_TAGS`, **151** entries including `fencedframe`, `geolocation`, `selectedcontent`) vs `src/lint/react/a11y.rs:29-179` (`HTML_TAG`, **149** entries including `element`).
-4. **Cross-crate duplicated date conversion (full #15 bonus check)**:
-   `src/bun_core/util.rs:2444-2455` (`civil_from_days`) and `src/s3_signing/credentials.rs:878-896` (`epoch_to_utc_components`) duplicate the same Howard Hinnant `civil_from_days` algorithm across two crates.
+1. **`find_programs` (full #1)**: `src/sema/bind/source_tests/support/mod.rs:202-227` (L218–219 adds `|| declares_file_of_another_kind(&path)`), while `src/sema/file_analysis/source_tests/support/mod.rs:281-305` (L297) and `src/sema/parser/tests/tree_support/mod.rs:123-147` omit it.
+2. **`lower_object_property_key` (full #2)**: `src/react_compiler/lowering/build_hir/helpers.rs:1158-1192` (L1166 guards `!(computed && s.eql_comptime(b"__proto__"))` and emits `String`), while `src/react_compiler/lowering/build_hir/function.rs:355-410` (L365–374) omits that guard and emits `Identifier` for identifier-like strings.
+3. **`HTML_TAGS` vs `HTML_TAG` (full #9, promoted from `v0.4.2` #11)**: `src/format/html/data.rs:455-608` (151 entries including `fencedframe`, `geolocation`, `selectedcontent`) vs `src/lint/react/a11y.rs:29-179` (149 entries including `element`).
+4. **`is_valid_component_params` (full #25, promoted from `v0.4.2` >30)**: `src/lint/react_compiler/program.rs:470-497` checks `!is_valid_props_annotation`, `!second.is_rest()`, and `!is_assignment_pattern(second)`, while `src/react_compiler/program.rs:964-983` omits those checks.
+5. **Tarball fallback package name (domain slice #6, promoted from `v0.4.2` #15)**: `src/install/dependency.rs:551-568` (`fallback_package_name` handles any `://`, strips `.tgz` then `.tar.gz`, checks `is_safe_lockfile_package_name`, falls back to `b"unnamed-package"`) vs `src/install/extract_tarball.rs:175-219` (`ExtractTarball::name_and_basename` only handles `http://`/`https://`, strips `.tgz` else `.tar.gz`, checks `is_safe_install_folder_name`, falls back to `b"package"`).
+6. **TLS handshake failure path (domain slice #2, promoted from `v0.4.2` #4)**: `src/http/ProxyTunnel.rs:180-199` checks `peer_sent_certificate` and falls back to `Error::TLSHandshakeFailed`, while `src/http/HTTPContext.rs:1360-1367` calls `handshake_failure(handshake_error.error_no)` directly (blind panel adjudicated the full handler pair as `consistent`, with a localized failure-branch difference).
+
+#### `honojs/hono @ v5.0.5` (TypeScript)
+
+1. **DOM vs SSR `<title>` & `<script>` hoisting (#3 & #4)**: SSR `src/jsx/intrinsic-element/components.ts:121-149` skips hoisting when inside `'head'` context (`useContext(nameSpaceContext) === 'head'`), while DOM `src/jsx/dom/intrinsic-element/components.ts:257-282` only checks `ns?.endsWith('svg')` for `<title>` and omits `'head'` for `<script>`.
+2. **RFC 9110 `Connection` header handling (#24, promoted from `v0.4.2` #28)**: in `src/helper/proxy/index.ts`, request path `buildRequestInitFromRequest` (L50–91, L60–74) throws `HTTPException(400)` on invalid header tokens, while response path `proxy` (L160–211, L186–195) silently filters invalid tokens.
+3. **Route prefix length (#25)**: `src/utils/mount.ts:14-51` (`getPathPrefixLength`) throws on optional regex params (`:id{...}?`) and duplicate param names and uses cached `matchResult`, while `src/helper/route/index.ts:107-144` (`basePath`) re-runs regex matching against `c.req.path` without those guards.
+
+#### `facebook/react @ v19.3.1` (`babel-plugin-react-compiler`, TypeScript)
+
+1. **Manual memoization detection (#6)**: `src/Validation/ValidateSourceLocations.ts:71-97` (`isManualMemoization`, whose doc comment explicitly mirrors `DropManualMemoization`) matches raw AST identifier names (`useMemo`/`useCallback`/`React.*`), whereas `src/Inference/DropManualMemoization.ts:126-185` (`collectTemporaries`) resolves imported/aliased hooks via `env.getGlobalDeclaration` + `getHookKindForType`.
+2. **Mutable effect classification (#1)**: `src/HIR/HIR.ts:1550-1577` (`isMutableEffect`) returns `true` for `Effect.Capture`, whereas `src/Inference/InferMutationAliasingEffects.ts:2850-2874` (`isKnownMutableEffect`) returns `false` (may be intentional given the `Known` distinction; noted objectively for maintainer review).
 
 ### Large Rust Workspace Recipe
 

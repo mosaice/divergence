@@ -23,15 +23,15 @@ return Math.round(base * (region === "CN"    return Math.round(base * (region ==
 
 `subtotal=100, region=US` 时，cart/invoice 算出 **8**，checkout 算出 **13**。
 
-### 真实百万行案例：`oven-sh/bun`
+### 多仓 `v8` 盲评实测
 
-在 `oven-sh/bun @ f4d77acea`（5,248 个 `.rs` 文件、**412 MB** 二进制 `.scip`、109,223 个代码单元）上，`dv 0.4.2` 全量扫描 `src/` 仅耗时 **2.96 秒**（内存峰值 **584 MB**）。前 10 条抽样复核命中 **6/10 真实重复实现**（其中 **2 处存在客观实现差异**，**0 条纯误报**）：
+在 **3 个真实开源仓库**（Rust 与 TypeScript）上对 `v8` 做了 3 族模型隔离盲评（客观静态差异记录，不作漏洞定性）：
 
-- React Compiler `lower_object_property_key`：`helpers.rs:1166` 守卫了 `["__proto__"]`，`function.rs:365-374` 未带该守卫且字符串分类规则不同。
-- TLS 握手失败路径：`ProxyTunnel.rs:180-199` 会先检查 `peer_sent_certificate`，`HTTPContext.rs:1360-1367` 直接调用 `handshake_failure(error_no)`。
-- 数据表与工具重复（前 15 条内补充）：`HTML_TAGS`（151 项）与 `HTML_TAG`（149 项）出现条目漂移，以及跨 crate 重复的 `civil_from_days`。
+- **`oven-sh/bun @ f4d77acea`（Rust，412 MB `.scip` / 109,223 单元）**：全量 `src/` 仅耗时 **3.97 s**（峰值 **570.1 MB**，倒排 `merge` 快 **5.6×** 至 `21 ms`），Top-10 命中 **7/10 真实重复**、**3/10 共识分叉**（**0 条纯误报**），`nDCG@10` **`0.4914 → 0.5573`**。
+- **`honojs/hono @ v5.0.5`（TypeScript，591 单元）**：耗时 **0.11 s**，Top-10 命中 **7/10 真实重复**（**2/10** 分叉、**0** 纯误报），`nDCG@25` **`0.5545 → 0.6465`（+0.0920）**。
+- **`facebook/react @ v19.3.1`（`babel-plugin-react-compiler`，1,049 单元）**：耗时 **0.22 s**，Top-10 命中 **2/10 共识分叉**，检出 `isManualMemoization` 与 `DropManualMemoization` 对别名/导入 hook 的语义差异。
 
-完整数据与大型 Rust 仓库复现命令见[实测评估与局限](docs/zh/benchmarks.md#bun-case-study)。
+完整表格、源码核对案例与大型 Rust 仓库复现命令见[实测评估与局限](docs/zh/benchmarks.md#bun-case-study)。
 
 ## 安装
 
