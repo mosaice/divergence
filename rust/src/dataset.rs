@@ -1,11 +1,11 @@
-//! 紧凑整型 ID 数据集（单趟流式读 `.scip` / `.json`，服务所有候选层与类型定义）+ 线程安全源码缓存。
+//! 紧凑整型 ID 数据集（流式读 `.scip` 索引，服务所有候选层、调用边与类型定义）+ 线程安全源码缓存。
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock};
 
 use crate::config::Config;
-use crate::indexfile::{iter_documents, IndexError};
+use crate::indexfile::{for_each_call_document, iter_documents, IndexError, ScipCallDocument};
 use crate::langs;
 use crate::scipdesc::{
     is_feature_desc, is_unit_desc, range_lines, short_name, split_sym, top_name,
@@ -52,6 +52,7 @@ pub struct Dataset {
     pub defined: HashSet<String>,
     pub impl_bases: HashMap<String, BTreeSet<String>>,
     pub samename_entries: Vec<SamenameEntry>,
+    pub call_edges: HashSet<(u32, u32)>,
     pub ndocs: usize,
     pub sources: SourceCache,
 }
@@ -346,8 +347,95 @@ impl DatasetBuilder {
     }
 }
 
+fn record_doc_call_edges(
+    doc: &ScipCallDocument,
+    local_units: &[(i32, i32, UnitId)],
+    unit_by_sym: &HashMap<&str, UnitId>,
+    call_edges: &mut HashSet<(u32, u32)>,
+) {
+    let mut order: Vec<usize> = doc
+        .occurrences
+        .iter()
+        .enumerate()
+        .filter(|(_, o)| !o.range.is_empty() && !is_def(o.symbol_roles))
+        .map(|(i, _)| i)
+        .collect();
+    order.sort_by_key(|&i| {
+        let r = &doc.occurrences[i].range;
+        (r[0], r.get(1).copied().unwrap_or(0))
+    });
+
+    let mut stack: Vec<(i32, i32, UnitId)> = Vec::new();
+    let mut ui = 0usize;
+    for i in order {
+        let occ = &doc.occurrences[i];
+        let line = occ.range[0];
+        while ui < local_units.len() && local_units[ui].0 <= line {
+            let u = local_units[ui];
+            while stack.last().is_some_and(|top| top.1 < u.0) {
+                stack.pop();
+            }
+            stack.push(u);
+            ui += 1;
+        }
+        while stack.last().is_some_and(|top| top.1 < line) {
+            stack.pop();
+        }
+        let Some(&(_, _, caller_u)) = stack.last() else {
+            continue;
+        };
+        if let Some(&callee_u) = unit_by_sym.get(occ.symbol.as_str()) {
+            if callee_u != caller_u {
+                call_edges.insert((caller_u.0, callee_u.0));
+            }
+        }
+    }
+}
+
+fn collect_direct_call_edges(
+    index_paths: &[PathBuf],
+    file_ids: &HashMap<String, FileId>,
+    units: &[Unit],
+    n_files: usize,
+) -> Result<HashSet<(u32, u32)>, IndexError> {
+    if units.is_empty() {
+        return Ok(HashSet::new());
+    }
+    let mut unit_by_sym: HashMap<&str, UnitId> = HashMap::with_capacity(units.len());
+    let mut units_by_file: Vec<Vec<(i32, i32, UnitId)>> = vec![Vec::new(); n_files];
+    for (idx, u) in units.iter().enumerate() {
+        let uid = UnitId(idx as u32);
+        unit_by_sym.entry(u.full_sym.as_str()).or_insert(uid);
+        units_by_file[u.file.0 as usize].push((u.start0 as i32, u.end0 as i32, uid));
+    }
+    for local in &mut units_by_file {
+        local.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| b.1.cmp(&a.1)));
+    }
+
+    let mut call_edges = HashSet::new();
+    for idx_path in index_paths {
+        for_each_call_document(
+            idx_path,
+            |rp| {
+                file_ids
+                    .get(rp)
+                    .is_some_and(|fid| !units_by_file[fid.0 as usize].is_empty())
+            },
+            |doc| {
+                if let Some(&fid) = file_ids.get(&doc.relative_path) {
+                    let local_units = &units_by_file[fid.0 as usize];
+                    if !local_units.is_empty() {
+                        record_doc_call_edges(&doc, local_units, &unit_by_sym, &mut call_edges);
+                    }
+                }
+            },
+        )?;
+    }
+    Ok(call_edges)
+}
+
 impl Dataset {
-    /// 单趟流式读取一个或多个 `.scip` / `.json` 索引构建数据集（供 `samename` + `fieldset` + `ast_shape` 共用）。
+    /// 流式读取一个或多个 `.scip` 索引构建数据集（含已分析单元间的直接调用边，供 `samename` + `fieldset` + `ast_shape` 共用）。
     pub fn build(index_paths: &[PathBuf], repo: &Path, cfg: &Config) -> Result<Self, IndexError> {
         let mut b = DatasetBuilder::new();
         for idx_path in index_paths {
@@ -362,6 +450,8 @@ impl Dataset {
                 .then_with(|| b.files[x.file.0 as usize].cmp(&b.files[y.file.0 as usize]))
                 .then_with(|| x.start1.cmp(&y.start1))
         });
+        let call_edges =
+            collect_direct_call_edges(index_paths, &b.file_ids, &b.units, b.files.len())?;
 
         Ok(Self {
             files: b.files,
@@ -375,6 +465,7 @@ impl Dataset {
             defined: b.defined,
             impl_bases: b.impl_bases,
             samename_entries: b.samename_entries,
+            call_edges,
             ndocs: b.ndocs,
             sources: SourceCache::new(repo),
         })
@@ -394,6 +485,7 @@ impl Dataset {
             defined: self.defined.clone(),
             impl_bases: self.impl_bases.clone(),
             samename_entries: self.samename_entries.clone(),
+            call_edges: self.call_edges.clone(),
             ndocs: self.ndocs,
             sources: SourceCache::new(self.sources.repo()),
         }

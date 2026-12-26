@@ -26,15 +26,15 @@ return Math.round(base * (region === "CN"    return Math.round(base * (region ==
 
 For `subtotal=100, region=US`, cart/invoice compute **8** while checkout computes **13**.
 
-### Real-world scale: `oven-sh/bun`
+### Multi-repo `v8` blind benchmarks
 
-Tested on `oven-sh/bun @ f4d77acea` (5,248 `.rs` files, **412 MB** binary `.scip`, 109,223 units): `dv 0.4.2` scanned the full `src/` tree in **2.96 s** (**584 MB** peak memory). Reviewing the top 10 surfaced **6/10 real duplicates** (**2** with observed implementation differences, **0** pure false positives):
+Evaluated `v8` with a 3-family isolated blind panel across **3 real open-source repositories** (static differences observed, not vulnerability claims):
 
-- React Compiler `lower_object_property_key`: `helpers.rs:1166` guards `["__proto__"]`, while `function.rs:365-374` omits that guard and classifies identifier-like strings differently.
-- TLS handshake failure: `ProxyTunnel.rs:180-199` checks `peer_sent_certificate`, while `HTTPContext.rs:1360-1367` calls `handshake_failure(error_no)` directly.
-- Data & helper drift (from top 15): `HTML_TAGS` (151 entries) vs `HTML_TAG` (149 entries), plus duplicated `civil_from_days` across `bun_core` and `s3_signing`.
+- **`oven-sh/bun @ f4d77acea` (Rust, 412 MB `.scip` / 109,223 units)**: Full `src/` scan in **3.97 s** (**570.1 MB** peak RSS, **5.6× faster merge** at `21 ms`); Top-10 **7/10 real duplicates**, **3/10 consensus divergences**, **0 pure FP** (`nDCG@10` **`0.4914 → 0.5573`**).
+- **`honojs/hono @ v5.0.5` (TypeScript, 591 units)**: **0.11 s**; Top-10 **7/10 real duplicates** (**2/10** divergences, **0** pure FP), `nDCG@25` **`0.5545 → 0.6465` (+0.0920)**.
+- **`facebook/react @ v19.3.1` (`babel-plugin-react-compiler`, 1,049 units)**: **0.22 s**; Top-10 **2/10 consensus divergences**, surfacing `isManualMemoization` vs `DropManualMemoization` on imported/aliased hooks.
 
-See [Benchmarks & Limitations](docs/en/benchmarks.md#bun-case-study) for full tables and the copy-pasteable large-workspace recipe.
+See [Benchmarks & Limitations](docs/en/benchmarks.md#bun-case-study) for full tables, source-verified cases, and the copy-pasteable large-workspace recipe.
 
 ## Install
 

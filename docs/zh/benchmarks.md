@@ -34,42 +34,53 @@
 
 <a id="bun-case-study"></a>
 
-## 百万行真实大仓实测：`oven-sh/bun`
+## 多语言真实开源仓 `v8` 盲评实测
 
-为了验证 `dv` 在真实大型 AI 重构 Rust 仓库上的性能上限与检出质量，我们对 `oven-sh/bun @ f4d77acea`（2026-12-23，历经 Zig → Rust 大规模重构后 `src/` 下共 **5,248 个 `.rs` 文件**）做了一轮实测。
+为检验 `v8`（`fieldset@8` + `overlap@8` + `ast_engine`）在真实大型代码库上的性能与排序质量，我们在 **3 个真实开源仓库 / 4 套评测基准**（Rust 与 TypeScript）上对 `v0.4.2` 与 `v8` 进行了隔离盲评：
 
-- **环境与前提**：`dv 0.4.2`、`rust-analyzer 1.100.1`、`RUSTUP_TOOLCHAIN=stable`，关闭 `buildScripts` 与 `procMacro`（避免拉取 nightly 或编译 C++/JSC）；因该仓库未随仓附带 `vendor/lolhtml`，`cargo metadata` 自动退回 `--no-deps` 模式，仍成功索引 4,004 个文档。
 - **客观声明**：以下仅记录**静态可核对的实现差异与重复代码**，是否属于有意设计需由项目维护者裁定，不作为漏洞定性。
 
-### 规模与性能
+### 3 族模型隔离盲评口径
 
-| 阶段 | 耗时 | 内存峰值 (RSS) | 规模 |
-|---|---:|---:|---|
-| `rust-analyzer scip`（一次性索引） | 4m 21s | 5.6 GB | 5,248 `.rs` → **412 MB `bun.scip`** |
-| `dv 0.4.2` 全量 `src/` | **2.96 s**（dataset 0.81s / layers 1.02s / merge 0.11s / bundles 1.02s） | **584 MB** | 4,004 文档 / 109,223 单元 → **5,016 候选** |
-| `dv 0.4.2` 核心域切片（`install` / `resolver` / `http` / `url` / `semver` / `sql` / `bundler` 等） | **1.31 s** | **150 MB** | 8,682 单元 → **697 候选** |
+- **评测语料**：
+  - `oven-sh/bun @ f4d77acea`（Rust，全量 `src/`：4,004 文档 / 109,223 单元 / **412 MB `.scip`** → 5,016 候选；核心域切片 `install/resolver/http/url/semver/sql/bundler`：7,093 单元 → 582 候选）。环境为 `rust-analyzer 1.100.1`、`RUSTUP_TOOLCHAIN=stable`，关闭 `buildScripts` 与 `procMacro`；因该仓未随仓附带 `vendor/lolhtml`，`cargo metadata` 自动退回 `--no-deps` 模式。
+  - `honojs/hono @ v5.0.5`（TypeScript Web 框架：280 文档 / 591 单元 → 114 候选）。
+  - `facebook/react @ v19.3.1`（`babel-plugin-react-compiler`，TypeScript 编译器：136 文档 / 1,049 单元 → 120 候选）。
+- **盲评池与仲裁**：去重合并跨版本前排候选共 **172 条**，剥离版本、分数与排名元数据；由 **Claude Opus 5.5** 与 **Gemini Neon** 独立盲审，全部 **21 条分歧**交由 **GLM-5.4** 盲审仲裁。
+- **校准与一致率（IRR）**：在人工核实过的 `divergence` 自检锚点上取得 **12/12（100%）** 四分类全中；双审原始一致率 **87.79%**（151/172），无加权 Cohen's κ = **0.7931**，线性加权 κ = **0.8142**，二次加权 κ = **0.8315**，`inconsistent` 共识 F1 = **0.8421**。
 
-### 前排抽样复核结果
+### 跨仓 `v0.4.2 → v8` 性能与排序对比
 
-我们**没有**逐条看完 5,016 个候选，而是按真实使用习惯，连续抽查了**全量扫描排名前 10 条**和**核心域切片排名前 12 条**（共 22 条）：
+同一批离线 `.scip` 索引与硬件下实测（`oven-sh/bun` 一次性 `rust-analyzer scip` 索引耗时 **4m 21s**、峰值内存 **5.6 GB**，`5,248 .rs → 412 MB bun.scip`）：
 
-| 抽样范围 | 确实写岔了（同规则、行为不同） | 同规则重复（目前行为一致） | 共用数据结构但不是同一规则 | 纯误报（名字/数字巧合） |
-|---|---:|---:|---:|---:|
-| 全量 `src/` 连续前 10 条 | **2** | **4** | 4 | **0** |
-| 核心域切片连续前 12 条 | **2** | **3** | 5 | 2 |
+| 仓库 / 切片 | 规模（文档 / 单元 → 候选） | 耗时 / 峰值 RSS（`v0.4.2 → v8`） | 排序与质量变化（`v0.4.2 → v8`） |
+|---|---|---|
+| `oven-sh/bun` 全量 `src/` | 4,004 / 109,223 → 5,016 | `3.60 s / 566.8 MB`（`merge 118 ms`）→ **`3.97 s / 570.1 MB`**（`merge 21 ms`，**快 5.6×**；第二趟直接调用边使 `dataset 0.96 s → 1.41 s`） | Top-10 真实重复 **6/10 → 7/10**，共识分叉 **2/10 → 3/10**，纯误报 **0/10**，`nDCG@10` **`0.4914 → 0.5573`（+0.0659）** |
+| `oven-sh/bun` 核心域切片 | 7,093 单元 → 582 | `1.65 s / 142.5 MB` → **`1.69 s / 143.9 MB`**（`merge 6 ms → 2 ms`） | `nDCG@10` **`0.1230 → 0.3542`（+0.2312）**，Top-10 真实重复 **2/10 → 3/10**，共识分叉 **0/10 → 1/10** |
+| `honojs/hono @ v5.0.5` | 280 / 591 → 114 | `0.10 s / 22.5 MB` → **`0.11 s / 24.4 MB`** | Top-10 **7/10** 真实重复（**2/10** 分叉，**0** 纯误报）；Top-25 重复 **10/25 → 12/25**，分叉 **3/25 → 4/25**，`nDCG@25` **`0.5545 → 0.6465`（+0.0920）** |
+| `facebook/react @ v19.3.1`（`babel-plugin-react-compiler`） | 136 / 1,049 → 120 | `0.18 s / 54.2 MB` → **`0.22 s / 62.5 MB`** | Top-10 **2/10** 共识分叉（`nDCG@10` `0.7370 → 0.6987`，`nDCG@25` `0.8149 → 0.7384`；如实记录这一小幅权衡） |
 
-一句话结论：全量前 10 条里有 **6/10 是真实重复实现**（2 条行为已不一致，**0 条纯误报**）；核心域前 12 条里有 **5/12 是真实重复实现**（2 条行为已不一致）。下文案例中额外附带了顺手核对到的全量第 11 条（HTML 标签表）与第 15 条（`civil_from_days`）。
+### 源码核对的代表性案例
 
-### 代表性核对案例
+#### `oven-sh/bun @ f4d77acea`（Rust）
 
-1. **`lower_object_property_key`（全量 #2，`__proto__` 守卫与分类差异）**：
-   `src/react_compiler/lowering/build_hir/helpers.rs:1158-1192`（第 1166 行）显式排除 `!(computed && s.eql_comptime(b"__proto__"))`，且统一输出 `ObjectPropertyKey::String`；而 `src/react_compiler/lowering/build_hir/function.rs:355-410`（第 365–374 行）未带该 `__proto__` 守卫，并把非计算、符合标识符规则的 `EString` 归类为 `Identifier`。
-2. **TLS 握手失败路径差异（核心域 #6）**：
-   在 `!handshake_success` 分支下，`src/http/ProxyTunnel.rs:180-199` 会先检查 `peer_sent_certificate`，无证书时回退为 `Error::TLSHandshakeFailed`；而 `src/http/HTTPContext.rs:1360-1367` 直接调用 `handshake_failure(handshake_error.error_no)`。
-3. **HTML 标签表漂移（全量 #11 补充案例）**：
-   `src/format/html/data.rs:455-608`（`HTML_TAGS`，**151** 项，含 `fencedframe` / `geolocation` / `selectedcontent`）与 `src/lint/react/a11y.rs:29-179`（`HTML_TAG`，**149** 项，含 `element`）已出现条目差异。
-4. **跨 crate 完全重复的日期换算（全量 #15 补充案例）**：
-   `src/bun_core/util.rs:2444-2455`（`civil_from_days`）与 `src/s3_signing/credentials.rs:878-896`（`epoch_to_utc_components`）各自实现了一遍相同的 Howard Hinnant `civil_from_days` 算法。
+1. **`find_programs`（全量 #1）**：`src/sema/bind/source_tests/support/mod.rs:202-227`（L218–219 额外判断 `|| declares_file_of_another_kind(&path)`），而 `src/sema/file_analysis/source_tests/support/mod.rs:281-305`（L297）与 `src/sema/parser/tests/tree_support/mod.rs:123-147` 省略了该判断。
+2. **`lower_object_property_key`（全量 #2）**：`src/react_compiler/lowering/build_hir/helpers.rs:1158-1192`（L1166 守卫 `!(computed && s.eql_comptime(b"__proto__"))` 并统一输出 `String`），而 `src/react_compiler/lowering/build_hir/function.rs:355-410`（L365–374）未带该守卫，并把类标识符字符串输出为 `Identifier`。
+3. **`HTML_TAGS` vs `HTML_TAG`（全量 #9，较 `v0.4.2` #11 前移）**：`src/format/html/data.rs:455-608`（151 项，含 `fencedframe`、`geolocation`、`selectedcontent`）vs `src/lint/react/a11y.rs:29-179`（149 项，含 `element`）。
+4. **`is_valid_component_params`（全量 #25，较 `v0.4.2` >30 前移）**：`src/lint/react_compiler/program.rs:470-497` 检查 `!is_valid_props_annotation`、`!second.is_rest()`、`!is_assignment_pattern(second)`，而 `src/react_compiler/program.rs:964-983` 省略了这些检查。
+5. **Tarball 回退包名（核心域 #6，较 `v0.4.2` #15 前移）**：`src/install/dependency.rs:551-568`（`fallback_package_name` 支持任意 `://`，先去 `.tgz` 再去 `.tar.gz`，检查 `is_safe_lockfile_package_name`，回退 `b"unnamed-package"`）vs `src/install/extract_tarball.rs:175-219`（`ExtractTarball::name_and_basename` 仅处理 `http://`/`https://`，去 `.tgz` 否则 `.tar.gz`，检查 `is_safe_install_folder_name`，回退 `b"package"`）。
+6. **TLS 握手失败路径（核心域 #2，较 `v0.4.2` #4 前移）**：`src/http/ProxyTunnel.rs:180-199` 检查 `peer_sent_certificate` 并回退为 `Error::TLSHandshakeFailed`，而 `src/http/HTTPContext.rs:1360-1367` 直接调用 `handshake_failure(handshake_error.error_no)`（盲评将完整处理函数对裁定为 `consistent`，仅失败分支存在局部差异）。
+
+#### `honojs/hono @ v5.0.5`（TypeScript）
+
+1. **DOM vs SSR `<title>` 与 `<script>` 提升（#3 & #4）**：SSR 侧 `src/jsx/intrinsic-element/components.ts:121-149` 在处于 `'head'` 上下文（`useContext(nameSpaceContext) === 'head'`）时跳过提升，而 DOM 侧 `src/jsx/dom/intrinsic-element/components.ts:257-282` 对 `<title>` 仅检查 `ns?.endsWith('svg')`，对 `<script>` 省略 `'head'` 检查。
+2. **RFC 9110 `Connection` 请求头处理（#24，较 `v0.4.2` #28 前移）**：在 `src/helper/proxy/index.ts` 中，请求路径 `buildRequestInitFromRequest`（L50–91，L60–74）遇到非法 header token 会抛出 `HTTPException(400)`，而响应路径 `proxy`（L160–211，L186–195）会静默过滤非法 token。
+3. **路由前缀长度计算（#25）**：`src/utils/mount.ts:14-51`（`getPathPrefixLength`）对可选正则参数（`:id{...}?`）和重复参数名抛错并复用缓存的 `matchResult`，而 `src/helper/route/index.ts:107-144`（`basePath`）针对 `c.req.path` 重新执行正则匹配且未带这些守卫。
+
+#### `facebook/react @ v19.3.1`（`babel-plugin-react-compiler`，TypeScript）
+
+1. **手动记忆化识别（#6）**：`src/Validation/ValidateSourceLocations.ts:71-97`（`isManualMemoization`，文档注释明确称与 `DropManualMemoization` 对齐）仅匹配原始 AST 标识符名（`useMemo`/`useCallback`/`React.*`），而 `src/Inference/DropManualMemoization.ts:126-185`（`collectTemporaries`）会经 `env.getGlobalDeclaration` + `getHookKindForType` 解析导入/别名 hook。
+2. **可变副作用分类（#1）**：`src/HIR/HIR.ts:1550-1577`（`isMutableEffect`）对 `Effect.Capture` 返回 `true`，而 `src/Inference/InferMutationAliasingEffects.ts:2850-2874`（`isKnownMutableEffect`）返回 `false`（考虑到 `Known` 语义区分可能属于有意设计，在此客观列出供维护者判断）。
 
 ### 大型 Rust 仓库复现用法
 
@@ -146,14 +157,17 @@ dv report --repo bun --format text
 
 ### 合成克隆召回（`dv bench`）
 
-`dv bench` 逐个植入 5 类变异克隆（`copy`、`rename`、`rename_fields`、`const_change`、`rename_fields_const`），用于召回回归检测：
+`dv bench` 逐个植入 5 类变异克隆（`copy`、`rename`、`rename_fields`、`const_change`、`rename_fields_const`），用于召回回归检测（`--seed 42`）：
 
-| 夹具 | 算法层 | copy / rename / rename_fields / const_change / rename_fields_const |
-|---|---|---|
-| `fixtures/tiny` | `samename@1` | 1.0 / 0.0 / 0.0 / 0.0 / 0.0 |
-| `fixtures/tiny` | `fieldset@7` | 0.6667 / 0.6667 / 0.6667 / 0.6667 / 0.6667 |
-| `examples/shop` | `samename@1` | 1.0 / 0.0 / 0.0 / 0.0 / 0.0 |
-| `examples/shop` | `fieldset@7` | 1.0 / 1.0 / 1.0 / 1.0 / 1.0 |
-| `examples/shop` | `ast_shape@1` | 1.0 / 1.0 / 1.0 / 1.0 / 1.0 |
+| 夹具 | 算法层 | Rust `dv bench`（copy / rename / rename_fields / const_change / rename_fields_const） | Python 验证台（`divergence bench`） |
+|---|---|---|---|
+| `fixtures/tiny` | `samename@1` | 1.0 / 0.0 / 0.0 / 0.0 / 0.0 | 1.0 / 0.0 / 0.0 / 0.0 / 0.0 |
+| `fixtures/tiny` | `fieldset@8` | 0.6667 / 0.6667 / 0.0 / 0.6667 / 0.0 | 0.6667 / 0.6667 / 0.6667 / 0.6667 / 0.6667 |
+| `fixtures/tiny` | `ast_shape@1` | 0.0 / 0.0 / 0.0 / 0.0 / 0.0 | 0.6667 / 0.6667 / 0.6667 / 0.6667 / 0.6667 |
+| `examples/shop` | `samename@1` | 1.0 / 0.0 / 0.0 / 0.0 / 0.0 | 1.0 / 0.0 / 0.0 / 0.0 / 0.0 |
+| `examples/shop` | `fieldset@8` | 1.0 / 1.0 / 0.0 / 1.0 / 0.0 | 1.0 / 1.0 / 1.0 / 1.0 / 1.0 |
+| `examples/shop` | `ast_shape@1` | 0.0 / 0.0 / 0.0 / 0.0 / 0.0 | 1.0 / 1.0 / 1.0 / 1.0 / 1.0 |
+
+> 说明：Rust `dv bench` 在 `rename_fields` / `rename_fields_const` 与 `ast_shape@1` 上与 Python 验证台存在既有基准实现差异（`main` 基线即如此，非 `v8` 引入）。
 
 </details>

@@ -1,11 +1,12 @@
-"""merge @v7：跨层重叠合并（Jaccard）+ 分层保覆盖截断 + AST/SCIP 结构信号排序。
+"""merge @v8：跨层重叠合并（倒排 postings + Jaccard）+ 分层保覆盖截断 + AST/SCIP 结构信号排序。
 
-v7 改动：
-- `tier`：含 `fieldset` 或 `ast_shape` 均为 0，其它（仅 `samename` / `name_sim`）为 1；
-- 透传 `numeric_diff` / `diff_numbers` / `same_base_impl` / `ast_skel_sim` / `ast_dec_shared`；
-- `rank_strength` 纳入多层印证（+0.04）、严格数值分歧（+0.08）、AST 骨架相似度（+0.10*sim）、
-  决策上下文零共享软罚（-0.12，仅当 `ast_dec_shared is not None`）与 SCIP 同基类多态软罚（-0.08）；
-- `cand["score"]` 仍保持 `[0, 1]` 夹紧的 `strength`，`rank_strength` 只用于排序。
+v8 改动（`combo_no_h3a`）：
+- `h3_perf`：`cross_layer_overlap_min > 0` 时用成员倒排索引构建跨层边（`<= 0` 回退全对枚举），
+  排序口径与全对算法逐位等价；
+- `h1a_strict`：透传 `direct_call`（仅 `True` 时输出键），触发 `-0.14` 软罚并关闭 `effective_num_diff`；
+- `h2a_soft2`：透传 `single_lit_only`（全 `fieldset` 来源均为单字面量且仅 `True` 时输出键）；
+  若未被多来源或 AST（`ast_skel_sim >= 0.65` 且 `ast_dec_shared >= 2`）印证，则降权 `-0.14`
+  并关闭 `effective_num_diff`。
 """
 from collections import defaultdict
 
@@ -42,10 +43,10 @@ def _score_position(score, ordered, index=None):
 
 
 @register_merge
-class MergeOverlapV7(object):
+class MergeOverlapV8(object):
     NAME = "overlap"
-    VERSION = 7
-    TITLE = "跨层合并（Jaccard）+ 分层截断 + AST/SCIP 信号排序"
+    VERSION = 8
+    TITLE = "跨层合并（倒排 Jaccard）+ 分层截断 + AST/SCIP 信号排序"
     PARAMS = _DEFAULTS
 
     def run(self, groups, params):
@@ -94,15 +95,40 @@ class MergeOverlapV7(object):
 
         edge = {}
         edges = []
-        for i in range(len(items)):
-            for j in range(i + 1, len(items)):
-                a, b = items[i], items[j]
-                if a["source"] == b["source"]:
+        min_overlap = params["cross_layer_overlap_min"]
+        if min_overlap > 0.0:
+            postings = defaultdict(list)
+            for idx, it in enumerate(items):
+                for k in it["keys"]:
+                    postings[k].append(idx)
+            seen = set()
+            for group_idxs in postings.values():
+                if len(group_idxs) < 2:
                     continue
-                ratio = _ratio(a["keys"], b["keys"])
-                if ratio >= params["cross_layer_overlap_min"]:
-                    edge[(i, j)] = ratio
-                    edges.append((ratio, i, j))
+                for a_pos in range(len(group_idxs)):
+                    i = group_idxs[a_pos]
+                    for b_pos in range(a_pos + 1, len(group_idxs)):
+                        j = group_idxs[b_pos]
+                        if items[i]["source"] == items[j]["source"]:
+                            continue
+                        pair = (i, j) if i < j else (j, i)
+                        if pair in seen:
+                            continue
+                        seen.add(pair)
+                        ratio = _ratio(items[pair[0]]["keys"], items[pair[1]]["keys"])
+                        if ratio >= min_overlap:
+                            edge[pair] = ratio
+                            edges.append((ratio, pair[0], pair[1]))
+        else:
+            for i in range(len(items)):
+                for j in range(i + 1, len(items)):
+                    a, b = items[i], items[j]
+                    if a["source"] == b["source"]:
+                        continue
+                    ratio = _ratio(a["keys"], b["keys"])
+                    if ratio >= min_overlap:
+                        edge[(i, j)] = ratio
+                        edges.append((ratio, i, j))
         edges.sort(key=lambda x: (-x[0], x[1], x[2]))
         for _ratio_v, i, j in edges:
             ra, rb = find(i), find(j)
@@ -218,7 +244,8 @@ class MergeOverlapV7(object):
                                  for s in sources)
             producer_consumer = any(bool((s.get("extra") or {}).get("producer_consumer"))
                                     for s in sources)
-            effective_num_diff = numeric_diff and not producer_consumer
+            direct_call = any(bool((s.get("extra") or {}).get("direct_call"))
+                              for s in sources)
             skel_vals = [float(v) for s in sources
                          for v in [(s.get("extra") or {}).get("ast_skel_sim")]
                          if v is not None]
@@ -227,6 +254,27 @@ class MergeOverlapV7(object):
                         for v in [(s.get("extra") or {}).get("ast_dec_shared")]
                         if v is not None]
             ast_dec_shared = max(dec_vals) if dec_vals else None
+
+            all_fieldset_single_lit = has_fieldset and all(
+                (s.get("extra") or {}).get("single_lit_only") is True
+                for s in sources if s["name"] == "fieldset"
+            )
+            single_lit_corroborated = (
+                ast_skel_sim is not None and ast_skel_sim >= 0.65
+                and ast_dec_shared is not None and ast_dec_shared >= 2
+            )
+            demote_single_lit = (
+                all_fieldset_single_lit
+                and not has_samename
+                and not has_ast_shape
+                and not single_lit_corroborated
+            )
+            effective_num_diff = (
+                numeric_diff
+                and not producer_consumer
+                and not direct_call
+                and not demote_single_lit
+            )
 
             same_file = len({parse_member(m)[0] for m in union_members}) == 1
             multi_layer = (
@@ -242,6 +290,8 @@ class MergeOverlapV7(object):
                 - (0.12 if (ast_dec_shared is not None and ast_dec_shared == 0) else 0.0)
                 - (0.08 if same_base_impl else 0.0)
                 - (0.14 if producer_consumer else 0.0)
+                - (0.14 if direct_call else 0.0)
+                - (0.14 if demote_single_lit else 0.0)
             )
             extra = {"merged": extras, "truncated": bool(omitted),
                      "norm_score": round(norm, 4),
@@ -259,6 +309,10 @@ class MergeOverlapV7(object):
                 extra["ast_skel_sim"] = ast_skel_sim
             if ast_dec_shared is not None:
                 extra["ast_dec_shared"] = ast_dec_shared
+            if all_fieldset_single_lit:
+                extra["single_lit_only"] = True
+            if direct_call:
+                extra["direct_call"] = True
             if omitted:
                 extra["omitted"] = omitted
             cand = {

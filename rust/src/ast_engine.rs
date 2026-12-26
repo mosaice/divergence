@@ -122,7 +122,7 @@ fn unquote(s: &str) -> &str {
     s
 }
 
-fn str_literal(node: Node<'_>, data: &[u8]) -> Option<String> {
+fn str_literal(node: Node<'_>, data: &[u8], allow_rust_byte_str: bool) -> Option<String> {
     let ir = ast_ir();
     if !ir.ts_str_nodes.contains(node.kind()) {
         return None;
@@ -146,13 +146,17 @@ fn str_literal(node: Node<'_>, data: &[u8]) -> Option<String> {
     }
     let mut i = 0usize;
     let bytes = raw.as_bytes();
+    let is_rust_str = node.kind() == "string_literal";
     while i < bytes.len()
         && matches!(
             bytes[i],
             b'r' | b'R' | b'u' | b'U' | b'f' | b'F' | b'b' | b'B'
         )
     {
-        if matches!(bytes[i], b'f' | b'F' | b'b' | b'B') {
+        if matches!(bytes[i], b'f' | b'F') {
+            return None;
+        }
+        if matches!(bytes[i], b'b' | b'B') && !(allow_rust_byte_str && is_rust_str) {
             return None;
         }
         i += 1;
@@ -241,7 +245,43 @@ fn collect_decision(expr: Node<'_>, data: &[u8], feat: &mut AstFeat) {
                 feat.dec_nums.insert(norm.to_bits());
             }
         } else if ir.ts_str_nodes.contains(kind) {
-            if let Some(val) = str_literal(cur, data) {
+            if let Some(val) = str_literal(cur, data, true) {
+                if val.trim().chars().count() >= 2 {
+                    feat.dec_strs.insert(val);
+                }
+            }
+        }
+        let mut cursor = cur.walk();
+        let children: Vec<Node<'_>> = cur.children(&mut cursor).collect();
+        for ch in children.into_iter().rev() {
+            stack.push(ch);
+        }
+    }
+}
+
+fn collect_decision_literals(
+    root: Node<'_>,
+    skip_id: Option<usize>,
+    data: &[u8],
+    feat: &mut AstFeat,
+) {
+    let ir = ast_ir();
+    let mut stack = vec![root];
+    while let Some(cur) = stack.pop() {
+        if skip_id == Some(cur.id()) {
+            continue;
+        }
+        let kind = cur.kind();
+        if cur.id() != root.id() && ir.ts_func_nodes.contains(kind) {
+            continue;
+        }
+        if ir.ts_num_nodes.contains(kind) {
+            if let Some(num) = parse_number_f64(node_text(cur, data)) {
+                let norm = if num == 0.0 { 0.0 } else { num };
+                feat.dec_nums.insert(norm.to_bits());
+            }
+        } else if ir.ts_str_nodes.contains(kind) {
+            if let Some(val) = str_literal(cur, data, true) {
                 if val.trim().chars().count() >= 2 {
                     feat.dec_strs.insert(val);
                 }
@@ -319,6 +359,66 @@ fn record_key_by_role(cur_id: usize, key: String, ids: &KeyTrackIds, feat: &mut 
     }
 }
 
+fn record_destructuring_keys(cur: Node<'_>, data: &[u8], feat: &mut AstFeat) {
+    let ir = ast_ir();
+    match cur.kind() {
+        "struct_pattern" => {
+            let mut c = cur.walk();
+            for ch in cur.children(&mut c) {
+                if ch.kind() == "field_pattern" {
+                    if let Some(name_node) = ch.child_by_field_name("name") {
+                        if let Some(k) = clean_key(node_text(name_node, data)) {
+                            feat.read_keys.insert(k);
+                        }
+                    }
+                }
+            }
+        }
+        "object_pattern" => {
+            let mut c = cur.walk();
+            for ch in cur.children(&mut c) {
+                match ch.kind() {
+                    "shorthand_property_identifier_pattern" => {
+                        if let Some(k) = clean_key(node_text(ch, data)) {
+                            feat.read_keys.insert(k);
+                        }
+                    }
+                    "object_assignment_pattern" => {
+                        if let Some(left) = ch.child_by_field_name("left") {
+                            if left.kind() == "shorthand_property_identifier_pattern" {
+                                if let Some(k) = clean_key(node_text(left, data)) {
+                                    feat.read_keys.insert(k);
+                                }
+                            }
+                        }
+                    }
+                    "pair_pattern" => {
+                        if let Some(kn) = ch.child_by_field_name("key") {
+                            let maybe_key = if ir.ts_str_nodes.contains(kn.kind()) {
+                                str_literal(kn, data, false).and_then(|s| clean_key(&s))
+                            } else if matches!(
+                                kn.kind(),
+                                "property_identifier"
+                                    | "private_property_identifier"
+                                    | "identifier"
+                            ) {
+                                clean_key(node_text(kn, data))
+                            } else {
+                                None
+                            };
+                            if let Some(k) = maybe_key {
+                                feat.read_keys.insert(k);
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
 fn record_container_keys(cur: Node<'_>, data: &[u8], ids: &KeyTrackIds, feat: &mut AstFeat) {
     let ir = ast_ir();
     match cur.kind() {
@@ -333,7 +433,7 @@ fn record_container_keys(cur: Node<'_>, data: &[u8], ids: &KeyTrackIds, feat: &m
                 });
             if let Some(kn) = key_node {
                 let maybe_key = if ir.ts_str_nodes.contains(kn.kind()) {
-                    str_literal(kn, data).and_then(|s| clean_key(&s))
+                    str_literal(kn, data, false).and_then(|s| clean_key(&s))
                 } else if matches!(
                     kn.kind(),
                     "property_identifier" | "field_identifier" | "identifier"
@@ -357,7 +457,7 @@ fn record_container_keys(cur: Node<'_>, data: &[u8], ids: &KeyTrackIds, feat: &m
                 .child_by_field_name("subscript")
                 .or_else(|| cur.child_by_field_name("index"));
             if let Some(kn) = idx {
-                if let Some(k) = str_literal(kn, data).and_then(|s| clean_key(&s)) {
+                if let Some(k) = str_literal(kn, data, false).and_then(|s| clean_key(&s)) {
                     record_key_by_role(cur.id(), k, ids, feat);
                 }
             }
@@ -372,6 +472,9 @@ fn record_container_keys(cur: Node<'_>, data: &[u8], ids: &KeyTrackIds, feat: &m
                     record_key_by_role(cur.id(), k, ids, feat);
                 }
             }
+        }
+        "struct_pattern" | "object_pattern" => {
+            record_destructuring_keys(cur, data, feat);
         }
         _ => {}
     }
@@ -405,7 +508,7 @@ fn record_call_metrics(
         "attribute" | "member_expression" | "field_expression"
     ) {
         if let Some(&first) = named_args.first() {
-            if let Some(k) = str_literal(first, data).and_then(|s| clean_key(&s)) {
+            if let Some(k) = str_literal(first, data, false).and_then(|s| clean_key(&s)) {
                 if matches!(ft, "get" | "pop" | "remove" | "contains_key") {
                     feat.read_keys.insert(k);
                 } else if matches!(ft, "setdefault" | "insert" | "entry") {
@@ -441,6 +544,15 @@ fn record_op_and_branch(cur: Node<'_>, data: &[u8], ids: &mut KeyTrackIds, feat:
         return;
     }
     match kind {
+        "match_arm" => {
+            if let Some(pat) = cur.child_by_field_name("pattern") {
+                let cond_id = pat.child_by_field_name("condition").map(|cond| {
+                    collect_decision(cond, data, feat);
+                    cond.id()
+                });
+                collect_decision_literals(pat, cond_id, data, feat);
+            }
+        }
         "comparison_operator" | "boolean_operator" => {
             feat.compares += 1;
             collect_decision(cur, data, feat);
@@ -455,7 +567,8 @@ fn record_op_and_branch(cur: Node<'_>, data: &[u8], ids: &mut KeyTrackIds, feat:
                         .children(&mut fc)
                         .find(|c| c.is_named() && !is_comment(c.kind()));
                     if let Some(first) = first {
-                        if let Some(k) = str_literal(first, data).and_then(|s| clean_key(&s)) {
+                        if let Some(k) = str_literal(first, data, false).and_then(|s| clean_key(&s))
+                        {
                             feat.read_keys.insert(k);
                         }
                     }
@@ -472,7 +585,7 @@ fn record_op_and_branch(cur: Node<'_>, data: &[u8], ids: &mut KeyTrackIds, feat:
                 collect_decision(cur, data, feat);
             } else if op == "in" {
                 if let Some(lhs) = cur.child_by_field_name("left") {
-                    if let Some(k) = str_literal(lhs, data).and_then(|s| clean_key(&s)) {
+                    if let Some(k) = str_literal(lhs, data, false).and_then(|s| clean_key(&s)) {
                         feat.read_keys.insert(k);
                     }
                 }

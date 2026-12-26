@@ -46,6 +46,8 @@ EXTRA_SIGNAL_KEYS = (
     "producer_consumer",
     "has_literals",
     "literal_diff",
+    "direct_call",
+    "single_lit_only",
 )
 BOOL_SIGNAL_KEYS = (
     "numeric_diff",
@@ -53,6 +55,8 @@ BOOL_SIGNAL_KEYS = (
     "producer_consumer",
     "has_literals",
     "literal_diff",
+    "direct_call",
+    "single_lit_only",
 )
 
 
@@ -263,6 +267,7 @@ def _run_cell(
     fixture_rel: str,
     layers: str,
     tmp_root: Path,
+    required_true_signals: tuple[str, ...] = (),
 ) -> dict[str, Any]:
     fixture_src = PARITY_ROOT / fixture_rel
     if not fixture_src.is_dir():
@@ -346,7 +351,12 @@ def _run_cell(
         return {"fixture": fixture_rel, "layers": layers, "ok": False, "diffs": [str(exc)]}
 
     diffs = _compare_candidates(rust_cands, py_cands)
-    return {
+    if required_true_signals:
+        for engine, cands in (("rust", rust_cands), ("python", py_cands)):
+            for sig in required_true_signals:
+                if not any((c.get("extra") or {}).get(sig) is True for c in cands):
+                    diffs.append(f"{engine}: missing positive extra.{sig}=true candidate")
+    result: dict[str, Any] = {
         "fixture": fixture_rel,
         "layers": layers,
         "ok": not diffs,
@@ -354,6 +364,139 @@ def _run_cell(
         "python_count": len(py_cands),
         "diffs": diffs,
     }
+    if required_true_signals and not diffs:
+        result["signals"] = ",".join(f"{s}=true" for s in required_true_signals)
+    return result
+
+
+def _write_scip_via_workbench(python_exe: Path, out_path: Path, docs: list[dict[str, Any]]) -> None:
+    wb_src = str(PARITY_ROOT / "workbench" / "src")
+    code = (
+        "import json, sys; from pathlib import Path; "
+        "sys.path.insert(0, sys.argv[2]); "
+        "from divergence.indexfile import encode_scip_index; "
+        "Path(sys.argv[1]).write_bytes(encode_scip_index(json.loads(sys.stdin.read())))"
+    )
+    proc = subprocess.run(
+        [str(python_exe), "-c", code, str(out_path), wb_src],
+        input=json.dumps(docs),
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    if proc.returncode != 0:
+        raise RuntimeError(f"encode_scip_index failed: {(proc.stderr or proc.stdout).strip()}")
+
+
+def _run_v8_signal_cell(
+    rust_bin: Path,
+    python_exe: Path,
+    tmp_root: Path,
+) -> dict[str, Any]:
+    """Synthetic binary .scip cell verifying positive direct_call=true & single_lit_only=true parity."""
+    label = "synthetic/v8-signals"
+    layers = "samename,fieldset"
+    ws = tmp_root / "v8_signals_src"
+    ws.mkdir(parents=True, exist_ok=True)
+    files = {
+        "src/model.py": (
+            "class Order:\n"
+            "    subtotal: int = 0\n"
+            "    tax_rate: float = 0.0\n"
+        ),
+        "src/caller.py": (
+            "def run_caller(order):\n"
+            "    if order.subtotal > 10:\n"
+            "        return run_callee(order) + order.tax_rate\n"
+            "    return order.subtotal\n"
+        ),
+        "src/callee.py": (
+            "def run_callee(order):\n"
+            "    if order.subtotal > 10:\n"
+            "        return order.subtotal * order.tax_rate\n"
+            "    return 0\n"
+        ),
+        "src/lit_a.py": (
+            "def promo_a(k):\n"
+            "    if k == \"voucher_campaign_v8\":\n"
+            "        return 11\n"
+            "    return 0\n"
+        ),
+        "src/lit_b.py": (
+            "def promo_b(k):\n"
+            "    if k == \"voucher_campaign_v8\":\n"
+            "        return 22\n"
+            "    return 0\n"
+        ),
+    }
+    for rel, content in files.items():
+        dest = ws / rel
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(content.encode())
+
+    sym_caller = "scip-python python pkg 1 src/caller/run_caller()."
+    sym_callee = "scip-python python pkg 1 src/callee/run_callee()."
+    sym_sub = "scip-python python pkg 1 model/Order#subtotal."
+    sym_tax = "scip-python python pkg 1 model/Order#tax_rate."
+    sym_la = "scip-python python pkg 1 src/lit_a/promo_a()."
+    sym_lb = "scip-python python pkg 1 src/lit_b/promo_b()."
+    docs = [
+        {
+            "relative_path": "src/model.py",
+            "language": "python",
+            "occurrences": [
+                {"range": [1, 4, 12], "symbol": sym_sub, "symbol_roles": 1},
+                {"range": [2, 4, 12], "symbol": sym_tax, "symbol_roles": 1},
+            ],
+        },
+        {
+            "relative_path": "src/caller.py",
+            "language": "python",
+            "occurrences": [
+                {"range": [0, 4, 14], "symbol": sym_caller, "symbol_roles": 1, "enclosing_range": [0, 0, 3, 25]},
+                {"range": [1, 13, 21], "symbol": sym_sub},
+                {"range": [2, 15, 25], "symbol": sym_callee},
+                {"range": [2, 40, 48], "symbol": sym_tax},
+                {"range": [3, 17, 25], "symbol": sym_sub},
+            ],
+        },
+        {
+            "relative_path": "src/callee.py",
+            "language": "python",
+            "occurrences": [
+                {"range": [0, 4, 14], "symbol": sym_callee, "symbol_roles": 1, "enclosing_range": [0, 0, 3, 12]},
+                {"range": [1, 13, 21], "symbol": sym_sub},
+                {"range": [2, 21, 29], "symbol": sym_sub},
+                {"range": [2, 38, 46], "symbol": sym_tax},
+            ],
+        },
+        {
+            "relative_path": "src/lit_a.py",
+            "language": "python",
+            "occurrences": [
+                {"range": [0, 4, 11], "symbol": sym_la, "symbol_roles": 1, "enclosing_range": [0, 0, 3, 12]},
+            ],
+        },
+        {
+            "relative_path": "src/lit_b.py",
+            "language": "python",
+            "occurrences": [
+                {"range": [0, 4, 11], "symbol": sym_lb, "symbol_roles": 1, "enclosing_range": [0, 0, 3, 12]},
+            ],
+        },
+    ]
+    _write_scip_via_workbench(python_exe, ws / "index.scip", docs)
+
+    cell = _run_cell(
+        rust_bin,
+        python_exe,
+        str(ws),
+        layers,
+        tmp_root,
+        required_true_signals=("direct_call", "single_lit_only"),
+    )
+    cell["fixture"] = label
+    return cell
 
 
 def _parse_args(argv: list[str] | None) -> argparse.Namespace:
@@ -382,6 +525,7 @@ def main(argv: list[str] | None = None) -> int:
         for fixture in FIXTURES:
             for layers in LAYER_PRESETS:
                 cells.append(_run_cell(rust_bin, python_exe, fixture, layers, tmp_root))
+        cells.append(_run_v8_signal_cell(rust_bin, python_exe, tmp_root))
 
     passed = sum(1 for c in cells if c["ok"])
     failed = len(cells) - passed
@@ -407,6 +551,8 @@ def main(argv: list[str] | None = None) -> int:
             counts = ""
             if "rust_count" in cell:
                 counts = f" [rust={cell['rust_count']}, py={cell['python_count']}]"
+            if cell.get("signals"):
+                counts += f" [{cell['signals']}]"
             print(f"  [{status}] {cell['fixture']} ({cell['layers']}){counts}")
             for diff in cell["diffs"]:
                 print(f"      - {diff}")

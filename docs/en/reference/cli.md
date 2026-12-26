@@ -108,9 +108,9 @@ Print the active config file path, fingerprint, algorithms, `index.include`/`exc
 ```console
 $ dv config show
 config: (default)
-fingerprint: 108952a3d89d
-layers: samename@1 (ed6208bbfd87), fieldset@7 (015bed1bd34c)
-merge: overlap@7 (d98e5ca73a60)
+fingerprint: 1ab2ef1543e1
+layers: samename@1 (1d07ec402b1f), fieldset@8 (18eb602d3073)
+merge: overlap@8 (13f69faeb26c)
 adapter.name: auto (node_heap_mb=8192 toolchain=- path=-)
 index.profile: auto
 index.include: []
@@ -126,10 +126,10 @@ List registered layer and merge algorithms with their versions and implementatio
 
 ```console
 $ dv --lang en layers
-[layer] samename@1 (ed6208bbfd87) — Same top-level definition name across files
-[layer] fieldset@7 (015bed1bd34c) — Shared fields + literals + AST rule gate + SCIP inheritance signal
-[layer] ast_shape@1 (4577d1a51abe) — Normalized AST 2-gram skeleton (opt-in, rename-resistant)
-[merge] overlap@7 (d98e5ca73a60) — Cluster-level complete-link cross-layer merge (Jaccard)
+[layer] samename@1 (1d07ec402b1f) — Same top-level definition name across files
+[layer] fieldset@8 (18eb602d3073) — Shared fields + literals + AST rule gate + SCIP inheritance/call signals
+[layer] ast_shape@1 (bb754b11edff) — Normalized AST 2-gram skeleton (opt-in, rename-resistant)
+[merge] overlap@8 (13f69faeb26c) — Cluster-level complete-link cross-layer merge (Jaccard)
 ```
 
 ### `dv adapters`

@@ -17,9 +17,9 @@ use crate::protocol;
 const VALID_PROFILES: &[&str] = &["auto", "ts", "py", "rs"];
 // Explicit semantic implementation revisions so formatting/comment/test edits never invalidate `dv diff`.
 const SAMENAME_IMPL_REV: &str = "samename@1:rev2";
-const FIELDSET_IMPL_REV: &str = "fieldset@7:rev2";
-const AST_SHAPE_IMPL_REV: &str = "ast_shape@1:rev2";
-const OVERLAP_IMPL_REV: &str = "overlap@7:rev2";
+const FIELDSET_IMPL_REV: &str = "fieldset@8:rev1";
+const AST_SHAPE_IMPL_REV: &str = "ast_shape@1:rev3";
+const OVERLAP_IMPL_REV: &str = "overlap@8:rev1";
 
 #[derive(Debug, Clone)]
 pub struct SettingsError(pub String);
@@ -93,9 +93,9 @@ fn sha1_12(parts: &[&str]) -> String {
 pub fn algo_version(name: &str) -> Option<u32> {
     match name {
         "samename" => Some(1),
-        "fieldset" => Some(7),
+        "fieldset" => Some(8),
         "ast_shape" => Some(1),
-        "overlap" => Some(7),
+        "overlap" => Some(8),
         _ => None,
     }
 }
@@ -496,10 +496,10 @@ pub fn describe_layers_lang(lang: Lang) -> Vec<LayerInfo> {
         LayerInfo {
             kind: "layer",
             name: "fieldset",
-            version: 7,
+            version: 8,
             title: lang.pick(
-                "Shared fields + literals + AST rule gate + SCIP inheritance signal",
-                "同字段 + 字面量 + AST 规则门控 + SCIP 继承软信号",
+                "Shared fields + literals + AST rule gate + SCIP inheritance/call signals",
+                "同字段 + 字面量 + AST 规则门控 + SCIP 继承/调用软信号",
             ),
             impl_sha: algo_impl_sha("fieldset").unwrap_or_default(),
             params: default_layer_params("fieldset"),
@@ -518,7 +518,7 @@ pub fn describe_layers_lang(lang: Lang) -> Vec<LayerInfo> {
         LayerInfo {
             kind: "merge",
             name: "overlap",
-            version: 7,
+            version: 8,
             title: lang.pick(
                 "Cluster-level complete-link cross-layer merge (Jaccard)",
                 "cluster 级 complete-link 跨层合并（Jaccard）",

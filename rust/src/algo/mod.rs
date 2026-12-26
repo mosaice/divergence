@@ -1,4 +1,4 @@
-//! 候选与合并算法公共数据结构（`samename@1` / `fieldset@7` / `ast_shape@1` / `overlap@7`）。
+//! 候选与合并算法公共数据结构（`samename@1` / `fieldset@8` / `ast_shape@1` / `overlap@8`）。
 
 pub mod ast_shape;
 pub mod fieldset;
@@ -33,6 +33,10 @@ pub struct GroupExtra {
     pub literal_diff: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub has_literals: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub single_lit_only: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub direct_call: Option<bool>,
 }
 
 #[derive(Debug, Clone)]

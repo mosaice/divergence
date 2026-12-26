@@ -559,7 +559,7 @@
       "id": "rs_match_expression_decision",
       "path": "rs_match.rs",
       "source": "pub fn tier_rate(tier: &str) -> f64 {\n    match tier {\n        \"gold\" => 0.8,\n        _ => 1.0,\n    }\n}\n",
-      "notes": "Rust match_expression collects decision features from its value field.",
+      "notes": "Rust match_expression collects decision features from its value field and match_arm pattern literals in v8 (h1c_guard).",
       "expected": [
         {
           "name": "tier_rate",
@@ -573,7 +573,7 @@
           "has_rule_logic": true,
           "dec_syms": ["tier"],
           "dec_nums": [],
-          "dec_strs": [],
+          "dec_strs": ["gold"],
           "write_keys": [],
           "read_keys": [],
           "skel": [
@@ -842,6 +842,187 @@
             ["IF", "CMP"],
             ["IF", "RET"],
             ["RET", "ID"]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rs_struct_pattern_read_keys",
+      "path": "rs_struct_pat.rs",
+      "source": "pub fn check_user(u: User) -> &'static str {\n    let User { age, role: local_role, .. } = u;\n    if age > 18 {\n        return local_role;\n    }\n    \"guest\"\n}\n",
+      "notes": "v8 (h1b) positive + renamed-binding negative: Rust struct_pattern destructuring extracts field names (age, role) into read_keys and excludes renamed binding local_role.",
+      "expected": [
+        {
+          "name": "check_user",
+          "start": 1,
+          "end": 7,
+          "branches": 1,
+          "compares": 1,
+          "binops": 0,
+          "cli_calls": 0,
+          "stmt_count": 3,
+          "has_rule_logic": true,
+          "dec_syms": ["age"],
+          "dec_nums": [18.0],
+          "dec_strs": [],
+          "write_keys": [],
+          "read_keys": ["age", "role"],
+          "skel": [
+            ["ASSIGN", "ID"],
+            ["CMP", "ID"],
+            ["CMP", "NUM"],
+            ["FN", "ASSIGN"],
+            ["FN", "ID"],
+            ["FN", "IF"],
+            ["FN", "STR"],
+            ["IF", "CMP"],
+            ["IF", "RET"],
+            ["RET", "ID"]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ts_object_pattern_read_keys",
+      "path": "ts_obj_pat.ts",
+      "source": "export function buildUrl(cfg: any): string {\n  const { host, port = 8080, \"x-token\": tok, retries: maxRetries } = cfg;\n  if (port > 0 && maxRetries > 0) return host + tok;\n  return \"\";\n}\n",
+      "notes": "v8 (h1b) positive + renamed-binding negative: TS object_pattern destructuring extracts property keys (host, port, retries, x-token) into read_keys and excludes renamed bindings tok and maxRetries.",
+      "expected": [
+        {
+          "name": "buildUrl",
+          "start": 1,
+          "end": 5,
+          "branches": 1,
+          "compares": 3,
+          "binops": 1,
+          "cli_calls": 0,
+          "stmt_count": 3,
+          "has_rule_logic": true,
+          "dec_syms": ["host", "maxRetries", "port", "tok"],
+          "dec_nums": [0.0],
+          "dec_strs": [],
+          "write_keys": [],
+          "read_keys": ["host", "port", "retries", "x-token"],
+          "skel": [
+            ["ASSIGN", "ID"],
+            ["ASSIGN", "NUM"],
+            ["ASSIGN", "STR"],
+            ["BIN", "ID"],
+            ["BOOL", "CMP"],
+            ["CMP", "ID"],
+            ["CMP", "NUM"],
+            ["FN", "ASSIGN"],
+            ["FN", "ID"],
+            ["FN", "IF"],
+            ["FN", "RET"],
+            ["IF", "BOOL"],
+            ["IF", "RET"],
+            ["RET", "BIN"],
+            ["RET", "STR"]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rs_match_arm_guard_and_byte_str",
+      "path": "rs_match_guard.rs",
+      "source": "pub fn allow_req(mode: Mode, method: &[u8], limit: i32, proto: &[u8]) -> bool {\n    match (mode, method) {\n        (Mode::Fast, b\"POST\") if limit > 100 && proto == b\"http\" => true,\n        _ => false,\n    }\n}\n",
+      "notes": "v8 (h1c_guard) positive + enum-ident negative: Rust match_arm pattern & guard extract byte-string literals (POST, http) into dec_strs and guard/value syms/nums without leaking Mode or Fast into dec_syms.",
+      "expected": [
+        {
+          "name": "allow_req",
+          "start": 1,
+          "end": 6,
+          "branches": 1,
+          "compares": 3,
+          "binops": 0,
+          "cli_calls": 0,
+          "stmt_count": 1,
+          "has_rule_logic": true,
+          "dec_syms": ["limit", "method", "mode", "proto"],
+          "dec_nums": [100.0],
+          "dec_strs": ["POST", "http"],
+          "write_keys": [],
+          "read_keys": [],
+          "skel": [
+            ["BOOL", "CMP"],
+            ["CMP", "ID"],
+            ["CMP", "NUM"],
+            ["CMP", "STR"],
+            ["FN", "ID"],
+            ["FN", "SWITCH"],
+            ["SWITCH", "BOOL"],
+            ["SWITCH", "ID"],
+            ["SWITCH", "STR"]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rs_byte_str_container_key_excluded",
+      "path": "rs_byte_str_key.rs",
+      "source": "pub fn check_header(map: &Map, header: &[u8]) -> i32 {\n    let _ = map.get(b\"secret\");\n    if header == b\"accept\" {\n        return 1;\n    }\n    0\n}\n",
+      "notes": "v8 (h1c_guard) negative: Rust byte-string literals are strictly decision-scoped (accept in dec_strs) and never leak into container read_keys (secret excluded).",
+      "expected": [
+        {
+          "name": "check_header",
+          "start": 1,
+          "end": 7,
+          "branches": 1,
+          "compares": 1,
+          "binops": 0,
+          "cli_calls": 0,
+          "stmt_count": 3,
+          "has_rule_logic": true,
+          "dec_syms": ["header"],
+          "dec_nums": [],
+          "dec_strs": ["accept"],
+          "write_keys": [],
+          "read_keys": [],
+          "skel": [
+            ["ASSIGN", "CALL"],
+            ["ATTR", "ID"],
+            ["CALL", "ATTR"],
+            ["CALL", "STR"],
+            ["CMP", "ID"],
+            ["CMP", "STR"],
+            ["FN", "ASSIGN"],
+            ["FN", "ID"],
+            ["FN", "IF"],
+            ["FN", "NUM"],
+            ["IF", "CMP"],
+            ["IF", "RET"],
+            ["RET", "NUM"]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rs_match_arm_bare_guard",
+      "path": "rs_match_bare_guard.rs",
+      "source": "pub fn check_flag(code: i32, flag: bool) -> i32 {\n    match code {\n        1 if flag => 10,\n        _ => 0,\n    }\n}\n",
+      "notes": "v8 (h1c_guard) bare-identifier guard: isolates match_arm guard handling from binary_expression; extracts flag & code into dec_syms and 1.0 into dec_nums.",
+      "expected": [
+        {
+          "name": "check_flag",
+          "start": 1,
+          "end": 6,
+          "branches": 1,
+          "compares": 0,
+          "binops": 0,
+          "cli_calls": 0,
+          "stmt_count": 1,
+          "has_rule_logic": true,
+          "dec_syms": ["code", "flag"],
+          "dec_nums": [1.0],
+          "dec_strs": [],
+          "write_keys": [],
+          "read_keys": [],
+          "skel": [
+            ["FN", "ID"],
+            ["FN", "SWITCH"],
+            ["SWITCH", "ID"],
+            ["SWITCH", "NUM"]
           ]
         }
       ]

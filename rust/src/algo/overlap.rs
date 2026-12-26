@@ -1,13 +1,13 @@
-//! `overlap@7`：跨层重叠合并（Jaccard）+ 分层保覆盖截断 + AST/SCIP 信号排序。
+//! `overlap@8`：跨层重叠合并（Jaccard）+ 分层保覆盖截断 + AST/SCIP 信号排序。
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use crate::model::{cid_of, group_key, member_key, parse_member, MemberKey};
 
 use super::{round4, Candidate, Group, GroupExtra, LayerSource};
 
 pub const NAME: &str = "overlap";
-pub const VERSION: u32 = 7;
+pub const VERSION: u32 = 8;
 
 pub struct OverlapParams {
     pub cross_layer_overlap_min: f64,
@@ -101,27 +101,73 @@ fn find_root(parent: &mut [usize], mut x: usize) -> usize {
     r
 }
 
-fn build_clusters(items: &[Item], min_overlap: f64) -> BTreeMap<usize, Vec<usize>> {
+struct OverlapEdges {
+    map: HashMap<(usize, usize), f64>,
+    list: Vec<(f64, usize, usize)>,
+}
+
+fn collect_overlap_edges(items: &[Item], min_overlap: f64) -> OverlapEdges {
     let n = items.len();
-    let mut edge: HashMap<(usize, usize), f64> = HashMap::new();
-    let mut edges: Vec<(f64, usize, usize)> = Vec::new();
-    for i in 0..n {
-        for j in (i + 1)..n {
-            if items[i].source == items[j].source {
+    let mut map: HashMap<(usize, usize), f64> = HashMap::new();
+    let mut list: Vec<(f64, usize, usize)> = Vec::new();
+    if min_overlap > 0.0 {
+        let mut postings: HashMap<&MemberKey, Vec<usize>> = HashMap::new();
+        for (idx, item) in items.iter().enumerate() {
+            for k in &item.keys {
+                postings.entry(k).or_default().push(idx);
+            }
+        }
+        let mut seen: HashSet<(usize, usize)> = HashSet::new();
+        for group_idxs in postings.values() {
+            if group_idxs.len() < 2 {
                 continue;
             }
-            let ratio = jaccard(&items[i].keys, &items[j].keys);
-            if ratio >= min_overlap {
-                edge.insert((i, j), ratio);
-                edges.push((ratio, i, j));
+            for a in 0..group_idxs.len() {
+                let i = group_idxs[a];
+                for &j in &group_idxs[(a + 1)..] {
+                    if items[i].source == items[j].source {
+                        continue;
+                    }
+                    let pair = if i < j { (i, j) } else { (j, i) };
+                    if !seen.insert(pair) {
+                        continue;
+                    }
+                    let ratio = jaccard(&items[pair.0].keys, &items[pair.1].keys);
+                    if ratio >= min_overlap {
+                        map.insert(pair, ratio);
+                        list.push((ratio, pair.0, pair.1));
+                    }
+                }
+            }
+        }
+    } else {
+        for i in 0..n {
+            for j in (i + 1)..n {
+                if items[i].source == items[j].source {
+                    continue;
+                }
+                let ratio = jaccard(&items[i].keys, &items[j].keys);
+                if ratio >= min_overlap {
+                    map.insert((i, j), ratio);
+                    list.push((ratio, i, j));
+                }
             }
         }
     }
-    edges.sort_by(|a, b| {
+    list.sort_by(|a, b| {
         b.0.total_cmp(&a.0)
             .then_with(|| a.1.cmp(&b.1))
             .then_with(|| a.2.cmp(&b.2))
     });
+    OverlapEdges { map, list }
+}
+
+fn build_clusters(items: &[Item], min_overlap: f64) -> BTreeMap<usize, Vec<usize>> {
+    let n = items.len();
+    let OverlapEdges {
+        map: edge,
+        list: edges,
+    } = collect_overlap_edges(items, min_overlap);
 
     let mut parent: Vec<usize> = (0..n).collect();
     let mut comps: BTreeMap<usize, Vec<usize>> = (0..n).map(|i| (i, vec![i])).collect();
@@ -312,6 +358,7 @@ fn summarize_signals(
     let producer_consumer = cluster
         .iter()
         .any(|c| c.extra.producer_consumer.unwrap_or(false));
+    let direct_call = cluster.iter().any(|c| c.extra.direct_call.unwrap_or(false));
     let ast_skel_sim = cluster
         .iter()
         .filter_map(|c| c.extra.ast_skel_sim)
@@ -325,7 +372,17 @@ fn summarize_signals(
         .iter()
         .any(|c| c.evidence.contains("literals:") || c.extra.has_literals.unwrap_or(false));
 
-    let effective_num_diff = numeric_diff && !producer_consumer;
+    let all_fieldset_single_lit = has_fieldset
+        && cluster
+            .iter()
+            .filter(|c| c.source.name == "fieldset")
+            .all(|c| c.extra.single_lit_only == Some(true));
+    let single_lit_corroborated =
+        ast_skel_sim.is_some_and(|s| s >= 0.65) && ast_dec_shared.is_some_and(|d| d >= 2);
+    let demote_single_lit =
+        all_fieldset_single_lit && !has_samename && !has_ast_shape && !single_lit_corroborated;
+    let effective_num_diff =
+        numeric_diff && !producer_consumer && !direct_call && !demote_single_lit;
     let multi_layer =
         (has_fieldset && (has_samename || has_ast_shape)) || (has_ast_shape && has_samename);
     let rank_strength = strength - 0.005 * (member_count.saturating_sub(2) as f64)
@@ -334,7 +391,9 @@ fn summarize_signals(
         + ast_skel_sim.map_or(0.0, |s| 0.10 * s)
         - if ast_dec_shared == Some(0) { 0.12 } else { 0.0 }
         - if same_base_impl { 0.08 } else { 0.0 }
-        - if producer_consumer { 0.14 } else { 0.0 };
+        - if producer_consumer { 0.14 } else { 0.0 }
+        - if direct_call { 0.14 } else { 0.0 }
+        - if demote_single_lit { 0.14 } else { 0.0 };
 
     let extra = GroupExtra {
         numeric_diff: Some(numeric_diff),
@@ -346,6 +405,8 @@ fn summarize_signals(
         ast_num_diff: None,
         literal_diff: Some(literal_diff),
         has_literals: Some(has_literals),
+        single_lit_only: all_fieldset_single_lit.then_some(true),
+        direct_call: direct_call.then_some(true),
     };
     (
         tier,

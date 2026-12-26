@@ -54,43 +54,54 @@ Algorithms are pure functions taking `(data, params)` and returning contract-val
 | Kind | Name@Version | Rust path | Python workbench path | Default? |
 |---|---|---|---|---|
 | Layer | `samename@1` | `rust/src/algo/samename.rs` | `workbench/src/divergence/algorithms/samename/v1.py` | Yes |
-| Layer | `fieldset@7` | `rust/src/algo/fieldset/mod.rs` (+ `literals.rs`) | `workbench/src/divergence/algorithms/fieldset/v7.py` | Yes |
+| Layer | `fieldset@8` | `rust/src/algo/fieldset/mod.rs` (+ `literals.rs`) | `workbench/src/divergence/algorithms/fieldset/v8.py` | Yes |
 | Layer | `ast_shape@1` | `rust/src/algo/ast_shape.rs` | `workbench/src/divergence/algorithms/ast_shape/v1.py` | Opt-in |
 | Layer | `name_sim@2` | — *(Python workbench only; not in `dv layers`)* | `workbench/src/divergence/algorithms/name_sim/v2.py` | Opt-in (workbench) |
-| Merge | `overlap@7` | `rust/src/algo/overlap.rs` | `workbench/src/divergence/algorithms/merge/overlap_v7.py` | Yes |
+| Merge | `overlap@8` | `rust/src/algo/overlap.rs` | `workbench/src/divergence/algorithms/merge/overlap_v8.py` | Yes |
 
 ### Implementation Revisions
 
-- **Rust (`rust/src/settings.rs`)**: Uses explicit semantic `*_IMPL_REV` constants (`samename@1:rev2`, `fieldset@7:rev2`, `ast_shape@1:rev2`, `overlap@7:rev2`) hashed into the revision ID so formatting or doc-comment edits do not silently invalidate snapshot comparability.
+- **Rust (`rust/src/settings.rs`)**: Uses explicit semantic `*_IMPL_REV` constants (`samename@1:rev2`, `fieldset@8:rev1`, `ast_shape@1:rev3`, `overlap@8:rev1`) hashed into the revision ID so formatting or doc-comment edits do not silently invalidate snapshot comparability.
 - **Python workbench**: Computes `impl_sha` from the module source plus declared `SOURCES`.
 
-### Cross-Language v7 Parity Contracts (`INV-12`)
+### Cross-Language v8 Parity Contracts (`INV-12`)
 
 The Rust engine and Python workbench enforce identical deterministic semantics (guarded by L1 golden vectors in `fixtures/ast_cases.json` and the 10/10 L2 offline differential check in `scripts/parity_check.py`):
 
 - **AST engine (`ast_engine`)**: Nested-function-isolated tree 2-gram `skel`, canonical `BOOL` tokens, compound assignment (`+=`) LHS recorded as both write and read keys, overlap- and span-distance-based `extract_function` selection, and `-0.0` normalized to `+0.0`.
 - **Rounding & numeric diffs**: Exact-decimal `round4` ties-to-even; canonical `diff_nums` formatting sorted lexicographically.
 - **`samename@1`**: Skips empty-range occurrences.
-- **`fieldset@7`**: Aligned `short_name`, `feat_name` tie-break, decoupled `best_dec`, and cross-pair lex-sorted `diff_nums`.
+- **`fieldset@8`**: Aligned `short_name`, `feat_name` tie-break, decoupled `best_dec`, cross-pair lex-sorted `diff_nums`, plus `v8` signals and AST extraction rules:
+  - **`h3_perf`**: `overlap@8` uses an inverted `MemberKey` postings index when `cross_layer_overlap_min > 0.0` (brute-force pair enumeration fallback when `<= 0.0`), producing bit-identical merge order.
+  - **`h1a_strict`**: Pass-2 `.scip` `call_edges` extraction (`for_each_call_document` / `peek_doc_relative_path` in Rust; Pass-2 `iter_docs()` in Python `fieldset/core.py`) marks `direct_call = true` when strict unidirectional call edges (XOR) cover at least half of all member pairs (`unidir_pairs > 0 && unidir_pairs * 2 >= total_pairs`); in `overlap@8`, disables `effective_num_diff` and applies `-0.14` to `rank_strength`.
+  - **`h2a_soft2`**: `fieldset@8` marks `single_lit_only = true` when a group has zero shared symbols and exactly one shared literal (`syms.is_empty() && lits.len() == 1`); in `overlap@8`, triggers `demote_single_lit` (exempt if multi-layer or `ast_skel_sim >= 0.65 && ast_dec_shared >= 2`), disabling `effective_num_diff` and applying `-0.14` to `rank_strength`.
+  - **`h1b`**: `record_destructuring_keys` records read keys from Rust `struct_pattern` (`field_pattern`) and JS/TS `object_pattern` (`shorthand_property_identifier_pattern`, `object_assignment_pattern`, `pair_pattern`).
+  - **`h1c_guard`**: `match_arm` patterns call `collect_decision` on guard conditions and `collect_decision_literals` on the pattern (skipping the guard subtree), allowing Rust byte-string literals (`b"..."`) for decision literals while keeping key extraction strict.
 - **`ast_shape@1`**: `top`-only edge retention, working rare-shingle fallback, and `;shingles:` suffix in `evidence`.
-- **`overlap@7`**: Full 9-tuple tie-breaker (including `score_position` normalization and `has_literals`), clean truncated `evidence`, and omitted members preserved in `omitted`.
+- **`overlap@8`**: Full 9-tuple tie-breaker (including `score_position` normalization and `has_literals`), clean truncated `evidence`, omitted members preserved in `omitted`, plus `direct_call` and `demote_single_lit` demotions.
 
-### `overlap@7` Ranking Formula
+### `overlap@8` Ranking Formula
 
-Cross-layer groups merge via cluster-level **complete-link** Jaccard overlap (`>= cross_layer_overlap_min`). Ranking orders by:
+Cross-layer groups merge via cluster-level **complete-link** Jaccard overlap (`>= cross_layer_overlap_min`, postings-indexed when `> 0.0`). Ranking orders by:
 
 1. Evidence tier (`fieldset` or `ast_shape` ahead of `samename`-only)
 2. Cross-file groups ahead of same-file groups
 3. `rank_strength`:
    ```text
+   effective_num_diff = numeric_diff && !producer_consumer && !direct_call && !demote_single_lit
+   demote_single_lit  = all_fieldset_single_lit && !has_samename && !has_ast_shape
+                        && !(ast_skel_sim >= 0.65 && ast_dec_shared >= 2)
+
    strength
      - 0.005 * (size - 2)
      + 0.04  * (multi_layer)
-     + 0.08  * (numeric_diff && !producer_consumer)
+     + 0.08  * (effective_num_diff)
      + 0.10  * ast_skel_sim
      - 0.12  * (ast_dec_shared == 0, when AST parsed)
      - 0.08  * (same_base_impl)
      - 0.14  * (producer_consumer)
+     - 0.14  * (direct_call)
+     - 0.14  * (demote_single_lit)
    ```
 4. Tie-breakers: `numeric_diff`, literal presence, `literal_diff`, normalized per-source score, ascending `size`, sorted member strings.
 
@@ -99,7 +110,7 @@ Cross-layer groups merge via cluster-level **complete-link** Jaccard overlap (`>
 | Owner | Parameter | Default | Constraint / Notes |
 |---|---|---|---|
 | `samename@1` | `min_files` | `2` | ≥ 2 |
-| `fieldset@7` | `min_shared` | `2` | ≥ 1 (symbol + literal features; Py/TS/Rust lexing) |
+| `fieldset@8` | `min_shared` | `2` | ≥ 1 (symbol + literal features; Py/TS/Rust lexing) |
 | | `max_df` | `0.0002` | ≥ 0 |
 | | `max_df_abs` | `500` | ≥ 1 |
 | | `df_floor` | `8` | ≥ 1 |
@@ -107,7 +118,7 @@ Cross-layer groups merge via cluster-level **complete-link** Jaccard overlap (`>
 | | `max_group` | `30` | ≥ 2 |
 | | `ast_gate` | `true` | Drops pure getter / CLI wiring shells when AST parsed ≥ 2 |
 | `ast_shape@1` | `min_shingles` / `min_sim` / `max_df` / `max_df_abs` / `df_floor` / `top` / `max_group` | `8` / `0.65` / `0.05` / `200` / `8` / `500` / `20` | Normalized AST 2-gram skeleton |
-| `overlap@7` | `cross_layer_overlap_min` | `0.5` | 0..1 (Jaccard) |
+| `overlap@8` | `cross_layer_overlap_min` | `0.5` | 0..1 (Jaccard) |
 | | `max_members` | `30` | ≥ 2 |
 | `bundle` | `context` / `member_lines` / `max_members` / `max_lines` / `types` / `limit` | `15` / `120` / `16` / `900` / `true` / `0` | `limit` does not enter fingerprint |
 | `diff` | `match_overlap_min` | `0.5` | 0..1 |
